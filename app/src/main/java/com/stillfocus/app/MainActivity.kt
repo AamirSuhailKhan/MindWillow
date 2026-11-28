@@ -1,93 +1,388 @@
 package com.stillfocus.app
 
-import android.content.Intent
+import android.content.Context
+import android.graphics.Color
 import android.os.Bundle
-import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.*
-import androidx.compose.foundation.layout.*
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.lifecycle.lifecycleScope
 import androidx.core.content.edit
-import androidx.core.net.toUri
+import androidx.lifecycle.lifecycleScope
+import com.stillfocus.app.ui.screens.BlockScreen
+import com.stillfocus.app.ui.screens.FocusScreen
+import com.stillfocus.app.ui.screens.MoreScreen
+import com.stillfocus.app.ui.screens.OnboardingScreen
+import com.stillfocus.app.ui.screens.PlanScreen
+import com.stillfocus.app.ui.screens.StatsScreen
+import com.stillfocus.app.ui.theme.StillFocusTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.time.*
-import java.time.format.DateTimeFormatter
-import com.stillfocus.core.MINUTE_MS
-import kotlin.math.roundToInt
 
-private val Forest=Color(0xFF285B47);private val Mint=Color(0xFFD6E9C7);private val Ivory=Color(0xFFF4F5EF)
-class MainActivity:ComponentActivity(){
-    private lateinit var store:Store;private lateinit var money:Monetization
+class MainActivity : ComponentActivity() {
+    private lateinit var store: Store
+    private lateinit var money: Monetization
+    private lateinit var audio: AmbientAudio
     private var resumeTick by mutableIntStateOf(0)
-    private var player:android.media.MediaPlayer?=null
-    private fun stopSound(){player?.release();player=null}
-    private fun sound(){if(player!=null){stopSound();return};player=android.media.MediaPlayer.create(this,R.raw.soft_rain)?.apply{isLooping=true;setVolume(.35f,.35f);start()}}
-    override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);store=Store.get(this);money=Monetization(this,store);setContent{App()}}
-    override fun onResume(){super.onResume();resumeTick++;if(::store.isInitialized){store.refreshSnapshotAsync();store.refreshAppsAndUsageAsync()};if(::money.isInitialized)money.refresh()}
-    override fun onStop(){stopSound();super.onStop()}
-    override fun onDestroy(){stopSound();if(::money.isInitialized)money.close();super.onDestroy()}
-    @Composable private fun App(){
-        var dark by remember{mutableStateOf(store.prefs.getBoolean("dark",false))};var intro by remember{mutableStateOf(!store.prefs.getBoolean("intro",false))};var tab by remember{mutableIntStateOf(0)};var rev by remember{mutableIntStateOf(0)};var tick by remember{mutableLongStateOf(System.currentTimeMillis())};var notice by remember{mutableStateOf("")}
-        LaunchedEffect(Unit){while(true){tick=System.currentTimeMillis();delay(1000)}}
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(LocaleHelper.wrapContext(newBase))
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        store = Store.get(this)
+        money = Monetization(this, store)
+        audio = AmbientAudio(this)
+        money.connect()
+        setContent { StillFocusAppRoot() }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        resumeTick++
+        if (::store.isInitialized) {
+            store.refreshSnapshotAsync()
+            store.refreshAppsAndUsageAsync()
+        }
+        if (::money.isInitialized) {
+            money.refresh()
+        }
+    }
+
+    override fun onStop() {
+        if (::audio.isInitialized) audio.stop()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        if (::audio.isInitialized) audio.stop()
+        if (::money.isInitialized) money.close()
+        super.onDestroy()
+    }
+
+    @Composable
+    private fun StillFocusAppRoot() {
+        var dark by remember { mutableStateOf(store.prefs.getBoolean("dark", false)) }
+        var intro by remember { mutableStateOf(!store.prefs.getBoolean("intro", false)) }
+        var goalMinutes by remember { mutableIntStateOf(store.prefs.getInt("goal", 120)) }
+        var tab by rememberSaveable { mutableIntStateOf(0) }
+        var notice by remember { mutableStateOf("") }
+
+        // Hoisted focus setup state so tab switches never wipe selections
+        var selectedMinutes by rememberSaveable { mutableIntStateOf(25) }
+        var selectedSubject by rememberSaveable { mutableStateOf("General") }
+        var strictMode by rememberSaveable { mutableStateOf(false) }
+        var advancedMode by rememberSaveable { mutableStateOf(false) }
+        var starting by remember { mutableStateOf(false) }
+        var activeSound by remember { mutableStateOf(SoundMode.OFF) }
+
+        var tick by remember { mutableLongStateOf(System.currentTimeMillis()) }
+        LaunchedEffect(Unit) {
+            while (true) {
+                tick = System.currentTimeMillis()
+                delay(1000L)
+            }
+        }
+
+        DisposableEffect(dark) {
+            enableEdgeToEdge(
+                statusBarStyle = if (dark) SystemBarStyle.dark(Color.TRANSPARENT)
+                else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+                navigationBarStyle = if (dark) SystemBarStyle.dark(Color.TRANSPARENT)
+                else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+            )
+            onDispose {}
+        }
+
         val snap by store.snapshot.collectAsState()
         val apps by store.installedApps.collectAsState()
         val usageList by store.todayUsage.collectAsState()
-        val session=snap.active
-        LaunchedEffect(session?.id){if(session==null)stopSound()}
-        LaunchedEffect(tick){if(session!=null && session.remaining(this@MainActivity)==0L)store.refreshSnapshotAsync()}
-        val rules=snap.rules;val permitted=remember(resumeTick,tick/3000){hasBlocking(this)};val usageAllowed=remember(resumeTick,tick/3000){hasUsage(this)}
-        val history=snap.history
-        val theme=if(dark)darkColorScheme(primary=Mint,onPrimary=Color(0xFF173D31),background=Color(0xFF101F1A),surface=Color(0xFF1C3028),surfaceVariant=Color(0xFF2B4034))else lightColorScheme(primary=Forest,onPrimary=Color.White,background=Ivory,surface=Color.White,surfaceVariant=Color(0xFFE5EDDF),onSurface=Color(0xFF20372B),onBackground=Color(0xFF20372B))
-        MaterialTheme(colorScheme=theme){Scaffold(containerColor=theme.background, bottomBar={if(!intro)NavigationBar(containerColor=theme.surface){val names=listOf("Focus","Block","Plan","Stats","More");val icons=listOf(Icons.Default.Timer,Icons.Default.Shield,Icons.Default.CheckCircle,Icons.Default.BarChart,Icons.Default.Settings);names.forEachIndexed{i,n->NavigationBarItem(selected=tab==i,onClick={tab=i;if(i==4)money.connect()},icon={Icon(icons[i],n)},label={Text(n)})}}}){pad->
-            Column(Modifier.fillMaxSize().padding(pad).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
-                if(intro){Text("STILLFOCUS",style=MaterialTheme.typography.labelLarge,color=theme.primary);Spacer(Modifier.height(20.dp));Text("Make room\nfor what matters.",style=MaterialTheme.typography.displaySmall,fontWeight=FontWeight.Bold);Text("A calmer phone. A more intentional day.",style=MaterialTheme.typography.bodyLarge);Panel{Text("Your data stays on your device",fontWeight=FontWeight.SemiBold);Text("Focus history, selected apps and screen-time statistics are stored locally. Optional premium and ads require internet.")};Panel{Text("You stay in control",fontWeight=FontWeight.SemiBold);Text("Blocking uses optional Android accessibility permission. You can stop it at any time. Emergency access is always available.")};Button(onClick={store.prefs.edit { putBoolean("intro",true) };intro=false},modifier=Modifier.fillMaxWidth()){Text("Get started")};return@Column}
-                Text("STILLFOCUS  /  ${listOf("YOUR SPACE","BOUNDARIES","STUDY PLAN","YOUR PROGRESS","PREFERENCES")[tab]}",style=MaterialTheme.typography.labelMedium,color=theme.primary)
-                when(tab){
-                    0->{
-                        var minutes by remember{mutableIntStateOf(25)};var subject by remember{mutableStateOf("General")};var strict by remember{mutableStateOf(false)};var advanced by remember{mutableStateOf(false)};var starting by remember{mutableStateOf(false)};var confirmStop by remember{mutableStateOf(false)};var unlockAt by remember{mutableLongStateOf(0)}
-                        val today=LocalDate.now();val todayMs=history.filter{it.kind=="focus"&&day(it.start)==today}.sumOf{it.actual};val goal=store.prefs.getInt("goal",120)
-                        Text(if(session==null)"Time to focus." else if(session.kind=="break")"Take a little break." else "One thing at a time.",style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.Bold);Text("${today.format(DateTimeFormatter.ofPattern("EEEE, d MMM"))}  •  One step is enough.",color=theme.onSurfaceVariant)
-                        if(!permitted)Panel{Text("Enable blocking to protect your session");Text("Timer works even without this permission.",style=MaterialTheme.typography.bodySmall);OutlinedButton(onClick={tab=1}){Text("Set up blocking")}}
-                        Panel{Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){val left=session?.remaining(this@MainActivity)?:minutes*MINUTE_MS;val seconds=(left+999)/1000;val progress=if(session==null)1f else left.toFloat()/session.duration;CircularProgressIndicator(progress={progress.coerceIn(0f,1f)},modifier=Modifier.size(224.dp),strokeWidth=10.dp,trackColor=theme.surfaceVariant);Column(horizontalAlignment=Alignment.CenterHorizontally){Text(if(session==null)"DEEP WORK" else session.kind.uppercase(),style=MaterialTheme.typography.labelMedium,color=theme.primary);Text("%02d:%02d".format(seconds/60,seconds%60),fontSize=48.sp,fontWeight=FontWeight.Light);Text(session?.subject?:"Ready when you are",style=MaterialTheme.typography.bodySmall)}}
-                            if(session==null){Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf(15,25,50,90).forEach{n->FilterChip(selected=minutes==n,onClick={minutes=n},label={Text("$n min")})}};Text("Duration: $minutes minutes");Slider(value=minutes.toFloat(),onValueChange={minutes=it.roundToInt()},valueRange=5f..180f);Choice("Subject",subject,store.subjects()){subject=it};Toggle("Strict commitment (10-second exit delay)",strict){strict=it};Toggle("Advanced content blocking",advanced){advanced=it};if(advanced)Text("Premium or rewarded minutes required. ${money.credits} min available.",style=MaterialTheme.typography.bodySmall)
-                                Button(enabled=!starting,onClick={starting=true;lifecycleScope.launch{val ok=!advanced||money.authorize(minutes);notice=if(ok&&store.start(minutes,subject,strict,advanced))"Session started" else if(!ok)"Not enough premium minutes. Open More to unlock." else "Could not start session";starting=false;rev++}},modifier=Modifier.fillMaxWidth()){Text(if(starting)"Checking access…" else "Start focus")};OutlinedButton(onClick={store.start(5,"Break",false,false,"break");rev++},modifier=Modifier.fillMaxWidth()){Text("Start 5-minute Pomodoro break")}
-                            }else{var soundOn by remember(resumeTick){mutableStateOf(false)};if(session.kind=="focus")OutlinedButton(onClick={sound();soundOn=player!=null}){Text(if(soundOn)"Stop ambient sound" else "Play soft rain · while app is open")};Text("${session.subject} · ${if(session.strict)"Strict commitment" else "Flexible"}");Button(onClick={confirmStop=true;unlockAt=System.currentTimeMillis()+if(session.strict)10000 else 0},modifier=Modifier.fillMaxWidth()){Text("End session")};if(confirmStop)AlertDialog(onDismissRequest={confirmStop=false},title={Text("End this session?")},text={Text(if(tick<unlockAt)"Wait ${((unlockAt-tick+999)/1000).coerceAtLeast(0)} seconds before ending. Emergency access remains available." else "Completed minutes will be saved.")},confirmButton={TextButton(enabled=tick>=unlockAt,onClick={store.finish(session);rev++;confirmStop=false}){Text("End now")}},dismissButton={TextButton(onClick={confirmStop=false}){Text("Keep going")}})}
-                        }
-                        Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Stat("${todayMs/MINUTE_MS}m","Focus today",Modifier.weight(1f));Stat("${rules.size}","App boundaries",Modifier.weight(1f))};Panel{Text("Daily goal · ${todayMs/MINUTE_MS}/$goal min",fontWeight=FontWeight.SemiBold);LinearProgressIndicator(progress={(todayMs.toFloat()/(goal*MINUTE_MS)).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth());Text("${(todayMs/MINUTE_MS/25).toInt()} leaves grown today · 1 leaf per 25 minutes")}
-                    }
-                    1->{Text("Protect your attention.",style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.Bold);var disclosure by remember{mutableStateOf(false)};Panel{Text(if(permitted)"Blocking service enabled" else "Blocking service disabled",fontWeight=FontWeight.SemiBold);Button(onClick={disclosure=true}){Text("Manage accessibility permission")};Text(if(usageAllowed)"Usage access enabled" else "Usage access is optional for daily limits");OutlinedButton(onClick={startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))}){Text("Manage usage access")}};if(disclosure)AlertDialog(onDismissRequest={disclosure=false},title={Text("Accessibility disclosure")},text={Text("StillFocus uses Android accessibility events to identify foreground apps and, only during advanced sessions, selected short-video screen identifiers or supported browser address fields. This processing is local, not uploaded or used for advertising. It displays a blocking screen for your selected boundaries. You may decline, revoke permission, or uninstall at any time.")},confirmButton={TextButton(onClick={disclosure=false;startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))}){Text("I agree · open settings")}},dismissButton={TextButton(onClick={disclosure=false}){Text("Not now")}})
-                        var search by remember{mutableStateOf("")};Text("App boundaries",style=MaterialTheme.typography.titleLarge);Text("Selected apps block during focus or schedules. A daily limit also applies outside sessions.");OutlinedTextField(search,{search=it},label={Text("Find app")},modifier=Modifier.fillMaxWidth(),singleLine=true);apps.filter{it.label.contains(search,true)}.forEach{app->val rule=rules.firstOrNull{it.pkg==app.pkg};Panel{Toggle(app.label,rule!=null){store.rule(app.pkg,if(it)0 else null);rev++};if(rule!=null){Choice("Daily limit",if(rule.limit==0)"Off" else "${rule.limit} min",listOf("Off","15 min","30 min","60 min","120 min")){store.rule(app.pkg,it.substringBefore(' ').toIntOrNull()?:0);rev++}}}}
-                        Panel{Text("Selective content · experimental",fontWeight=FontWeight.Bold);Text("For advanced focus sessions only. Keep Instagram/YouTube unselected above if you want to allow normal content. Detection depends on app and browser versions.");var shorts by remember{mutableStateOf(store.prefs.getBoolean("shorts",false))};Toggle("Reels and Shorts",shorts){shorts=it;store.prefs.edit { putBoolean("shorts",it) }};var domains by remember{mutableStateOf(store.prefs.getString("domains","").orEmpty())};OutlinedTextField(domains,{domains=it},label={Text("Domains, comma separated")},modifier=Modifier.fillMaxWidth());Button(onClick={val d=domains.split(',').map{it.trim().lowercase()}.filter{it.matches(Regex("[a-z0-9.-]+\\.[a-z]{2,}"))}.distinct();store.prefs.edit { putString("domains",d.joinToString(",")) };domains=d.joinToString(",");notice="Domains saved"}){Text("Save domains")}}
-                    }
-                    2->{Text("Plan a better day.",style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.Bold);var input by remember{mutableStateOf("")};var subj by remember{mutableStateOf("")};var exam by remember{mutableStateOf(store.prefs.getString("exam","").orEmpty())};var start by remember{mutableStateOf("09:00")};var end by remember{mutableStateOf("11:00")};var days by remember{mutableIntStateOf(31)};Panel{Text("Today's tasks",style=MaterialTheme.typography.titleLarge);OutlinedTextField(input,{input=it},label={Text("New task")},modifier=Modifier.fillMaxWidth());Button(onClick={store.addTask(input);input="";rev++},enabled=input.isNotBlank()){Text("Add task")};remember(rev){store.tasks()}.forEach{t->Row(verticalAlignment=Alignment.CenterVertically){Checkbox(t.done,{store.taskDone(t.id,it);rev++});Text(t.title,Modifier.weight(1f));IconButton(onClick={store.deleteTask(t.id);rev++}){Icon(Icons.Default.Delete,"Delete task")}}}};Panel{Text("Study subjects",style=MaterialTheme.typography.titleLarge);Text(remember(rev){store.subjects()}.joinToString(" · "));OutlinedTextField(subj,{subj=it},label={Text("New subject")},modifier=Modifier.fillMaxWidth());Button(onClick={store.addSubject(subj);subj="";rev++},enabled=subj.isNotBlank()){Text("Add subject")}};Panel{Text("Exam countdown",style=MaterialTheme.typography.titleLarge);OutlinedTextField(exam,{exam=it},label={Text("YYYY-MM-DD")},modifier=Modifier.fillMaxWidth());Button(onClick={if(runCatching{LocalDate.parse(exam)}.isSuccess){store.prefs.edit { putString("exam",exam) };rev++}else notice="Enter a valid date"}){Text("Save exam date")};val saved=remember(rev){store.prefs.getString("exam","").orEmpty()};runCatching{java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(),LocalDate.parse(saved))}.getOrNull()?.let{Text(if(it>=0)"$it days to go" else "Exam date passed")}};Panel{Text("Recurring focus schedules",style=MaterialTheme.typography.titleLarge);Text("Uses selected app boundaries while service is enabled.");OutlinedTextField(start,{start=it},label={Text("Start HH:mm")});OutlinedTextField(end,{end=it},label={Text("End HH:mm")});Row(horizontalArrangement=Arrangement.spacedBy(3.dp)){listOf("M","T","W","T","F","S","S").forEachIndexed{i,d->FilterChip(selected=days and (1 shl i)!=0,onClick={days=days xor (1 shl i)},label={Text(d)})}};Button(onClick={val a=parseMinute(start);val b=parseMinute(end);if(a!=null&&b!=null&&a!=b&&days!=0){store.addPlan(a,b,days);rev++}else notice="Invalid schedule"}){Text("Add schedule")};remember(rev){store.plans()}.forEach{p->Row(verticalAlignment=Alignment.CenterVertically){Text("${fmtMinute(p.start)} – ${fmtMinute(p.end)} · ${Integer.bitCount(p.days)} days",Modifier.weight(1f));IconButton(onClick={store.deletePlan(p.id);rev++}){Icon(Icons.Default.Delete,"Delete schedule")}}}}}
-                    3->{Text("Progress, not perfection.",style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.Bold);val focus=history.filter{it.kind=="focus"};val dates=(6 downTo 0).map{LocalDate.now().minusDays(it.toLong())};val mins=dates.map{d->focus.filter{day(it.start)==d}.sumOf{it.actual}/MINUTE_MS};val max=mins.maxOrNull()?.coerceAtLeast(1)?:1;val streak=com.stillfocus.core.calculateStreak(focus.filter{it.actual>=MINUTE_MS}.map{day(it.start)}.toSet(),LocalDate.now());Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Stat("${mins.sum()}m","Last 7 days",Modifier.weight(1f));Stat("$streak days","Current streak",Modifier.weight(1f))};Panel{Text("Your focus week",style=MaterialTheme.typography.titleLarge);Row(Modifier.fillMaxWidth().height(160.dp),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.Bottom){mins.forEachIndexed{i,n->Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){Text("$n",style=MaterialTheme.typography.labelSmall);Box(Modifier.height((5+100*n.toFloat()/max).dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(theme.primary));Text(dates[i].dayOfWeek.name.take(2),style=MaterialTheme.typography.labelSmall)}}}};Panel{Text("Subject totals",style=MaterialTheme.typography.titleLarge);if(focus.isEmpty())Text("Finish your first session to see real progress.");focus.groupBy{it.subject}.forEach{(s,h)->Text("$s · ${h.sumOf{it.actual}/MINUTE_MS} min")}};Panel{Text("Today's screen time",style=MaterialTheme.typography.titleLarge);if(!usageAllowed)Text("Grant usage access from Block to see device statistics.") else {if(usageList.isEmpty())Text("No usage data yet");usageList.take(15).forEach{v->Text("${apps.firstOrNull{it.pkg==v.pkg}?.label?:v.pkg} · ${v.ms/MINUTE_MS} min")}}};Panel{Text("Recent sessions",style=MaterialTheme.typography.titleLarge);focus.take(20).forEach{s->Text("${day(s.start)} · ${s.subject} · ${s.actual/MINUTE_MS} min")}}}
-                    4->{Text("Make it yours.",style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.Bold);Panel{Text("StillFocus Plus",style=MaterialTheme.typography.headlineSmall);Text(if(money.premium)"Premium active" else "Proposed ₹15/month · actual Play price: ${money.price}");Text("Advanced sessions with selective content rules. Basic focus and blocking stay free.");Text("${money.credits} rewarded minutes available");Button(onClick={money.buy()},modifier=Modifier.fillMaxWidth()){Text("Subscribe via Google Play")};OutlinedButton(onClick={money.restore();money.refresh()}){Text("Restore / refresh purchases")};var adult by remember{mutableStateOf(store.prefs.getBoolean("adult",false))};Toggle("I am 18 years or older",adult){adult=it;store.prefs.edit { putBoolean("adult",it) }};Button(enabled=adult&&!money.busy&&!money.premium,onClick={money.ad()}){Text(if(money.busy)"Preparing ad…" else "Watch optional ad · 60 min")};TextButton(onClick={money.refresh()}){Text("Refresh reward balance")};TextButton(onClick={money.privacy()}){Text("Advertising privacy choices")};if(BuildConfig.API_URL.isNotBlank()){var recovery by remember{mutableStateOf(false)};var importCode by remember{mutableStateOf("")};TextButton(onClick={recovery=true}){Text("Backup or restore access code")};if(recovery)AlertDialog(onDismissRequest={recovery=false},title={Text("Private access code")},text={Column(Modifier.verticalScroll(rememberScrollState())){Text("Save this code in your password manager. Anyone with it can spend your credits or access/delete your reward account. Never share it. Restoring replaces the current local access identity, not local study data.");androidx.compose.foundation.text.selection.SelectionContainer{Text(money.recoveryCode(),fontWeight=FontWeight.SemiBold)};OutlinedTextField(importCode,{importCode=it.trim().lowercase()},label={Text("Existing code to restore")})}},confirmButton={TextButton(enabled=importCode.length==64,onClick={if(money.setRecoveryCode(importCode)){recovery=false;activityRestart()}else notice="Invalid access code"}){Text("Restore code")}},dismissButton={TextButton(onClick={recovery=false}){Text("Close")}})};Text(money.message,style=MaterialTheme.typography.bodySmall);if(BuildConfig.DEBUG)Text("Debug build: official test ads only. Local test credits are not production entitlements.",style=MaterialTheme.typography.bodySmall)};Panel{Toggle("Dark theme",dark){dark=it;store.prefs.edit { putBoolean("dark",it) }};Choice("Daily goal","${store.prefs.getInt("goal",120)} min",listOf("30 min","60 min","120 min","180 min","240 min")){store.prefs.edit { putInt("goal",it.substringBefore(' ').toInt()) };rev++};Text("Privacy: your focus data stays local. Ads and purchase verification transmit limited identifiers to Google and the reward service.");TextButton(onClick={startActivity(Intent(Intent.ACTION_VIEW,"https://play.google.com/store/account/subscriptions".toUri()))}){Text("Manage Play subscriptions")};var clear by remember{mutableStateOf(false)};TextButton(onClick={clear=true}){Text("Delete local and remote app data")};if(clear)AlertDialog(onDismissRequest={clear=false},title={Text("Delete data?")},text={Text("This deletes history and reward balance, not your Google Play subscription. Cancel the subscription in Play first if needed. Future restore may require support.")},confirmButton={TextButton(onClick={clear=false;lifecycleScope.launch{if(money.deleteRemote()){store.clear();activityRestart()}else notice="Remote deletion failed; retry online."}}){Text("Delete")}},dismissButton={TextButton(onClick={clear=false}){Text("Cancel")}})}}
-                }
-                if(notice.isNotBlank())Panel{Row(verticalAlignment=Alignment.CenterVertically){Text(notice,Modifier.weight(1f));TextButton(onClick={notice=""}){Text("OK")}}};Spacer(Modifier.height(8.dp))
+        val session = snap.active
+
+        LaunchedEffect(session?.id) {
+            if (session == null) {
+                audio.stop()
+                activeSound = SoundMode.OFF
             }
-        }}
+        }
+        LaunchedEffect(tick) {
+            if (session != null && session.remaining(this@MainActivity) == 0L) {
+                store.refreshSnapshotAsync()
+            }
+        }
+
+        val permitted = remember(resumeTick, tick / 3000L) { hasBlocking(this) }
+        val usageAllowed = remember(resumeTick, tick / 3000L) { hasUsage(this) }
+
+        StillFocusTheme(darkTheme = dark) {
+            Scaffold(
+                containerColor = MaterialTheme.colorScheme.background,
+                bottomBar = {
+                    if (!intro) {
+                        val navItems = listOf(
+                            stringResource(R.string.nav_focus) to Icons.Default.Timer,
+                            stringResource(R.string.nav_block) to Icons.Default.Shield,
+                            stringResource(R.string.nav_plan) to Icons.Default.CheckCircle,
+                            stringResource(R.string.nav_stats) to Icons.Default.BarChart,
+                            stringResource(R.string.nav_more) to Icons.Default.Settings
+                        )
+                        NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                            navItems.forEachIndexed { idx, (label, icon) ->
+                                NavigationBarItem(
+                                    selected = tab == idx,
+                                    onClick = {
+                                        tab = idx
+                                        if (idx == 4) money.connect()
+                                    },
+                                    icon = { Icon(icon, contentDescription = label) },
+                                    label = { Text(label) }
+                                )
+                            }
+                        }
+                    }
+                }
+            ) { innerPadding ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                ) {
+                    if (intro) {
+                        OnboardingScreen(
+                            onComplete = {
+                                store.prefs.edit { putBoolean("intro", true) }
+                                intro = false
+                            }
+                        )
+                        return@Scaffold
+                    }
+
+                    // Active session mini-strip when browsing other tabs
+                    AnimatedVisibility(visible = session != null && tab != 0) {
+                        session?.let { s ->
+                            val secs = ((s.remaining(this@MainActivity) + 999L) / 1000L).coerceAtLeast(0L)
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 20.dp, vertical = 6.dp),
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                onClick = { tab = 0 }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "${s.subject} · %02d:%02d".format(secs / 60, secs % 60),
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.nav_focus),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    AnimatedVisibility(visible = notice.isNotBlank()) {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 6.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(notice, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                TextButton(onClick = { notice = "" }) {
+                                    Text(stringResource(R.string.ok))
+                                }
+                            }
+                        }
+                    }
+
+                    AnimatedContent(
+                        targetState = tab,
+                        modifier = Modifier.weight(1f),
+                        transitionSpec = { fadeIn() togetherWith fadeOut() },
+                        label = "mainTabContent"
+                    ) { currentTab ->
+                        when (currentTab) {
+                            0 -> Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.space_focus),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                val startedMsg = getString(R.string.notice_session_started)
+                                val creditsMsg = getString(R.string.notice_insufficient_credits)
+                                val failedMsg = getString(R.string.notice_session_failed)
+                                FocusScreen(
+                                    snap = snap,
+                                    permitted = permitted,
+                                    goalMinutes = goalMinutes,
+                                    nowTickMs = tick,
+                                    selectedMinutes = selectedMinutes,
+                                    selectedSubject = selectedSubject,
+                                    strictMode = strictMode,
+                                    advancedMode = advancedMode,
+                                    starting = starting,
+                                    activeSound = activeSound,
+                                    money = money,
+                                    pendingRecovery = money.pendingRecovery,
+                                    onMinutesChange = { selectedMinutes = it },
+                                    onSubjectChange = { selectedSubject = it },
+                                    onStrictChange = { strictMode = it },
+                                    onAdvancedChange = { advancedMode = it },
+                                    onStartFocus = {
+                                        starting = true
+                                        lifecycleScope.launch {
+                                            val ok = if (!advancedMode) {
+                                                store.start(selectedMinutes, selectedSubject, strictMode, premium = false)
+                                            } else {
+                                                money.authorizeAndStart(selectedMinutes, selectedSubject, strictMode)
+                                            }
+                                            notice = when {
+                                                ok -> startedMsg
+                                                advancedMode -> creditsMsg
+                                                else -> failedMsg
+                                            }
+                                            starting = false
+                                        }
+                                    },
+                                    onStartBreak = {
+                                        store.start(5, "Break", strict = false, premium = false, kind = "break")
+                                    },
+                                    onEndSession = {
+                                        session?.let { store.finish(it) }
+                                    },
+                                    onSoundChange = { mode ->
+                                        audio.setMode(mode)
+                                        activeSound = audio.activeMode
+                                    },
+                                    onSetupBlocking = { tab = 1 },
+                                    onResumeRecovery = { money.resumeRecoveredSession() },
+                                    onRefundRecovery = { money.refundRecoveredSpend() }
+                                )
+                                Spacer(Modifier.height(12.dp))
+                            }
+
+                            1 -> BlockScreen(
+                                store = store,
+                                snap = snap,
+                                apps = apps,
+                                usageList = usageList,
+                                permitted = permitted,
+                                usageAllowed = usageAllowed,
+                                onNotice = { notice = it }
+                            )
+
+                            2 -> PlanScreen(
+                                store = store,
+                                snap = snap,
+                                onNotice = { notice = it }
+                            )
+
+                            3 -> StatsScreen(
+                                store = store,
+                                snap = snap,
+                                apps = apps,
+                                todayUsage = usageList,
+                                usageAllowed = usageAllowed
+                            )
+
+                            else -> MoreScreen(
+                                store = store,
+                                money = money,
+                                dark = dark,
+                                goalMinutes = goalMinutes,
+                                onDarkChange = {
+                                    dark = it
+                                    store.prefs.edit { putBoolean("dark", it) }
+                                },
+                                onGoalChange = {
+                                    goalMinutes = it
+                                    store.prefs.edit { putInt("goal", it) }
+                                    store.refreshSnapshotAsync()
+                                },
+                                onLanguageChange = { langCode ->
+                                    store.prefs.edit { putString("lang", langCode) }
+                                    recreate()
+                                },
+                                onNotice = { notice = it },
+                                onRestartActivity = { recreate() }
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
-    private fun activityRestart(){recreate()}
-    @Composable private fun Panel(content:@Composable ColumnScope.()->Unit){Surface(shape=RoundedCornerShape(24.dp),color=MaterialTheme.colorScheme.surface,modifier=Modifier.fillMaxWidth()){Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(10.dp),content=content)}}
-    @Composable private fun Stat(value:String,label:String,modifier:Modifier=Modifier){Surface(modifier,shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.surfaceVariant){Column(Modifier.padding(16.dp)){Text(value,style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.SemiBold);Text(label,style=MaterialTheme.typography.bodySmall)}}}
-    @Composable private fun Toggle(label:String,checked:Boolean,onChange:(Boolean)->Unit){Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(label,Modifier.weight(1f));Switch(checked,onChange)}}
-    @Composable private fun Choice(label:String,value:String,options:List<String>,change:(String)->Unit){var open by remember{mutableStateOf(false)};Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(label,Modifier.weight(1f));Box{OutlinedButton(onClick={open=true}){Text(value);Icon(Icons.Default.ArrowDropDown,null)};DropdownMenu(open,{open=false}){options.forEach{v->DropdownMenuItem(text={Text(v)},onClick={change(v);open=false})}}}}}
-    private fun day(ms:Long)=Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate()
-    private fun parseMinute(s:String)=runCatching{LocalTime.parse(s).let{it.hour*60+it.minute}}.getOrNull()
-    private fun fmtMinute(n:Int)="%02d:%02d".format(n/60,n%60)
 }

@@ -1,0 +1,335 @@
+package com.stillfocus.app.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.stillfocus.app.AppUsageInfo
+import com.stillfocus.app.InstalledAppInfo
+import com.stillfocus.app.R
+import com.stillfocus.app.Store
+import com.stillfocus.app.StoreSnapshot
+import com.stillfocus.app.ui.components.BotanicalCard
+import com.stillfocus.app.ui.components.GardenIllustration
+import com.stillfocus.app.ui.components.StatTile
+import com.stillfocus.core.MINUTE_MS
+import com.stillfocus.core.calculateStreak
+import com.stillfocus.core.gardenSummary
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.TextStyle
+import java.util.Locale
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun StatsScreen(
+    store: Store,
+    snap: StoreSnapshot,
+    apps: List<InstalledAppInfo>,
+    todayUsage: List<AppUsageInfo>,
+    usageAllowed: Boolean
+) {
+    var rangeIdx by remember { mutableIntStateOf(1) } // 0 = Today, 1 = 7d, 2 = 30d
+    var selectedBarIndex by remember { mutableIntStateOf(-1) }
+
+    val zone = ZoneId.systemDefault()
+    val today = LocalDate.now(zone)
+    val focusSessions = remember(snap.history) { snap.history.filter { it.kind == "focus" } }
+
+    val activeDates = remember(focusSessions) {
+        focusSessions
+            .filter { it.actual >= MINUTE_MS }
+            .map { Instant.ofEpochMilli(it.start).atZone(zone).toLocalDate() }
+            .toSet()
+    }
+    val streak = remember(activeDates, today) { calculateStreak(activeDates, today) }
+
+    val daysInRange = when (rangeIdx) {
+        0 -> 1
+        1 -> 7
+        else -> 30
+    }
+
+    val rangeSessions = remember(focusSessions, daysInRange, today) {
+        val cutoff = today.minusDays((daysInRange - 1).toLong())
+        focusSessions.filter {
+            val d = Instant.ofEpochMilli(it.start).atZone(zone).toLocalDate()
+            !d.isBefore(cutoff)
+        }
+    }
+    val rangeMinutes = remember(rangeSessions) { rangeSessions.sumOf { it.actual } / MINUTE_MS }
+    val totalFocusMs = remember(focusSessions) { focusSessions.sumOf { it.actual } }
+    val garden = remember(totalFocusMs) { gardenSummary(totalFocusMs) }
+
+    val chartDates = remember(daysInRange, today) {
+        val count = if (daysInRange == 30) 10 else 7
+        val step = if (daysInRange == 30) 3 else 1
+        (count - 1 downTo 0).map { idx -> today.minusDays((idx * step).toLong()) }
+    }
+    val chartMinutes = remember(focusSessions, chartDates, daysInRange) {
+        val step = if (daysInRange == 30) 3 else 1
+        chartDates.map { bucketEnd ->
+            val bucketStart = bucketEnd.minusDays((step - 1).toLong())
+            focusSessions
+                .filter {
+                    val d = Instant.ofEpochMilli(it.start).atZone(zone).toLocalDate()
+                    !d.isBefore(bucketStart) && !d.isAfter(bucketEnd)
+                }
+                .sumOf { it.actual } / MINUTE_MS
+        }
+    }
+    val chartMax = remember(chartMinutes) { chartMinutes.maxOrNull()?.coerceAtLeast(1L) ?: 1L }
+
+    val deviceUsage = remember(rangeIdx, todayUsage, snap.revision) {
+        if (rangeIdx == 0) {
+            todayUsage
+        } else {
+            store.usageHistoryForDays(daysInRange).entries.map { AppUsageInfo(it.key, it.value) }
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            Text(stringResource(R.string.space_stats), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.height(4.dp))
+            Text(stringResource(R.string.stats_headline), style = MaterialTheme.typography.headlineLarge)
+        }
+
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = rangeIdx == 0,
+                    onClick = { rangeIdx = 0; selectedBarIndex = -1 },
+                    label = { Text(stringResource(R.string.range_daily)) }
+                )
+                FilterChip(
+                    selected = rangeIdx == 1,
+                    onClick = { rangeIdx = 1; selectedBarIndex = -1 },
+                    label = { Text(stringResource(R.string.range_weekly)) }
+                )
+                FilterChip(
+                    selected = rangeIdx == 2,
+                    onClick = { rangeIdx = 2; selectedBarIndex = -1 },
+                    label = { Text(stringResource(R.string.range_monthly)) }
+                )
+            }
+        }
+
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                StatTile(
+                    value = "${rangeMinutes}m",
+                    label = stringResource(R.string.stat_total_focus),
+                    modifier = Modifier.weight(1f)
+                )
+                StatTile(
+                    value = pluralStringResource(R.plurals.stat_days_fmt, streak, streak),
+                    label = stringResource(R.string.stat_streak),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        // Virtual Focus Garden
+        item {
+            val stageName = when (garden.stageKey) {
+                "seed" -> stringResource(R.string.garden_stage_seed)
+                "sprout" -> stringResource(R.string.garden_stage_sprout)
+                "sapling" -> stringResource(R.string.garden_stage_sapling)
+                "tree" -> stringResource(R.string.garden_stage_tree)
+                else -> stringResource(R.string.garden_stage_grove)
+            }
+            BotanicalCard {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.garden_title), style = MaterialTheme.typography.titleLarge)
+                    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                        Text(
+                            text = stageName,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                }
+                GardenIllustration(garden = garden, height = 124.dp)
+                Text(
+                    text = pluralStringResource(R.plurals.garden_meta_fmt, garden.leaves, garden.level, garden.leaves, garden.totalMinutes.toInt()),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        // Chart
+        item {
+            BotanicalCard {
+                Text(stringResource(R.string.stats_chart_title), style = MaterialTheme.typography.titleLarge)
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(168.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    chartMinutes.forEachIndexed { idx, mins ->
+                        val date = chartDates[idx]
+                        val label = if (daysInRange == 30) "${date.dayOfMonth}"
+                        else date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()).take(2)
+                        val highlighted = selectedBarIndex == idx
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { selectedBarIndex = if (highlighted) -1 else idx }
+                                .semantics(mergeDescendants = true) {
+                                    contentDescription = "$date: $mins min"
+                                },
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text("$mins", style = MaterialTheme.typography.labelSmall)
+                            Spacer(Modifier.height(4.dp))
+                            Box(
+                                modifier = Modifier
+                                    .height((6 + (105f * mins / chartMax)).dp)
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(
+                                        if (highlighted) MaterialTheme.colorScheme.tertiary
+                                        else MaterialTheme.colorScheme.primary
+                                    )
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(label, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Achievements
+        item {
+            val allAchievements = listOf(
+                "first_session" to stringResource(R.string.ach_first_session),
+                "streak_3" to stringResource(R.string.ach_streak_3),
+                "streak_7" to stringResource(R.string.ach_streak_7),
+                "leaves_10" to stringResource(R.string.ach_leaves_10),
+                "hours_10" to stringResource(R.string.ach_hours_10),
+                "strict_5" to stringResource(R.string.ach_strict_5),
+                "tasks_5" to stringResource(R.string.ach_tasks_5)
+            )
+            BotanicalCard {
+                Text(stringResource(R.string.achievements_title), style = MaterialTheme.typography.titleLarge)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    allAchievements.forEach { (id, label) ->
+                        val unlocked = id in snap.unlockedAchievements
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (unlocked) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceVariant
+                        ) {
+                            Text(
+                                text = (if (unlocked) "✓ " else "") + label,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = if (unlocked) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (unlocked) MaterialTheme.colorScheme.onPrimaryContainer
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Subject totals
+        item {
+            BotanicalCard {
+                Text(stringResource(R.string.stats_subjects_title), style = MaterialTheme.typography.titleLarge)
+                if (rangeSessions.isEmpty()) {
+                    Text(stringResource(R.string.stats_subjects_empty), style = MaterialTheme.typography.bodySmall)
+                } else {
+                    rangeSessions.groupBy { it.subject }.forEach { (subj, items) ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(subj, style = MaterialTheme.typography.bodyLarge)
+                            Text("${items.sumOf { it.actual } / MINUTE_MS} min", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Device Screen Time
+        item {
+            BotanicalCard {
+                Text(stringResource(R.string.stats_screentime_title), style = MaterialTheme.typography.titleLarge)
+                if (!usageAllowed) {
+                    Text(stringResource(R.string.stats_screentime_perm), style = MaterialTheme.typography.bodySmall)
+                } else if (deviceUsage.isEmpty()) {
+                    Text(stringResource(R.string.stats_screentime_empty), style = MaterialTheme.typography.bodySmall)
+                } else {
+                    deviceUsage.take(12).forEach { entry ->
+                        val label = apps.firstOrNull { it.pkg == entry.pkg }?.label ?: entry.pkg
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                            Text("${entry.ms / MINUTE_MS} min", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+        }
+
+        // History
+        item {
+            BotanicalCard {
+                Text(stringResource(R.string.stats_history_title), style = MaterialTheme.typography.titleLarge)
+                if (focusSessions.isEmpty()) {
+                    Text(stringResource(R.string.stats_subjects_empty), style = MaterialTheme.typography.bodySmall)
+                } else {
+                    focusSessions.take(15).forEach { s ->
+                        val d = Instant.ofEpochMilli(s.start).atZone(zone).toLocalDate()
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("$d · ${s.subject}", style = MaterialTheme.typography.bodyMedium)
+                            Text("${s.actual / MINUTE_MS} min", fontWeight = FontWeight.Medium)
+                        }
+                    }
+                }
+            }
+        }
+        item { Spacer(Modifier.height(12.dp)) }
+    }
+}

@@ -2,6 +2,8 @@
     <string name="app_name">StillFocus</string>
     <string name="service_label">StillFocus blocking</string>
     <string name="service_description">Detects selected distracting apps and supported short-video screens on your device to enforce your chosen focus rules. No screen text is sent to a server. You can turn this off anytime.</string>
+
+    <!-- Overlay -->
     <string name="overlay_brand">STILLFOCUS</string>
     <string name="overlay_headline">Protect this moment.</string>
     <string name="overlay_subhead">Your time belongs to you.</string>
@@ -15,10 +17,237 @@
     <string name="reason_shorts">Short-video feed blocked</string>
     <string name="reason_website">Blocked website detected</string>
 
+    <!-- Navigation -->
+    <string name="nav_focus">Focus</string>
+    <string name="nav_block">Block</string>
+    <string name="nav_plan">Plan</string>
+    <string name="nav_stats">Stats</string>
+    <string name="nav_more">More</string>
+    <string name="space_focus">YOUR SPACE</string>
+    <string name="space_block">BOUNDARIES</string>
+    <string name="space_plan">STUDY PLAN</string>
+    <string name="space_stats">YOUR PROGRESS</string>
+    <string name="space_more">PREFERENCES</string>
+
+    <!-- Onboarding -->
+    <string name="intro_title_1">Make room for what matters.</string>
+    <string name="intro_sub_1">A calmer phone. A deeper, more intentional study day.</string>
+    <string name="intro_title_2">Your data stays on your device.</string>
+    <string name="intro_sub_2">Focus history, tasks, selected apps and screen-time analytics remain local and offline-ready.</string>
+    <string name="intro_title_3">You always stay in control.</string>
+    <string name="intro_sub_3">Blocking uses optional Android accessibility permission. Emergency access and permission revocation are always available.</string>
+    <string name="intro_next">Next</string>
+    <string name="intro_skip">Skip</string>
+    <string name="intro_start">Get started</string>
+
+    <!-- Focus -->
+    <string name="focus_headline_idle">Time to focus.</string>
+    <string name="focus_headline_break">Take a gentle break.</string>
+    <string name="focus_headline_running">One thing at a time.</string>
+    <string name="focus_subtitle_idle">One deliberate step is enough.</string>
+    <string name="focus_setup_blocking_title">Enable blocking to protect your session</string>
+    <string name="focus_setup_blocking_desc">Your focus timer works offline even without accessibility permission.</string>
+    <string name="focus_setup_blocking_cta">Set up blocking</string>
+    <string name="focus_deep_work">DEEP WORK</string>
+    <string name="focus_break_label">BREAK</string>
+    <string name="focus_ready">Ready when you are</string>
+    <plurals name="focus_duration_fmt">
+        <item quantity="one">Duration: %1$d minute</item>
+        <item quantity="other">Duration: %1$d minutes</item>
+    </plurals>
+    <string name="focus_min_short_fmt">%1$d min</string>
+    <string name="focus_subject_label">Subject</string>
+    <string name="focus_strict_label">Strict commitment (10s exit delay)</string>
+    <string name="focus_advanced_label">Advanced content blocking</string>
+    <string name="focus_advanced_sub_premium">Included with active StillFocus Plus</string>
+    <plurals name="focus_advanced_sub_credits">
+        <item quantity="one">%1$d rewarded minute available</item>
+        <item quantity="other">%1$d rewarded minutes available</item>
+    </plurals>
+    <string name="focus_start_btn">Start focus</string>
+    <string name="focus_checking_btn">Checking access…</string>
+    <string name="focus_break_btn">Start 5-minute Pomodoro break</string>
+    <string name="focus_end_btn">End session</string>
+    <string name="focus_end_dialog_title">End this session?</string>
+    <plurals name="focus_end_dialog_wait_fmt">
+        <item quantity="one">Wait %1$d second before ending. Emergency access remains available.</item>
+        <item quantity="other">Wait %1$d seconds before ending. Emergency access remains available.</item>
+    </plurals>
+    <string name="focus_end_dialog_ready">Completed focus minutes will be saved to your history.</string>
+    <string name="focus_end_confirm">End now</string>
+    <string name="focus_keep_going">Keep going</string>
+    <string name="focus_sound_title">Ambient sound (while app is open)</string>
+    <string name="sound_off">Off</string>
+    <string name="sound_rain">Soft Rain</string>
+    <string name="sound_wind">Forest Wind</string>
+    <string name="sound_brown">Warm Study Hum</string>
+    <string name="stat_focus_today">Focus today</string>
+    <string name="stat_boundaries">App boundaries</string>
+    <string name="daily_goal_fmt">Daily goal · %1$d / %2$d min</string>
+    <plurals name="leaves_today_fmt">
+        <item quantity="one">%1$d leaf grown today · 1 leaf per 25 min</item>
+        <item quantity="other">%1$d leaves grown today · 1 leaf per 25 min</item>
+    </plurals>
+    <string name="notice_session_started">Session started</string>
+    <string name="notice_insufficient_credits">Not enough premium minutes. Open More to unlock.</string>
+    <string name="notice_session_failed">Could not start session</string>
+    <string name="notice_invalid_schedule">Invalid schedule range</string>
+    <string name="notice_invalid_code">Invalid 64-character access code</string>
+    <string name="notice_remote_delete_failed">Remote deletion failed; retry online.</string>
+    <string name="block_today_fmt">%1$dm today</string>
+
+    <!-- Recovery banner -->
+    <string name="recovery_title">Unfinished advanced session found</string>
+    <string name="recovery_desc_fmt">%1$d min (%2$s) was authorized before interruption. Resume or refund unused credits.</string>
+    <string name="recovery_resume">Resume session</string>
+    <string name="recovery_refund">Refund credits</string>
+
+    <!-- Block -->
+    <string name="block_headline">Protect your attention.</string>
+    <string name="block_service_on">Blocking service active</string>
+    <string name="block_service_off">Blocking service off</string>
+    <string name="block_service_cta">Manage accessibility permission</string>
+    <string name="block_usage_on">Usage access active</string>
+    <string name="block_usage_off">Usage access optional for daily limits</string>
+    <string name="block_usage_cta">Manage usage access</string>
+    <string name="disclosure_title">Accessibility disclosure</string>
+    <string name="disclosure_body">StillFocus uses Android accessibility events on your device to identify foreground apps and, only during advanced sessions, supported short-video screen IDs or browser address fields. Screen content is never uploaded or used for ads. You can decline, revoke permission, or uninstall anytime.</string>
+    <string name="disclosure_agree">I agree · open settings</string>
+    <string name="disclosure_cancel">Not now</string>
+    <string name="block_tab_apps">Apps</string>
+    <string name="block_tab_selective">Shorts &amp; Web</string>
+    <string name="block_search_hint">Search installed apps</string>
+    <string name="filter_all">All</string>
+    <string name="filter_selected">Blocked</string>
+    <string name="filter_limits">With limits</string>
+    <string name="block_daily_limit">Daily limit</string>
+    <string name="limit_off">Off</string>
+    <string name="block_apps_empty">No matching apps found.</string>
+    <string name="block_apps_loading">Loading installed apps…</string>
+    <string name="selective_title">Selective content · experimental</string>
+    <string name="selective_desc">Active only during advanced focus sessions. Keep YouTube/Instagram unselected in Apps if you want normal study videos allowed. Heuristic detection depends on app versions.</string>
+    <string name="selective_shorts">Block Reels &amp; Shorts</string>
+    <string name="selective_domains_hint">Blocked domains (e.g. reddit.com, x.com)</string>
+    <string name="selective_save">Save domains</string>
+
+    <!-- Plan -->
+    <string name="plan_headline">Plan a better day.</string>
+    <string name="plan_tasks">Today\'s study tasks</string>
+    <string name="plan_new_task">New task</string>
+    <string name="plan_add_task">Add task</string>
+    <string name="plan_tasks_empty">No tasks yet. Add your first study goal above.</string>
+    <string name="priority_low">Low</string>
+    <string name="priority_normal">Normal</string>
+    <string name="priority_high">High</string>
+    <string name="plan_subjects">Study subjects</string>
+    <string name="plan_new_subject">New subject</string>
+    <string name="plan_add_subject">Add</string>
+    <string name="plan_exams">Exam countdowns</string>
+    <string name="plan_exam_title">Exam name (e.g. Physics Midterm)</string>
+    <string name="plan_pick_date">Pick exam date</string>
+    <string name="plan_add_exam">Save exam</string>
+    <plurals name="plan_days_left_fmt">
+        <item quantity="one">%1$d day left</item>
+        <item quantity="other">%1$d days left</item>
+    </plurals>
+    <string name="plan_exam_today">Exam is today</string>
+    <string name="plan_exam_passed">Passed</string>
+    <string name="plan_schedules">Recurring focus schedules</string>
+    <string name="plan_schedules_desc">Enforces your selected app boundaries automatically when blocking service is on.</string>
+    <string name="plan_start_time">Start time</string>
+    <string name="plan_end_time">End time</string>
+    <string name="plan_add_schedule">Add schedule</string>
+    <string name="plan_no_schedules">No recurring schedules yet.</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Cancel</string>
+    <string name="delete">Delete</string>
+
+    <!-- Stats & Garden -->
+    <string name="stats_headline">Progress, not perfection.</string>
+    <string name="range_daily">Today</string>
+    <string name="range_weekly">7 Days</string>
+    <string name="range_monthly">30 Days</string>
+    <string name="stat_streak">Current streak</string>
+    <plurals name="stat_days_fmt">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <string name="stat_total_focus">Focused time</string>
+    <string name="garden_title">Focus Garden</string>
+    <string name="garden_stage_seed">Dormant Seed</string>
+    <string name="garden_stage_sprout">Fresh Sprout</string>
+    <string name="garden_stage_sapling">Growing Sapling</string>
+    <string name="garden_stage_tree">Canopy Tree</string>
+    <string name="garden_stage_grove">Thriving Grove</string>
+    <plurals name="garden_meta_fmt">
+        <item quantity="one">Level %1$d · %2$d leaf · %3$d min total</item>
+        <item quantity="other">Level %1$d · %2$d leaves · %3$d min total</item>
+    </plurals>
+    <string name="achievements_title">Achievements</string>
+    <string name="ach_first_session">First Step</string>
+    <string name="ach_streak_3">3-Day Rhythm</string>
+    <string name="ach_streak_7">Week of Focus</string>
+    <string name="ach_leaves_10">10 Leaves</string>
+    <string name="ach_hours_10">10 Study Hours</string>
+    <string name="ach_strict_5">5 Strict Wins</string>
+    <string name="ach_tasks_5">5 Tasks Done</string>
+    <string name="stats_chart_title">Focus chart</string>
+    <string name="stats_subjects_title">Subject totals</string>
+    <string name="stats_subjects_empty">Finish your first session to see subject totals.</string>
+    <string name="stats_screentime_title">Device screen time</string>
+    <string name="stats_screentime_perm">Grant usage access in Block to view device screen time.</string>
+    <string name="stats_screentime_empty">No recorded usage yet for this window.</string>
+    <string name="stats_history_title">Recent sessions</string>
+
+    <!-- More & Monetization -->
+    <string name="more_headline">Make it yours.</string>
+    <string name="plus_title">StillFocus Plus</string>
+    <string name="plus_active">Premium subscription active</string>
+    <string name="plus_grace">Grace period — update payment in Play</string>
+    <string name="plus_cancelled">Cancelled — active until period end</string>
+    <string name="plus_pending">Payment pending confirmation</string>
+    <string name="plus_offer_fmt">Proposed ₹15/month · Google Play price: %1$s</string>
+    <string name="plus_desc">Unlocks advanced content rules (Shorts, Reels, Websites). Basic focus, app blocking, planner and stats remain free.</string>
+    <plurals name="plus_credits_fmt">
+        <item quantity="one">%1$d rewarded advanced minute available</item>
+        <item quantity="other">%1$d rewarded advanced minutes available</item>
+    </plurals>
+    <string name="plus_subscribe">Subscribe via Google Play</string>
+    <string name="plus_restore">Restore / refresh purchases</string>
+    <string name="plus_adult_toggle">I confirm I am 18 years or older</string>
+    <string name="plus_watch_ad">Watch optional ad · +60 min</string>
+    <string name="plus_preparing_ad">Preparing ad…</string>
+    <string name="plus_refresh">Refresh balance</string>
+    <string name="plus_privacy_ads">Ad privacy choices</string>
+    <string name="plus_access_code">Backup or restore access code</string>
+    <string name="access_dialog_title">Private access code</string>
+    <string name="access_dialog_desc">Save this 64-character secret in a password manager. Anyone with it can spend your reward credits or manage your account. Restoring replaces your current reward identity, not your local study history.</string>
+    <string name="access_copy">Copy code</string>
+    <string name="access_copied">Code copied to clipboard</string>
+    <string name="access_input_hint">Paste existing 64-character code</string>
+    <string name="access_restore_btn">Restore code</string>
+    <string name="pref_dark_theme">Dark theme</string>
+    <string name="pref_language">Language</string>
+    <string name="lang_system">System default</string>
+    <string name="lang_en">English</string>
+    <string name="lang_hi">हिन्दी (Hindi)</string>
+    <string name="pref_daily_goal">Daily focus goal</string>
+    <string name="pref_battery_help">Battery optimization settings</string>
+    <string name="pref_privacy_note">Your focus history stays on your device. Only ads, Play purchases, and reward verification communicate with Google and StillFocus backend.</string>
+    <string name="pref_manage_subs">Manage Play subscriptions</string>
+    <string name="pref_delete_all">Delete local and remote data</string>
+    <string name="delete_dialog_title">Delete all data?</string>
+    <string name="delete_dialog_body">This erases local history, tasks, rules and your reward account. Cancel active Play subscriptions in Google Play first if needed.</string>
+    <string name="delete_confirm">Delete everything</string>
+
+    <!-- Widget -->
+    <string name="widget_description">Quick view of today\'s focus minutes, active session, and launch button.</string>
+    <string name="widget_idle_fmt">%1$dm focused today · Goal %2$dm</string>
+    <string name="widget_active_fmt">Focusing: %1$s</string>
+    <string name="widget_cta">Open Focus</string>
+
     <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowActionModeOverlay">true</item>
-        <item name="android:fontFamily">sans</item>
-        <item name="android:windowBackground">#F4F5EF</item>
+        <item name="android:windowBackground">#F5F6F0</item>
     </style>
 </resources>

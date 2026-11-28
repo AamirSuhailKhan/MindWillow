@@ -214,6 +214,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
             revision = _snapshot.value.revision + 1
         )
         _snapshot.value = snap
+        runCatching { FocusWidgetProvider.updateAll(appContext) }
     }
 
     private fun evaluateAchievementsLocked(hist: List<Session>) {
