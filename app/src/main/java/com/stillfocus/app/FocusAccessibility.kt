@@ -41,6 +41,7 @@ class FocusAccessibility : AccessibilityService() {
     private var blockedPkg = ""
     private var blockedReason = ""
     private var blockedRemainingLabel: String? = null
+    private var blockedLang = ""
 
     private val bypassUntilByPkg = HashMap<String, Long>()
     private var safePackages: Set<String> = emptySet()
@@ -223,9 +224,10 @@ class FocusAccessibility : AccessibilityService() {
             limitReached = limitReached
         )
 
+        val uiCtx = LocaleHelper.wrapContext(this)
         var localizedReason: String? = when (coreReason) {
-            "Daily limit reached" -> getString(R.string.reason_daily_limit)
-            "Focus boundary active" -> if (isFocus) getString(R.string.reason_focus) else getString(R.string.reason_schedule)
+            "Daily limit reached" -> uiCtx.getString(R.string.reason_daily_limit)
+            "Focus boundary active" -> if (isFocus) uiCtx.getString(R.string.reason_focus) else uiCtx.getString(R.string.reason_schedule)
             else -> null
         }
 
@@ -238,7 +240,7 @@ class FocusAccessibility : AccessibilityService() {
                     false
                 }
                 if (shortVideo(pkg, ids)) {
-                    localizedReason = getString(R.string.reason_shorts)
+                    localizedReason = uiCtx.getString(R.string.reason_shorts)
                 }
             }
             if (localizedReason == null && pkg in BROWSER_PACKAGES) {
@@ -262,7 +264,7 @@ class FocusAccessibility : AccessibilityService() {
                         false
                     }
                     if (matched) {
-                        localizedReason = getString(R.string.reason_website)
+                        localizedReason = uiCtx.getString(R.string.reason_website)
                     }
                 }
             }
@@ -270,8 +272,8 @@ class FocusAccessibility : AccessibilityService() {
 
         if (localizedReason != null) {
             val remainingMins = session?.let { ((it.remaining(this) + 59_999L) / MINUTE_MS).toInt() }
-            val remainingLabel = remainingMins?.let { getString(R.string.overlay_remaining_fmt, it) }
-            showOverlay(pkg, localizedReason, remainingLabel)
+            val remainingLabel = remainingMins?.let { uiCtx.getString(R.string.overlay_remaining_fmt, it) }
+            showOverlay(uiCtx, pkg, localizedReason, remainingLabel)
         } else {
             removeOverlay()
         }
@@ -295,9 +297,10 @@ class FocusAccessibility : AccessibilityService() {
         }
     }
 
-    private fun showOverlay(pkg: String, reason: String, remainingLabel: String?) {
+    private fun showOverlay(uiCtx: Context, pkg: String, reason: String, remainingLabel: String?) {
+        val currentLang = store.prefs.getString("lang", LocaleHelper.LANG_SYSTEM).orEmpty()
         val existing = overlayHandles
-        if (existing != null && blockedPkg == pkg && blockedReason == reason) {
+        if (existing != null && blockedPkg == pkg && blockedReason == reason && blockedLang == currentLang) {
             if (blockedRemainingLabel != remainingLabel) {
                 blockedRemainingLabel = remainingLabel
                 existing.remainingView.text = remainingLabel.orEmpty()
@@ -309,6 +312,7 @@ class FocusAccessibility : AccessibilityService() {
         blockedPkg = pkg
         blockedReason = reason
         blockedRemainingLabel = remainingLabel
+        blockedLang = currentLang
 
         val appLabel = runCatching {
             val info = packageManager.getApplicationInfo(pkg, 0)
@@ -316,7 +320,7 @@ class FocusAccessibility : AccessibilityService() {
         }.getOrDefault("")
 
         val handles = BlockingOverlay.build(
-            context = this,
+            context = uiCtx,
             appName = appLabel,
             reasonText = reason,
             remainingText = remainingLabel,
@@ -358,6 +362,7 @@ class FocusAccessibility : AccessibilityService() {
                 blockedPkg = ""
                 blockedReason = ""
                 blockedRemainingLabel = null
+                blockedLang = ""
             }
     }
 
@@ -370,6 +375,7 @@ class FocusAccessibility : AccessibilityService() {
         blockedPkg = ""
         blockedReason = ""
         blockedRemainingLabel = null
+        blockedLang = ""
     }
 
     override fun onInterrupt() {

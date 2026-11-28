@@ -67,8 +67,10 @@ import com.stillfocus.app.ui.screens.OnboardingScreen
 import com.stillfocus.app.ui.screens.PlanScreen
 import com.stillfocus.app.ui.screens.StatsScreen
 import com.stillfocus.app.ui.theme.StillFocusTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private lateinit var store: Store
@@ -311,7 +313,9 @@ class MainActivity : ComponentActivity() {
                                         starting = true
                                         lifecycleScope.launch {
                                             val ok = if (!advancedMode) {
-                                                store.start(selectedMinutes, selectedSubject, strictMode, premium = false)
+                                                withContext(Dispatchers.IO) {
+                                                    store.start(selectedMinutes, selectedSubject, strictMode, premium = false)
+                                                }
                                             } else {
                                                 money.authorizeAndStart(selectedMinutes, selectedSubject, strictMode)
                                             }
@@ -324,10 +328,12 @@ class MainActivity : ComponentActivity() {
                                         }
                                     },
                                     onStartBreak = {
-                                        store.start(5, "Break", strict = false, premium = false, kind = "break")
+                                        lifecycleScope.launch(Dispatchers.IO) {
+                                            store.start(5, "Break", strict = false, premium = false, kind = "break")
+                                        }
                                     },
                                     onEndSession = {
-                                        session?.let { store.finish(it) }
+                                        session?.let { store.finishAsync(it) }
                                     },
                                     onSoundChange = { mode ->
                                         audio.setMode(mode)

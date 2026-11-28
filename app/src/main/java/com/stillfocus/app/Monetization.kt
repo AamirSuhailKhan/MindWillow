@@ -52,17 +52,32 @@ class Monetization(private val activity: MainActivity, private val store: Store)
         private set
     var pendingRecovery by mutableStateOf<PendingSpend?>(null)
         private set
+    var recoveryCodeState by mutableStateOf("")
+        private set
 
     val premium: Boolean get() = until > System.currentTimeMillis()
     private val debugLocal = BuildConfig.DEBUG && BuildConfig.API_URL.isBlank()
     private val vault = SecureVault(activity, store.prefs)
 
     @Volatile
-    private var token: String = vault.getOrCreateToken()
+    private var token: String = ""
 
-    private val accountId: String
-        get() = MessageDigest.getInstance("SHA-256")
-            .digest(token.toByteArray())
+    init {
+        activity.lifecycleScope.launch { ensureToken() }
+    }
+
+    private suspend fun ensureToken(): String {
+        val current = token
+        if (current.isNotEmpty()) return current
+        val loaded = withContext(Dispatchers.IO) { vault.getOrCreateToken() }
+        token = loaded
+        recoveryCodeState = loaded
+        return loaded
+    }
+
+    private fun accountIdFor(tok: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(tok.toByteArray())
             .joinToString("") { "%02x".format(it.toInt() and 255) }
 
     private var details: ProductDetails? = null
@@ -151,15 +166,18 @@ class Monetization(private val activity: MainActivity, private val store: Store)
             .setProductDetails(d)
             .setOfferToken(o.offerToken)
             .build()
-        val result = client.launchBillingFlow(
-            activity,
-            BillingFlowParams.newBuilder()
-                .setProductDetailsParamsList(listOf(params))
-                .setObfuscatedAccountId(accountId)
-                .build()
-        )
-        if (result.responseCode != BillingClient.BillingResponseCode.OK) {
-            message = result.debugMessage
+        activity.lifecycleScope.launch {
+            val tok = ensureToken()
+            val result = client.launchBillingFlow(
+                activity,
+                BillingFlowParams.newBuilder()
+                    .setProductDetailsParamsList(listOf(params))
+                    .setObfuscatedAccountId(accountIdFor(tok))
+                    .build()
+            )
+            if (result.responseCode != BillingClient.BillingResponseCode.OK) {
+                message = result.debugMessage
+            }
         }
     }
 
@@ -544,15 +562,18 @@ class Monetization(private val activity: MainActivity, private val store: Store)
         }
     }
 
-    fun recoveryCode(): String = token
+    fun recoveryCode(): String = recoveryCodeState.ifEmpty { token }
 
     fun setRecoveryCode(code: String): Boolean {
-        val ok = vault.replaceToken(code)
-        if (ok) {
-            token = vault.getOrCreateToken()
-            refresh()
+        val normalized = code.trim().lowercase().replace("-", "").replace(" ", "")
+        if (!Regex("^[a-f0-9]{64}$").matches(normalized)) return false
+        token = normalized
+        recoveryCodeState = normalized
+        activity.lifecycleScope.launch(Dispatchers.IO) {
+            vault.replaceToken(normalized)
         }
-        return ok
+        refresh()
+        return true
     }
 
     fun privacy() {
@@ -578,8 +599,12 @@ class Monetization(private val activity: MainActivity, private val store: Store)
             }
         }
         if (ok) {
-            vault.clear()
-            token = vault.getOrCreateToken()
+            val fresh = withContext(Dispatchers.IO) {
+                vault.clear()
+                vault.getOrCreateToken()
+            }
+            token = fresh
+            recoveryCodeState = fresh
             credits = 0
             until = 0L
             subscriptionStatus = "NONE"
@@ -588,8 +613,9 @@ class Monetization(private val activity: MainActivity, private val store: Store)
         return ok
     }
 
-    private suspend fun api(path: String, body: JSONObject? = null): JSONObject =
-        withContext(Dispatchers.IO) {
+    private suspend fun api(path: String, body: JSONObject? = null): JSONObject {
+        val tok = ensureToken()
+        return withContext(Dispatchers.IO) {
             val base = BuildConfig.API_URL.trimEnd('/')
             require(base.startsWith("https://")) { "HTTPS backend required" }
             val conn = URL(base + path).openConnection() as HttpsURLConnection
@@ -597,7 +623,7 @@ class Monetization(private val activity: MainActivity, private val store: Store)
                 conn.connectTimeout = 12_000
                 conn.readTimeout = 12_000
                 conn.instanceFollowRedirects = false
-                conn.setRequestProperty("Authorization", "Bearer $token")
+                conn.setRequestProperty("Authorization", "Bearer $tok")
                 if (body != null) {
                     conn.requestMethod = "POST"
                     conn.doOutput = true
@@ -618,4 +644,5 @@ class Monetization(private val activity: MainActivity, private val store: Store)
                 conn.disconnect()
             }
         }
+    }
 }

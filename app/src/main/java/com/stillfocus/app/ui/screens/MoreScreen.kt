@@ -44,7 +44,9 @@ import com.stillfocus.app.Store
 import com.stillfocus.app.ui.components.AccessibleSwitchRow
 import com.stillfocus.app.ui.components.BotanicalCard
 import com.stillfocus.app.ui.components.ChoiceDropdownRow
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun MoreScreen(
@@ -300,7 +302,7 @@ fun MoreScreen(
                         showDeleteConfirm = false
                         scope.launch {
                             if (money.deleteRemote()) {
-                                store.clear()
+                                withContext(Dispatchers.IO) { store.clear() }
                                 onRestartActivity()
                             } else {
                                 onNotice(remoteDeleteFailMsg)

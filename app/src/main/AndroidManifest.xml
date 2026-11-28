@@ -26,6 +26,9 @@
             <action android:name="android.settings.ACCESSIBILITY_SETTINGS" />
         </intent>
         <intent>
+            <action android:name="android.settings.USAGE_ACCESS_SETTINGS" />
+        </intent>
+        <intent>
             <action android:name="android.intent.action.DELETE" />
         </intent>
     </queries>

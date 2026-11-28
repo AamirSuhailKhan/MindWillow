@@ -1,6 +1,5 @@
 package com.stillfocus.app
 
-import android.app.role.RoleManager
 import android.content.ComponentName
 import android.content.ContentValues
 import android.content.Context
@@ -348,6 +347,10 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         emitSnapshot()
     }
 
+    fun finishAsync(s: Session) {
+        ioScope.launch { finish(s, complete = false) }
+    }
+
     fun history(): List<Session> =
         readableDatabase.rawQuery("SELECT * FROM sessions WHERE finished IS NOT NULL ORDER BY start DESC", null).use {
             buildList { while (it.moveToNext()) add(it.session()) }
@@ -358,8 +361,12 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
             buildList { while (it.moveToNext()) add(Rule(it.getString(0), it.getInt(1))) }
         }
 
-    @Synchronized
     fun rule(pkg: String, limit: Int?) {
+        ioScope.launch { ruleSync(pkg, limit) }
+    }
+
+    @Synchronized
+    private fun ruleSync(pkg: String, limit: Int?) {
         if (limit == null) {
             writableDatabase.delete("rules", "pkg=?", arrayOf(pkg))
         } else {
@@ -381,8 +388,12 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
             buildList { while (it.moveToNext()) add(Plan(it.getLong(0), it.getInt(1), it.getInt(2), it.getInt(3))) }
         }
 
-    @Synchronized
     fun addPlan(start: Int, end: Int, days: Int) {
+        ioScope.launch { addPlanSync(start, end, days) }
+    }
+
+    @Synchronized
+    private fun addPlanSync(start: Int, end: Int, days: Int) {
         if (start in 0..1439 && end in 0..1439 && start != end && days in 1..127) {
             writableDatabase.insert(
                 "plans",
@@ -397,8 +408,12 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         }
     }
 
-    @Synchronized
     fun deletePlan(id: Long) {
+        ioScope.launch { deletePlanSync(id) }
+    }
+
+    @Synchronized
+    private fun deletePlanSync(id: Long) {
         writableDatabase.delete("plans", "id=?", arrayOf(id.toString()))
         emitSnapshot()
     }
@@ -418,8 +433,12 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
             }
         }
 
-    @Synchronized
     fun addTask(title: String, subject: String = "General", priority: Int = 1) {
+        ioScope.launch { addTaskSync(title, subject, priority) }
+    }
+
+    @Synchronized
+    private fun addTaskSync(title: String, subject: String, priority: Int) {
         if (title.isNotBlank()) {
             writableDatabase.insert(
                 "tasks",
@@ -434,8 +453,12 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         }
     }
 
-    @Synchronized
     fun taskDone(id: Long, done: Boolean) {
+        ioScope.launch { taskDoneSync(id, done) }
+    }
+
+    @Synchronized
+    private fun taskDoneSync(id: Long, done: Boolean) {
         writableDatabase.update(
             "tasks",
             ContentValues().apply { put("done", if (done) 1 else 0) },
@@ -445,8 +468,12 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         emitSnapshot()
     }
 
-    @Synchronized
     fun deleteTask(id: Long) {
+        ioScope.launch { deleteTaskSync(id) }
+    }
+
+    @Synchronized
+    private fun deleteTaskSync(id: Long) {
         writableDatabase.delete("tasks", "id=?", arrayOf(id.toString()))
         emitSnapshot()
     }
@@ -456,8 +483,12 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
             buildList { while (it.moveToNext()) add(it.getString(0)) }
         }
 
-    @Synchronized
     fun addSubject(s: String) {
+        ioScope.launch { addSubjectSync(s) }
+    }
+
+    @Synchronized
+    private fun addSubjectSync(s: String) {
         if (s.isNotBlank()) {
             writableDatabase.insertWithOnConflict(
                 "subjects",
@@ -469,8 +500,12 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         }
     }
 
-    @Synchronized
     fun deleteSubject(s: String) {
+        ioScope.launch { deleteSubjectSync(s) }
+    }
+
+    @Synchronized
+    private fun deleteSubjectSync(s: String) {
         if (s != "General") {
             writableDatabase.delete("subjects", "name=?", arrayOf(s))
             emitSnapshot()
@@ -486,8 +521,12 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
             }
         }
 
-    @Synchronized
     fun addExam(title: String, subject: String, examDate: String) {
+        ioScope.launch { addExamSync(title, subject, examDate) }
+    }
+
+    @Synchronized
+    private fun addExamSync(title: String, subject: String, examDate: String) {
         if (title.isNotBlank() && runCatching { LocalDate.parse(examDate) }.isSuccess) {
             writableDatabase.insert(
                 "exams",
@@ -502,8 +541,12 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         }
     }
 
-    @Synchronized
     fun deleteExam(id: Long) {
+        ioScope.launch { deleteExamSync(id) }
+    }
+
+    @Synchronized
+    private fun deleteExamSync(id: Long) {
         writableDatabase.delete("exams", "id=?", arrayOf(id.toString()))
         emitSnapshot()
     }
@@ -637,7 +680,8 @@ fun protectedPackages(c: Context): Set<String> = buildSet {
             "com.samsung.android.dialer",
             "com.android.contacts",
             "com.android.incallui",
-            "com.samsung.android.incallui"
+            "com.samsung.android.incallui",
+            "com.google.android.apps.safetyhub"
         )
     )
     val pm = c.packageManager
@@ -646,6 +690,7 @@ fun protectedPackages(c: Context): Set<String> = buildSet {
         Intent(Intent.ACTION_DIAL),
         Intent(Settings.ACTION_SETTINGS),
         Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS),
+        Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS),
         Intent(Intent.ACTION_DELETE)
     )
     queryIntents.forEach { intent ->
@@ -662,22 +707,6 @@ fun protectedPackages(c: Context): Set<String> = buildSet {
     runCatching {
         c.getSystemService(InputMethodManager::class.java)?.enabledInputMethodList?.forEach {
             add(it.packageName)
-        }
-    }
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        runCatching {
-            val rm = c.getSystemService(RoleManager::class.java)
-            listOf(
-                RoleManager.ROLE_DIALER,
-                RoleManager.ROLE_HOME,
-                RoleManager.ROLE_SMS,
-                RoleManager.ROLE_EMERGENCY
-            ).forEach { role ->
-                if (rm != null && rm.isRoleAvailable(role)) {
-                    // RoleManager.getRoleHolders requires privileged permission on third-party apps;
-                    // defaultDialerPackage and intent queries above already protect dialer, home, settings, and IMEs.
-                }
-            }
         }
     }
 }

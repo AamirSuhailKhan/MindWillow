@@ -60,9 +60,24 @@ dependencies {
 // Fail closed for public release packaging until the operator configures live services.
 val checkProductionConfig by tasks.registering {
     doLast {
-        require(prop("API_URL").startsWith("https://")) { "Set a deployed HTTPS API_URL in ~/.gradle/gradle.properties" }
-        require(prop("ADMOB_APP_ID").startsWith("ca-app-pub-") && !prop("ADMOB_APP_ID").startsWith("ca-app-pub-3940256099942544")) { "Set live ADMOB_APP_ID" }
-        require(prop("ADMOB_REWARDED_ID").startsWith("ca-app-pub-") && !prop("ADMOB_REWARDED_ID").startsWith("ca-app-pub-3940256099942544")) { "Set live ADMOB_REWARDED_ID" }
+        val url = prop("API_URL")
+        val appId = prop("ADMOB_APP_ID")
+        val rewardedId = prop("ADMOB_REWARDED_ID")
+        require(url.startsWith("https://") && !url.endsWith(".invalid") && !url.contains("example.")) {
+            "Set a deployed HTTPS API_URL in ~/.gradle/gradle.properties"
+        }
+        require(
+            appId.startsWith("ca-app-pub-") &&
+                !appId.startsWith("ca-app-pub-3940256099942544") &&
+                !appId.contains("0000000000") &&
+                !appId.contains("9999999999")
+        ) { "Set live ADMOB_APP_ID" }
+        require(
+            rewardedId.startsWith("ca-app-pub-") &&
+                !rewardedId.startsWith("ca-app-pub-3940256099942544") &&
+                !rewardedId.contains("0000000000") &&
+                !rewardedId.contains("9999999999")
+        ) { "Set live ADMOB_REWARDED_ID" }
     }
 }
 tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(checkProductionConfig) }
