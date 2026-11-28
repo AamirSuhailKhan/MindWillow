@@ -1,0 +1,12 @@
+# StillFocus Release R8 / ProGuard Rules
+
+# Preserve entry points invoked by Android system / manifest
+-keep class com.stillfocus.app.StillFocusApp { *; }
+-keep class com.stillfocus.app.MainActivity { *; }
+-keep class com.stillfocus.app.FocusAccessibility { *; }
+-keep class com.stillfocus.app.FocusWidgetProvider { *; }
+
+# Keep Google Play Billing & AdMob / UMP reflection classes cleanly
+-keep class com.android.billingclient.api.** { *; }
+-keep class com.google.android.gms.ads.** { *; }
+-keep class com.google.android.ump.** { *; }

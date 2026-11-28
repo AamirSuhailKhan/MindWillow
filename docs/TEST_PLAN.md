@@ -1,35 +1,43 @@
-# Acceptance and launch gate checklist
+# Acceptance and Launch Gate Checklist
 
-Record each device model, Android version, app version, permission state, steps, expected/actual and pass/fail. Never mark unexecuted tests as passed.
+Record device model, Android version, app version, permission state, steps, expected/actual output, and pass/fail for every item. Never mark unexecuted tests as passed.
 
-## Build and installation
-- [ ] Android Studio Gradle sync and `:core:test :app:assembleDebug :app:lintDebug` succeed on JDK17 + API36.
-- [ ] Test Android 8/10/13/14/15/16 where available; target physical phones, including Samsung/Xiaomi/Realme/Pixel where feasible. No reliance on emulator alone.
-- [ ] Screens fit narrow phones, landscape, large font, TalkBack, edge-to-edge system bars and dark mode. Review 120Hz performance and scrolling long app lists.
-- [ ] App lists only launchable apps; no unnecessary broad package visibility or background permission.
+## 1. Build and Installation
+- [x] JDK 17 + Android SDK API 36 + Gradle 8.13 wrapper verified locally (`798f656`).
+- [x] `:core:test` (7/7 JUnit 5 tests), `:app:assembleDebug`, `:app:lintDebug` (0 errors), and `backend/test/*.test.mjs` (6/6 tests) pass locally (`a241b89`).
+- [ ] Install debug APK on physical Android phone via `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
+- [ ] Test across Android versions where available (target Android 8–16; Samsung/Xiaomi/Realme/Pixel).
+- [ ] Verify portrait, landscape two-pane Focus view, narrow screens (`<= 360dp`), large font scaling (`1.3x–2.0x`), dark mode status-bar contrast, TalkBack navigation, and 120Hz scrolling in `Block` app list.
+- [ ] Verify Hindi (`हिन्दी`) and English switching across all 5 tabs, dialogs, overlay, and home-screen widget.
 
-## Focus and data
-- [ ] 5/25/180 min; start/end/reopen; no double sessions; history accurate; lock screen, kill process, reboot, battery saver, manual time change, DST and midnight boundaries. Known: reboot uses wall clock fallback; no expiry notification when neither UI nor service runs.
-- [ ] Strict delay is voluntary, emergency exit remains possible. Pomodoro manual break, no app blocking from focus session during break (scheduled/daily boundaries may still apply).
-- [ ] Add/delete/toggle tasks; subject selection, valid/invalid exam dates; stats show real history, no placeholder data; clearing data resets history and rules.
-- [ ] Schedule weekday/overnight, changes while active, day boundary, delete schedule; daily limit tested with/without Usage access.
-- [ ] Battery/CPU/memory measured using Android Profiler; service stops polling after disable. Optimize polling and DB access if needed.
+## 2. Core Focus, Planner, Garden & Data
+- [ ] 5/25/180 min focus sessions: start, end, reopen after process kill, lock screen, phone reboot, battery saver, midnight boundary, manual clock manipulation.
+- [ ] Strict 10-second exit delay works voluntarily and never blocks emergency access.
+- [ ] Pomodoro 5-min manual break does not enforce focus-session block (scheduled/daily limits behave as configured).
+- [ ] Add/complete/delete tasks with subjects & priority; add/delete subjects; add/delete exams via DatePicker; add/delete recurring schedules via TimePicker; verify overnight schedule boundaries.
+- [ ] Verify Virtual Focus Garden growth stages, leaf counter, streak preservation before midnight, and all 7 real DB achievements (`First Step`, `3-Day Rhythm`, etc.).
+- [ ] Verify all 3 ambient sounds (`Soft Rain`, `Forest Wind`, `Warm Study Hum`) stop cleanly when leaving foreground or ending session.
+- [ ] Verify Home-Screen Widget updates on session start/finish and launches Focus tab on tap.
+- [ ] Measure battery, CPU, and memory using Android Profiler / `dumpsys batterystats`; confirm zero idle polling when no session/schedule/limit is active.
 
-## Safety and blocking (must pass)
-- [ ] Explicit in-app disclosure shown before permission request, denial supported, disable/uninstall accessible.
-- [ ] Selected apps show overlay, unrelated apps remain usable, expiry ends overlay, rapid app switches/home/back, rotation, screen lock, notification shade, incoming calls, emergency dialer, permission settings, accessibility settings, launcher and system UI stay accessible. If any failure: disable enforcement and fix before shipping.
-- [ ] Emergency access lasts ~60 seconds and can be used without payment; no accessibility action other than user-requested return home.
-- [ ] App selected/removed while session active, service restarts, permission revoked, OEM battery restrictions; no overlay left behind.
-- [ ] Selective feeds vs normal videos, browser address-field cases on each version; test no false positives on normal content. Record support matrix. Experimental features should remain gated/hidden if unreliable.
-- [ ] No screen text or URLs sent to backend/ad SDK; no logs containing personal data. Inspect network and release manifest.
+## 3. Safety and Blocking (Mandatory Release Gates)
+- [ ] Prominent Accessibility disclosure dialog appears before opening Accessibility Settings; declining works gracefully.
+- [ ] Selected distracting apps show the Focus boundary overlay; unselected apps remain usable; expiry removes overlay immediately.
+- [ ] Rapid app switches, Home, Back on overlay, screen rotation, lock/unlock, notification shade, incoming phone calls, emergency dialer, Settings, Accessibility Settings, keyboards (IMEs), and launcher remain safe and accessible.
+- [ ] Emergency access grants ~60 seconds bypass per app without payment or overwriting another app's bypass.
+- [ ] Permission revocation mid-session leaves no stuck overlay.
+- [ ] Experimental Reels/Shorts & Website blocking tested on current YouTube, Instagram, Facebook, Chrome, Firefox, Edge, Brave, Samsung Internet versions — confirm zero false positives on normal videos or search queries. Disable/hide experimental rules before launch if unreliable.
+- [ ] Verify zero screen text, app titles, or URLs are transmitted off-device.
 
-## Ads / paid / backend
-- [ ] Test ad only in development; denial, consent choices, no fill, ad close before reward, offline, duplicate callback, invalid signature, wrong ad unit/reward, callback delay; exactly 60 credits once; server rejects malformed inputs. No ad during session.
-- [ ] Adult gate and actual policy settings, UMP test geography and privacy options. Ads disabled until approved; consider disabling for all nonadult/unknown ages.
-- [ ] D1 migrations and deployed HTTPS health. Run abuse, key rotation, rate-limit, parallel spend, delayed callback and upstream failure tests on Worker. Confirm no secrets in client/CI/logs.
-- [ ] Credit debit failure/retry/idempotency; crash between debit and local start; implement recovery/refund support before live billing. Ensure credits never negative.
-- [ ] Play test product shows real localized price; pending purchase does not grant; subscription verified and acknowledged, restore with private code, expired/on-hold/cancelled/refunded access; verify using Play license testing. Test duplicate and stolen/random code scenarios. Provide customer support for lost access code before public sales.
-- [ ] Remote/local deletion and reinstall; store cancellation is separate. Verify privacy policy matches SDK behavior and retention.
+## 4. Ads, Billing, Recovery & Backend
+- [ ] Test crash/kill recovery: simulate interruption after `/spend` debit and confirm top recovery banner resumes session or refunds credits once without loss.
+- [ ] Verify Keystore encryption protects access token in `stillfocus_vault.xml`.
+- [ ] Test official test rewarded ad flow: 18+ gate, UMP consent options, ad closed early (no reward), offline error, network recovery, 60-min grant, and verify ads cannot launch during an active session.
+- [ ] Deploy Cloudflare Worker + apply `0001_init.sql` & `0002_hardening.sql` to D1; verify HTTPS `/health`, `/ssv`, `/spend/status`, `/refund`, IP rate limits, and Worker logs contain no tokens/PII.
+- [ ] Verify Google Play Console `stillfocus_monthly` product price (confirm INR 15 eligibility), license test purchase, pending payment, acknowledgement, cancellation, grace period, expiry, refund/revocation, and cross-reinstall `Restore purchases` transfer.
+- [ ] Verify `Delete local and remote data` wipes SQLite, Keystore token, and remote D1 records cleanly.
 
-## Release
-- [ ] Unique brand/package, developer verification, tax/payment profile, audience/content rating, accessibility declaration/video, privacy & terms contact details, data safety, app-ads.txt if required, signed release build, Play App Signing, backup upload key, authentic screenshots. Closed testing and production approval as required. All actual defects resolved. No guarantees from AI-generated code alone.
+## 5. Store Listing, Legal & Release
+- [ ] Finalize unique brand/applicationId if needed, replace `[OPERATOR_NAME]`/`[SUPPORT_EMAIL]` in `website/`, host static site + `app-ads.txt` if needed.
+- [ ] Record Accessibility disclosure & blocking demonstration video for Play Console declaration; complete Data Safety & Audience (18+) declarations.
+- [ ] Configure `~/.gradle/gradle.properties` with live HTTPS `API_URL`, `ADMOB_APP_ID`, `ADMOB_REWARDED_ID`, build signed release AAB (`:app:bundleRelease`), run `:app:lintRelease`, complete Play closed testing (12 testers / 14 days if required), and publish only after all gates pass.

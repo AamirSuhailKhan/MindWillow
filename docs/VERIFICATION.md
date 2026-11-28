@@ -5,20 +5,23 @@
 - **Environment setup (Milestone 1):**
   - Eclipse Temurin JDK `17.0.21.1+2` verified via SHA-256 (`eafba0944f777abdc74d5aad16049c9b5a1275b6ce99e2939ba9f7f3e6f08c87`).
   - Android Command-Line Tools `19.0` (`commandlinetools-win-13114758_latest.zip`, SHA-1 `54a582f3bf73e04253602f2d1c80bd5868aac115`) installed (`cmdline-tools 23.0` native `android.exe` blocked by Windows Smart App Control policy; `19.0` pure Java CLI verified).
-  - SDK packages installed under `android-sdk-license` (dated January 16, 2019): `platform-tools` (`37.0.3`, `adb 1.0.41`), `platforms;android-36`, `build-tools;36.0.0`, `build-tools;35.0.0`.
+  - Installed SDK packages under `android-sdk-license` (dated January 16, 2019): `platform-tools` (`37.0.3`, `adb 1.0.41`), `platforms;android-36`, `build-tools;36.0.0`, `build-tools;35.0.0`.
   - Gradle `8.13` wrapper generated via `scripts/setup-gradle.ps1` with SHA-256 verification.
 
-- **Core Kotlin & JUnit 5 suite (Milestone 3–5):**
-  - `.\gradlew.bat :core:test` -> **7/7 tests PASSED** (`monotonicTimerAndRebootFallback`, `scheduleDaytimeAndOvernightBoundaries`, `domainMatchingAndBrowserHostExtraction`, `packageSafetyAndBlockReasons`, `shortVideoDetectionAvoidsNormalPlayers`, `streakAndGardenCalculations`, `usageEventsAggregationHandlesBoundaries`).
+- **Core Kotlin & JUnit 5 suite:**
+  - `.\gradlew.bat :core:test --rerun-tasks` -> **7/7 tests PASSED** (`0.145s`, 0 skipped, 0 failures): `monotonicTimerAndRebootFallback`, `scheduleDaytimeAndOvernightBoundaries`, `domainMatchingAndBrowserHostExtraction`, `packageSafetyAndBlockReasons`, `shortVideoDetectionAvoidsNormalPlayers`, `streakAndGardenCalculations`, `usageEventsAggregationHandlesBoundaries`.
 
-- **Android build & lint (Milestone 5 — UI/UX, Garden, Hindi, Sounds, Widget):**
-  - `.\gradlew.bat :app:packageDebugResources --rerun-tasks :core:test :app:assembleDebug :app:lintDebug --console=plain` -> **BUILD SUCCESSFUL** (`GRADLE_EXIT=0`, 54/54 tasks executed).
-  - `:app:assembleDebug` -> **PASSED** (`app/build/outputs/apk/debug/app-debug.apk`).
-  - `:app:lintDebug` -> **0 errors, 8 warnings** (all 8 warnings are optional newer Gradle/library version notices; 0 code, manifest, resource, plural, monochrome icon, locale, or API warnings).
+- **Android Debug APK & Lint:**
+  - `.\gradlew.bat :core:test --rerun-tasks :app:assembleDebug :app:lintDebug --console=plain` -> **BUILD SUCCESSFUL** (`GRADLE_EXIT=0`, 54/54 tasks executed).
+  - `:app:assembleDebug` -> **PASSED** (`app/build/outputs/apk/debug/app-debug.apk`, 23,713,339 bytes).
+  - `:app:lintDebug` -> **0 errors, 8 warnings** (only optional Gradle/library version notifications; 0 code, manifest, resource, plural, monochrome icon, locale, or API warnings).
 
-- **Backend Cloudflare Worker & D1 migration suite (Milestone 4):**
-  - `node --test backend/test/*.test.mjs` -> **6/6 tests PASSED** (`NODE_EXIT=0`, executed with Node `v24.14.1` built-in `node:sqlite` in-memory adapter applying `0001_init.sql` + `0002_hardening.sql` and mocked Google Play API responses for subscription restore transfer testing).
+- **Backend Cloudflare Worker & D1 migration suite:**
+  - `node --test backend/test/*.test.mjs` -> **6/6 tests PASSED** (`NODE_EXIT=0`, 606.1ms, Node `v24.14.1` built-in `node:sqlite` in-memory adapter applying `0001_init.sql` + `0002_hardening.sql` and mocked Google Play purchase responses).
+
+- **ADB readiness:**
+  - `adb devices -l` executed cleanly (ADB daemon active; 0 physical devices attached yet).
 
 - **Still unverified / blocked pending physical device & external accounts:**
-  - **Physical phone verification (Phase 6):** No Android device connected via USB yet. App blocking, Reels/Shorts/browser detection on current app versions, `UsageEvents` accuracy, background/reboot recovery, emergency access, TalkBack, battery/memory profiling, and widget behavior on real Android hardware are unverified.
-  - **Live external integrations (Phase 7):** Cloudflare Workers/D1 live deployment, Google Play Console `stillfocus_monthly` product & license testing, AdMob UMP live geography consent & live SSV callbacks, website publication, and signed release AAB (`:app:bundleRelease`) remain pending external accounts and physical-device sign-off.
+  - **Phase 6 (Physical phone verification):** App blocking, Reels/Shorts/browser detection on current app versions, `UsageEvents` accuracy, background/reboot recovery, emergency access, battery/memory profiling, TalkBack, Hindi UI layout, and Home-Screen Widget behavior remain unverified until your Android phone is connected via USB.
+  - **Phase 7 & 8 (External deployment & signed AAB):** Cloudflare Workers/D1 live deployment, Google Play Console `stillfocus_monthly` product & license testing, AdMob UMP & live SSV testing, owner legal details in `website/`, and signed release AAB (`:app:bundleRelease`, intentionally blocked by `checkProductionConfig` until live URL/AdMob IDs are configured) remain pending your approval and external accounts.
