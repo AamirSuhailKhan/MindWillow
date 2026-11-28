@@ -1,5 +1,6 @@
 package com.stillfocus.app.ui.screens
 
+import android.content.Intent
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -21,11 +22,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -206,6 +209,29 @@ fun StatsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                val ctx = LocalContext.current
+                val shareBody = pluralStringResource(
+                    R.plurals.stats_share_fmt,
+                    daysInRange,
+                    rangeMinutes.toInt(),
+                    daysInRange,
+                    streak,
+                    garden.leaves
+                )
+                OutlinedButton(
+                    onClick = {
+                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, shareBody)
+                        }
+                        ctx.startActivity(Intent.createChooser(sendIntent, ctx.getString(R.string.stats_share_btn)))
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Share, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.stats_share_btn))
+                }
             }
         }
 
@@ -344,7 +370,12 @@ fun StatsScreen(
                                 }
                                 Spacer(Modifier.width(10.dp))
                                 Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                                Text("${entry.ms / MINUTE_MS} min", fontWeight = FontWeight.SemiBold)
+                                val statText = if (entry.launches > 0) {
+                                    "${entry.ms / MINUTE_MS}m · ${entry.launches}×"
+                                } else {
+                                    "${entry.ms / MINUTE_MS} min"
+                                }
+                                Text(statText, fontWeight = FontWeight.SemiBold)
                             }
                             LinearProgressIndicator(
                                 progress = { (entry.ms.toFloat() / maxUsageMs).coerceIn(0.02f, 1f) },

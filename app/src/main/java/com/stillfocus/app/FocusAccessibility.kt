@@ -22,6 +22,7 @@ import com.stillfocus.core.extractBrowserHost
 import com.stillfocus.core.hostMatches
 import com.stillfocus.core.safePackage
 import com.stillfocus.core.shortVideo
+import com.stillfocus.core.shouldTriggerMindfulPause
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -42,8 +43,10 @@ class FocusAccessibility : AccessibilityService() {
     private var blockedReason = ""
     private var blockedRemainingLabel: String? = null
     private var blockedLang = ""
+    private var showingPause = false
 
     private val bypassUntilByPkg = HashMap<String, Long>()
+    private val pausePassUntilByPkg = HashMap<String, Long>()
     private var safePackages: Set<String> = emptySet()
 
     @Volatile
@@ -114,8 +117,8 @@ class FocusAccessibility : AccessibilityService() {
         val snap = store.snapshot.value
         val activeSession = snap.active?.takeIf { it.remaining(this) > 0L }
         val scheduled = Store.isScheduleActive(snap.plans)
-        val hasLimits = snap.rules.any { it.limit > 0 }
-        if (activeSession == null && !scheduled && !hasLimits) {
+        val hasLimitsOrPause = snap.rules.any { it.limit > 0 || it.pause }
+        if (activeSession == null && !scheduled && !hasLimitsOrPause) {
             removeOverlay()
             return
         }
@@ -141,10 +144,10 @@ class FocusAccessibility : AccessibilityService() {
         val snap = store.snapshot.value
         val activeSession = snap.active?.takeIf { it.remaining(this) > 0L }
         val scheduled = Store.isScheduleActive(snap.plans)
-        val hasLimits = snap.rules.any { it.limit > 0 }
+        val hasLimitsOrPause = snap.rules.any { it.limit > 0 || it.pause }
         val delayMs = when {
             activeSession != null || scheduled -> ACTIVE_TICK_MS
-            hasLimits -> LIMIT_TICK_MS
+            hasLimitsOrPause -> LIMIT_TICK_MS
             else -> return
         }
         handler.postDelayed(pulse, delayMs)
@@ -184,9 +187,11 @@ class FocusAccessibility : AccessibilityService() {
         val enforcementActive = isFocus || scheduled
         val rules = snap.rules
         val hasLimitRules = rules.any { it.limit > 0 }
+        val pausePackages = rules.filter { it.pause }.map { it.pkg }.toSet()
+        val allowlistMode = store.prefs.getBoolean("allowlist_mode", false)
         val premium = session?.premium == true && isFocus
 
-        if (!enforcementActive && !hasLimitRules) {
+        if (!enforcementActive && !hasLimitRules && pausePackages.isEmpty()) {
             removeOverlay()
             return
         }
@@ -219,9 +224,10 @@ class FocusAccessibility : AccessibilityService() {
             pkg = pkg,
             own = packageName,
             protected = safePackages,
-            selected = rules.map { it.pkg }.toSet(),
+            selected = rules.filter { it.blocked }.map { it.pkg }.toSet(),
             active = enforcementActive,
-            limitReached = limitReached
+            limitReached = limitReached,
+            allowlistMode = allowlistMode
         )
 
         val uiCtx = LocaleHelper.wrapContext(this)
@@ -274,6 +280,23 @@ class FocusAccessibility : AccessibilityService() {
             val remainingMins = session?.let { ((it.remaining(this) + 59_999L) / MINUTE_MS).toInt() }
             val remainingLabel = remainingMins?.let { uiCtx.getString(R.string.overlay_remaining_fmt, it) }
             showOverlay(uiCtx, pkg, localizedReason, remainingLabel)
+            return
+        }
+
+        val pauseUntil = pausePassUntilByPkg[pkg] ?: 0L
+        if (
+            shouldTriggerMindfulPause(
+                pkg = pkg,
+                own = packageName,
+                protected = safePackages,
+                pausePackages = pausePackages,
+                enforcementActive = enforcementActive,
+                limitReached = limitReached,
+                nowElapsedMs = nowElapsed,
+                pausePassUntilMs = pauseUntil
+            )
+        ) {
+            showMindfulPauseOverlay(uiCtx, pkg)
         } else {
             removeOverlay()
         }
@@ -300,7 +323,7 @@ class FocusAccessibility : AccessibilityService() {
     private fun showOverlay(uiCtx: Context, pkg: String, reason: String, remainingLabel: String?) {
         val currentLang = store.prefs.getString("lang", LocaleHelper.LANG_SYSTEM).orEmpty()
         val existing = overlayHandles
-        if (existing != null && blockedPkg == pkg && blockedReason == reason && blockedLang == currentLang) {
+        if (existing != null && !showingPause && blockedPkg == pkg && blockedReason == reason && blockedLang == currentLang) {
             if (blockedRemainingLabel != remainingLabel) {
                 blockedRemainingLabel = remainingLabel
                 existing.remainingView.text = remainingLabel.orEmpty()
@@ -313,6 +336,7 @@ class FocusAccessibility : AccessibilityService() {
         blockedReason = reason
         blockedRemainingLabel = remainingLabel
         blockedLang = currentLang
+        showingPause = false
 
         val appLabel = runCatching {
             val info = packageManager.getApplicationInfo(pkg, 0)
@@ -342,9 +366,46 @@ class FocusAccessibility : AccessibilityService() {
                 )
             }
         )
+        attachOverlay(handles)
+    }
 
+    private fun showMindfulPauseOverlay(uiCtx: Context, pkg: String) {
+        val currentLang = store.prefs.getString("lang", LocaleHelper.LANG_SYSTEM).orEmpty()
+        if (overlayHandles != null && showingPause && blockedPkg == pkg && blockedLang == currentLang) {
+            return
+        }
+        removeOverlay()
+        blockedPkg = pkg
+        blockedReason = "mindful_pause"
+        blockedRemainingLabel = null
+        blockedLang = currentLang
+        showingPause = true
+
+        val appLabel = runCatching {
+            val info = packageManager.getApplicationInfo(pkg, 0)
+            packageManager.getApplicationLabel(info).toString()
+        }.getOrDefault("")
+
+        val handles = BlockingOverlay.buildMindfulPause(
+            context = uiCtx,
+            appName = appLabel,
+            onReturnHome = {
+                bypassUntilByPkg[pkg] = SystemClock.elapsedRealtime() + HOME_BYPASS_MS
+                removeOverlay()
+                performGlobalAction(GLOBAL_ACTION_HOME)
+            },
+            onContinue = {
+                pausePassUntilByPkg[pkg] = SystemClock.elapsedRealtime() + PAUSE_PASS_MS
+                removeOverlay()
+            }
+        )
+        attachOverlay(handles)
+    }
+
+    private fun attachOverlay(handles: OverlayHandles) {
         val wm = getSystemService(WindowManager::class.java) ?: run {
             handles.haloAnimator.cancel()
+            handles.cleanup()
             return
         }
         val params = WindowManager.LayoutParams(
@@ -359,16 +420,19 @@ class FocusAccessibility : AccessibilityService() {
             .onSuccess { overlayHandles = handles }
             .onFailure {
                 handles.haloAnimator.cancel()
+                handles.cleanup()
                 blockedPkg = ""
                 blockedReason = ""
                 blockedRemainingLabel = null
                 blockedLang = ""
+                showingPause = false
             }
     }
 
     private fun removeOverlay() {
         overlayHandles?.let { handles ->
             handles.haloAnimator.cancel()
+            handles.cleanup()
             runCatching { getSystemService(WindowManager::class.java)?.removeViewImmediate(handles.root) }
         }
         overlayHandles = null
@@ -376,6 +440,7 @@ class FocusAccessibility : AccessibilityService() {
         blockedReason = ""
         blockedRemainingLabel = null
         blockedLang = ""
+        showingPause = false
     }
 
     override fun onInterrupt() {
@@ -403,6 +468,7 @@ class FocusAccessibility : AccessibilityService() {
         private const val CONTENT_SCAN_DEBOUNCE_MS = 350L
         private const val HOME_BYPASS_MS = 1500L
         private const val EMERGENCY_BYPASS_MS = 60_000L
+        private const val PAUSE_PASS_MS = 5 * 60_000L
 
         private val SHORT_VIDEO_PACKAGES = setOf(
             "com.instagram.android",

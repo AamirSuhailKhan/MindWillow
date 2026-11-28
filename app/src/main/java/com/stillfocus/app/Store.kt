@@ -59,8 +59,13 @@ data class Task(
     val priority: Int = 1
 )
 
-data class Rule(val pkg: String, val limit: Int)
-data class Plan(val id: Long, val start: Int, val end: Int, val days: Int)
+data class Rule(
+    val pkg: String,
+    val limit: Int,
+    val blocked: Boolean = true,
+    val pause: Boolean = false
+)
+data class Plan(val id:Long, val start:Int, val end:Int, val days:Int)
 data class ExamItem(val id: Long, val title: String, val subject: String, val examDate: String)
 
 data class PendingSpend(
@@ -96,7 +101,7 @@ data class StoreSnapshot(
 
 fun bootCount(c: Context): Int = Settings.Global.getInt(c.contentResolver, Settings.Global.BOOT_COUNT, -1)
 
-class Store private constructor(context: Context) : SQLiteOpenHelper(context.applicationContext, "stillfocus.db", null, 2) {
+class Store private constructor(context: Context) : SQLiteOpenHelper(context.applicationContext, "stillfocus.db", null, 3) {
     private val appContext: Context = context.applicationContext
     val prefs: SharedPreferences = appContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -123,7 +128,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE sessions(id INTEGER PRIMARY KEY AUTOINCREMENT,start INTEGER NOT NULL,elapsed INTEGER NOT NULL,duration INTEGER NOT NULL,boot INTEGER NOT NULL,subject TEXT NOT NULL,strict INTEGER NOT NULL,premium INTEGER NOT NULL,kind TEXT NOT NULL,finished INTEGER,actual INTEGER NOT NULL DEFAULT 0)")
         db.execSQL("CREATE UNIQUE INDEX single_active ON sessions((1)) WHERE finished IS NULL")
-        db.execSQL("CREATE TABLE rules(pkg TEXT PRIMARY KEY,lim INTEGER NOT NULL DEFAULT 0)")
+        db.execSQL("CREATE TABLE rules(pkg TEXT PRIMARY KEY,lim INTEGER NOT NULL DEFAULT 0,blocked INTEGER NOT NULL DEFAULT 1,pause INTEGER NOT NULL DEFAULT 0)")
         db.execSQL("CREATE TABLE plans(id INTEGER PRIMARY KEY AUTOINCREMENT,start INTEGER NOT NULL,end INTEGER NOT NULL,days INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE tasks(id INTEGER PRIMARY KEY AUTOINCREMENT,title TEXT NOT NULL,done INTEGER NOT NULL DEFAULT 0,subject TEXT NOT NULL DEFAULT 'General',priority INTEGER NOT NULL DEFAULT 1)")
         db.execSQL("CREATE TABLE subjects(name TEXT PRIMARY KEY)")
@@ -148,6 +153,10 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                     }
                 )
             }
+        }
+        if (oldVersion < 3) {
+            db.execSQL("ALTER TABLE rules ADD COLUMN blocked INTEGER NOT NULL DEFAULT 1")
+            db.execSQL("ALTER TABLE rules ADD COLUMN pause INTEGER NOT NULL DEFAULT 0")
         }
     }
 
@@ -357,17 +366,21 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         }
 
     fun rules(): List<Rule> =
-        readableDatabase.rawQuery("SELECT pkg,lim FROM rules ORDER BY pkg", null).use {
-            buildList { while (it.moveToNext()) add(Rule(it.getString(0), it.getInt(1))) }
+        readableDatabase.rawQuery("SELECT pkg,lim,blocked,pause FROM rules ORDER BY pkg", null).use {
+            buildList {
+                while (it.moveToNext()) {
+                    add(Rule(it.getString(0), it.getInt(1), it.getInt(2) == 1, it.getInt(3) == 1))
+                }
+            }
         }
 
-    fun rule(pkg: String, limit: Int?) {
-        ioScope.launch { ruleSync(pkg, limit) }
+    fun rule(pkg: String, limit: Int?, blocked: Boolean = true, pause: Boolean = false) {
+        ioScope.launch { ruleSync(pkg, limit, blocked, pause) }
     }
 
     @Synchronized
-    private fun ruleSync(pkg: String, limit: Int?) {
-        if (limit == null) {
+    private fun ruleSync(pkg: String, limit: Int?, blocked: Boolean, pause: Boolean) {
+        if (limit == null || (!blocked && limit <= 0 && !pause)) {
             writableDatabase.delete("rules", "pkg=?", arrayOf(pkg))
         } else {
             writableDatabase.insertWithOnConflict(
@@ -376,6 +389,8 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                 ContentValues().apply {
                     put("pkg", pkg)
                     put("lim", limit.coerceIn(0, 1440))
+                    put("blocked", if (blocked) 1 else 0)
+                    put("pause", if (pause) 1 else 0)
                 },
                 SQLiteDatabase.CONFLICT_REPLACE
             )

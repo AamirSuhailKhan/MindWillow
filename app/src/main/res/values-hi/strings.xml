@@ -16,6 +16,10 @@
     <string name="reason_daily_limit">दैनिक उपयोग सीमा पूरी हो गई</string>
     <string name="reason_shorts">शॉर्ट-वीडियो फ़ीड अवरुद्ध है</string>
     <string name="reason_website">अवरुद्ध वेबसाइट खोली गई</string>
+    <string name="pause_headline">एक धीमी साँस लें।</string>
+    <string name="pause_subhead_fmt">%1$s खोलने से पहले रुकना बिना सोचे स्क्रॉल से बचाता है।</string>
+    <string name="pause_countdown_fmt">साँस लें… %1$d सेकंड</string>
+    <string name="pause_continue_btn">ऐप खोलें (5 मिनट)</string>
 
     <!-- Navigation -->
     <string name="nav_focus">फ़ोकस</string>
@@ -69,6 +73,10 @@
     <string name="focus_start_btn">फ़ोकस शुरू करें</string>
     <string name="focus_checking_btn">जाँच हो रही है…</string>
     <string name="focus_break_btn">5-मिनट पोमोडोरो ब्रेक शुरू करें</string>
+    <string name="focus_pomodoro_cycle_label">पोमोडोरो चक्र (25मि फ़ोकस → 5मि ब्रेक)</string>
+    <string name="focus_complete_title">सत्र पूरा हुआ!</string>
+    <string name="focus_complete_desc_fmt">%1$s पर बढ़िया काम। 5-मिनट का ब्रेक लें या समाप्त करें।</string>
+    <string name="focus_complete_done">पूर्ण</string>
     <string name="focus_end_btn">सत्र समाप्त करें</string>
     <string name="focus_end_dialog_title">यह सत्र समाप्त करें?</string>
     <plurals name="focus_end_dialog_wait_fmt">
@@ -97,6 +105,23 @@
     <string name="notice_invalid_code">अमान्य 64-अक्षर एक्सेस कोड</string>
     <string name="notice_remote_delete_failed">रिमोट डेटा हटाना विफल; ऑनलाइन पुनः प्रयास करें।</string>
     <string name="block_today_fmt">आज %1$dमि</string>
+    <plurals name="block_today_opens_fmt">
+        <item quantity="one">आज %1$dमि · %2$d बार खुला</item>
+        <item quantity="other">आज %1$dमि · %2$d बार खुला</item>
+    </plurals>
+    <string name="block_battery_title">%1$s पर ब्लॉकिंग भरोसेमंद रखें</string>
+    <string name="block_battery_desc">बैटरी बचत मोड कुछ फ़ोनों पर बैकग्राउंड ब्लॉकिंग रोक सकता है। बेहतर सुरक्षा के लिए इसे अप्रतिबंधित करें।</string>
+    <string name="block_battery_cta">बैटरी सेटिंग्स खोलें</string>
+    <string name="block_mode_blocklist">चुने हुए ब्लॉक करें</string>
+    <string name="block_mode_allowlist">केवल अध्ययन ऐप्स</string>
+    <string name="block_allow_toggle">अध्ययन मोड में अनुमति दें</string>
+    <string name="block_pause_toggle">5-सेकंड सचेत श्वास विराम</string>
+    <string name="block_pause_sub">फ़ोकस के बाहर ऐप खोलने से पहले 5 सेकंड रुकने का संकेत</string>
+    <string name="stats_share_btn">अध्ययन सारांश साझा करें</string>
+    <plurals name="stats_share_fmt">
+        <item quantity="one">StillFocus अध्ययन सारांश: %2$d दिन में %1$d मिनट फ़ोकस (%3$d-दिन सिलसिला, %4$d उद्यान पत्तियाँ)।</item>
+        <item quantity="other">StillFocus अध्ययन सारांश: पिछले %2$d दिनों में %1$d मिनट फ़ोकस (%3$d-दिन सिलसिला, %4$d उद्यान पत्तियाँ)।</item>
+    </plurals>
 
     <!-- Recovery banner -->
     <string name="recovery_title">अधूरा उन्नत सत्र मिला</string>

@@ -16,6 +16,10 @@
     <string name="reason_daily_limit">Daily usage limit reached</string>
     <string name="reason_shorts">Short-video feed blocked</string>
     <string name="reason_website">Blocked website detected</string>
+    <string name="pause_headline">Take one slow breath.</string>
+    <string name="pause_subhead_fmt">Pausing before opening %1$s helps avoid mindless scrolling.</string>
+    <string name="pause_countdown_fmt">Breathe in… %1$ds</string>
+    <string name="pause_continue_btn">Continue to app (5 min)</string>
 
     <!-- Navigation -->
     <string name="nav_focus">Focus</string>
@@ -69,6 +73,10 @@
     <string name="focus_start_btn">Start focus</string>
     <string name="focus_checking_btn">Checking access…</string>
     <string name="focus_break_btn">Start 5-minute Pomodoro break</string>
+    <string name="focus_pomodoro_cycle_label">Pomodoro cycle (25m focus → 5m break)</string>
+    <string name="focus_complete_title">Session complete!</string>
+    <string name="focus_complete_desc_fmt">Great work on %1$s. Take a 5-minute break or finish up.</string>
+    <string name="focus_complete_done">Done</string>
     <string name="focus_end_btn">End session</string>
     <string name="focus_end_dialog_title">End this session?</string>
     <plurals name="focus_end_dialog_wait_fmt">
@@ -97,6 +105,23 @@
     <string name="notice_invalid_code">Invalid 64-character access code</string>
     <string name="notice_remote_delete_failed">Remote deletion failed; retry online.</string>
     <string name="block_today_fmt">%1$dm today</string>
+    <plurals name="block_today_opens_fmt">
+        <item quantity="one">%1$dm today · %2$d open</item>
+        <item quantity="other">%1$dm today · %2$d opens</item>
+    </plurals>
+    <string name="block_battery_title">Keep blocking reliable on %1$s</string>
+    <string name="block_battery_desc">Battery optimization may pause background blocking on some phones. Set StillFocus to Unrestricted if blocks stop.</string>
+    <string name="block_battery_cta">Fix battery settings</string>
+    <string name="block_mode_blocklist">Block selected</string>
+    <string name="block_mode_allowlist">Study allowlist</string>
+    <string name="block_allow_toggle">Allow during study mode</string>
+    <string name="block_pause_toggle">5s mindful breathing pause</string>
+    <string name="block_pause_sub">Prompts a 5-second breath before opening outside focus</string>
+    <string name="stats_share_btn">Share study summary</string>
+    <plurals name="stats_share_fmt">
+        <item quantity="one">StillFocus Study Summary: %1$d min focused over %2$d day (%3$d-day streak, %4$d garden leaves).</item>
+        <item quantity="other">StillFocus Study Summary: %1$d min focused over the last %2$d days (%3$d-day streak, %4$d garden leaves).</item>
+    </plurals>
 
     <!-- Recovery banner -->
     <string name="recovery_title">Unfinished advanced session found</string>

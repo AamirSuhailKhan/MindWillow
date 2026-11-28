@@ -14,7 +14,7 @@ import android.os.Build
 import android.os.Process
 import androidx.core.graphics.createBitmap
 import com.stillfocus.core.RawUsageEvent
-import com.stillfocus.core.aggregateUsageEvents
+import com.stillfocus.core.aggregateUsageDetails
 import com.stillfocus.core.safePackage
 import java.time.LocalDate
 import java.time.ZoneId
@@ -27,7 +27,8 @@ data class InstalledAppInfo(
 
 data class AppUsageInfo(
     val pkg: String,
-    val ms: Long
+    val ms: Long,
+    val launches: Int = 0
 )
 
 object AppIconCache {
@@ -98,7 +99,6 @@ object UsageTracker {
         if (!hasUsageAccess(context) || endMs <= startMs) return emptyList()
         val manager = context.getSystemService(UsageStatsManager::class.java) ?: return emptyList()
         return runCatching {
-            // Query slightly before startMs so sessions opened just before midnight are captured cleanly
             val lookbackStart = (startMs - 12L * 3600_000L).coerceAtLeast(0L)
             val usageEvents = manager.queryEvents(lookbackStart, endMs)
             val rawEvents = ArrayList<RawUsageEvent>(256)
@@ -132,10 +132,10 @@ object UsageTracker {
                     )
                 }
             }
-            val map = aggregateUsageEvents(rawEvents, startMs, endMs)
+            val map = aggregateUsageDetails(rawEvents, startMs, endMs)
             map.entries
-                .filter { it.value > 0L }
-                .map { AppUsageInfo(it.key, it.value) }
+                .filter { it.value.ms > 0L || it.value.launches > 0 }
+                .map { AppUsageInfo(it.key, it.value.ms, it.value.launches) }
                 .sortedByDescending { it.ms }
         }.getOrDefault(emptyList())
     }

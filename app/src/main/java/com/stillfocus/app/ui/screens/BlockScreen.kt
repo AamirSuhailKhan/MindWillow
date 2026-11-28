@@ -2,6 +2,8 @@ package com.stillfocus.app.ui.screens
 
 import android.content.Intent
 import android.graphics.Bitmap
+import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
@@ -23,6 +25,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.AlertDialog
@@ -30,6 +34,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -47,14 +52,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
+import androidx.core.net.toUri
 import com.stillfocus.app.AppIconCache
 import com.stillfocus.app.AppUsageInfo
 import com.stillfocus.app.InstalledAppInfo
 import com.stillfocus.app.R
+import com.stillfocus.app.Rule
 import com.stillfocus.app.Store
 import com.stillfocus.app.StoreSnapshot
 import com.stillfocus.app.ui.components.AccessibleSwitchRow
@@ -77,12 +87,19 @@ fun BlockScreen(
     onNotice: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
     var showDisclosure by remember { mutableStateOf(false) }
     var subTab by remember { mutableIntStateOf(0) } // 0 = Apps, 1 = Shorts & Web
     var search by remember { mutableStateOf("") }
-    var appFilter by remember { mutableIntStateOf(0) } // 0 = All, 1 = Blocked, 2 = Limits
+    var appFilter by remember { mutableIntStateOf(0) } // 0 = All, 1 = Selected, 2 = Limits/Pause
+    var allowlistMode by remember { mutableStateOf(store.prefs.getBoolean("allowlist_mode", false)) }
 
-    val usageMap = remember(usageList) { usageList.associate { it.pkg to it.ms } }
+    val batteryOptimized = remember(permitted) {
+        val pm = context.getSystemService(PowerManager::class.java)
+        pm != null && !pm.isIgnoringBatteryOptimizations(context.packageName)
+    }
+
+    val usageMap = remember(usageList) { usageList.associateBy { it.pkg } }
     val ruleMap = remember(snap.rules) { snap.rules.associateBy { it.pkg } }
 
     val filteredApps = remember(apps, search, appFilter, ruleMap) {
@@ -90,8 +107,8 @@ fun BlockScreen(
             val matchesQuery = search.isBlank() || app.label.contains(search, ignoreCase = true)
             val rule = ruleMap[app.pkg]
             val matchesFilter = when (appFilter) {
-                1 -> rule != null
-                2 -> rule != null && rule.limit > 0
+                1 -> rule?.blocked == true
+                2 -> rule != null && (rule.limit > 0 || rule.pause)
                 else -> true
             }
             matchesQuery && matchesFilter
@@ -134,8 +151,32 @@ fun BlockScreen(
             }
         }
 
+        if (batteryOptimized && permitted) {
+            item {
+                val brand = remember {
+                    Build.MANUFACTURER.replaceFirstChar { it.uppercase() }.ifBlank { "Android" }
+                }
+                BotanicalCard(containerColor = MaterialTheme.colorScheme.secondaryContainer) {
+                    Text(stringResource(R.string.block_battery_title, brand), style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.block_battery_desc), style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(
+                        onClick = {
+                            val batteryIntent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                            val appInfo = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                data = "package:${context.packageName}".toUri()
+                            }
+                            runCatching { context.startActivity(batteryIntent) }
+                                .onFailure { runCatching { context.startActivity(appInfo) } }
+                        }
+                    ) {
+                        Text(stringResource(R.string.block_battery_cta))
+                    }
+                }
+            }
+        }
+
         item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 FilterChip(
                     selected = subTab == 0,
                     onClick = { subTab = 0 },
@@ -166,6 +207,7 @@ fun BlockScreen(
                         label = stringResource(R.string.selective_shorts),
                         checked = shorts
                     ) { enabled ->
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         shorts = enabled
                         store.prefs.edit { putBoolean("shorts", enabled) }
                     }
@@ -193,6 +235,25 @@ fun BlockScreen(
             }
         } else {
             item {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FilterChip(
+                        selected = !allowlistMode,
+                        onClick = {
+                            allowlistMode = false
+                            store.prefs.edit { putBoolean("allowlist_mode", false) }
+                        },
+                        label = { Text(stringResource(R.string.block_mode_blocklist)) }
+                    )
+                    FilterChip(
+                        selected = allowlistMode,
+                        onClick = {
+                            allowlistMode = true
+                            store.prefs.edit { putBoolean("allowlist_mode", true) }
+                        },
+                        label = { Text(stringResource(R.string.block_mode_allowlist)) }
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = search,
                     onValueChange = { search = it },
@@ -214,7 +275,7 @@ fun BlockScreen(
                     FilterChip(
                         selected = appFilter == 1,
                         onClick = { appFilter = 1 },
-                        label = { Text("${stringResource(R.string.filter_selected)} (${snap.rules.size})") }
+                        label = { Text("${stringResource(R.string.filter_selected)} (${snap.rules.count { it.blocked }})") }
                     )
                     FilterChip(
                         selected = appFilter == 2,
@@ -242,17 +303,16 @@ fun BlockScreen(
             } else {
                 items(filteredApps, key = { it.pkg }) { app ->
                     val rule = ruleMap[app.pkg]
-                    val todayMins = ((usageMap[app.pkg] ?: 0L) / MINUTE_MS).toInt()
+                    val usage = usageMap[app.pkg]
                     AppRuleRowCard(
                         app = app,
-                        blocked = rule != null,
-                        dailyLimit = rule?.limit ?: 0,
-                        todayUsageMin = if (usageAllowed) todayMins else null,
-                        onToggleBlocked = { enabled ->
-                            store.rule(app.pkg, if (enabled) 0 else null)
-                        },
-                        onSelectLimit = { mins ->
-                            store.rule(app.pkg, mins)
+                        rule = rule,
+                        allowlistMode = allowlistMode,
+                        todayUsageMin = if (usageAllowed) ((usage?.ms ?: 0L) / MINUTE_MS).toInt() else null,
+                        todayLaunches = if (usageAllowed) (usage?.launches ?: 0) else 0,
+                        onUpdateRule = { limit, blocked, pause ->
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            store.rule(app.pkg, limit, blocked, pause)
                         }
                     )
                 }
@@ -288,16 +348,21 @@ fun BlockScreen(
 @Composable
 private fun AppRuleRowCard(
     app: InstalledAppInfo,
-    blocked: Boolean,
-    dailyLimit: Int,
+    rule: Rule?,
+    allowlistMode: Boolean,
     todayUsageMin: Int?,
-    onToggleBlocked: (Boolean) -> Unit,
-    onSelectLimit: (Int) -> Unit
+    todayLaunches: Int,
+    onUpdateRule: (limit: Int, blocked: Boolean, pause: Boolean) -> Unit
 ) {
     val context = LocalContext.current
+    var expanded by remember(app.pkg) { mutableStateOf(false) }
     val iconBitmap by produceState<Bitmap?>(initialValue = null, key1 = app.pkg) {
         value = withContext(Dispatchers.IO) { AppIconCache.getBitmap(context, app.pkg) }
     }
+    val dailyLimit = rule?.limit ?: 0
+    val blocked = rule?.blocked == true
+    val pause = rule?.pause == true
+
     val offText = stringResource(R.string.limit_off)
     val limitLabel = if (dailyLimit == 0) offText else stringResource(R.string.focus_min_short_fmt, dailyLimit)
     val limitOptions = listOf(
@@ -307,6 +372,15 @@ private fun AppRuleRowCard(
         stringResource(R.string.focus_min_short_fmt, 60) to 60,
         stringResource(R.string.focus_min_short_fmt, 120) to 120
     )
+
+    val subtitle = when {
+        todayUsageMin != null && todayLaunches > 0 ->
+            pluralStringResource(R.plurals.block_today_opens_fmt, todayLaunches, todayUsageMin, todayLaunches)
+        todayUsageMin != null ->
+            stringResource(R.string.block_today_fmt, todayUsageMin)
+        allowlistMode -> stringResource(R.string.block_allow_toggle)
+        else -> null
+    }
 
     BotanicalCard {
         Row(
@@ -334,22 +408,40 @@ private fun AppRuleRowCard(
             Column(Modifier.weight(1f)) {
                 AccessibleSwitchRow(
                     label = app.label,
-                    subtitle = todayUsageMin?.let { stringResource(R.string.block_today_fmt, it) },
+                    subtitle = subtitle,
                     checked = blocked,
-                    onCheckedChange = onToggleBlocked
+                    onCheckedChange = { enabled ->
+                        onUpdateRule(dailyLimit, enabled, pause)
+                    }
+                )
+            }
+            IconButton(onClick = { expanded = !expanded }) {
+                Icon(
+                    imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = stringResource(R.string.block_daily_limit)
                 )
             }
         }
-        AnimatedVisibility(visible = blocked) {
-            ChoiceDropdownRow(
-                label = stringResource(R.string.block_daily_limit),
-                value = limitLabel,
-                options = limitOptions.map { it.first },
-                onSelect = { selected ->
-                    val mins = limitOptions.firstOrNull { it.first == selected }?.second ?: 0
-                    onSelectLimit(mins)
-                }
-            )
+        AnimatedVisibility(visible = expanded || blocked || dailyLimit > 0 || pause) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChoiceDropdownRow(
+                    label = stringResource(R.string.block_daily_limit),
+                    value = limitLabel,
+                    options = limitOptions.map { it.first },
+                    onSelect = { selected ->
+                        val mins = limitOptions.firstOrNull { it.first == selected }?.second ?: 0
+                        onUpdateRule(mins, blocked, pause)
+                    }
+                )
+                AccessibleSwitchRow(
+                    label = stringResource(R.string.block_pause_toggle),
+                    subtitle = stringResource(R.string.block_pause_sub),
+                    checked = pause,
+                    onCheckedChange = { enabled ->
+                        onUpdateRule(dailyLimit, blocked, enabled)
+                    }
+                )
+            }
         }
     }
 }

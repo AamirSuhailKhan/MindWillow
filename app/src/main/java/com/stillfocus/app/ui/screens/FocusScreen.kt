@@ -27,7 +27,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -69,6 +71,7 @@ fun FocusScreen(
     selectedSubject: String,
     strictMode: Boolean,
     advancedMode: Boolean,
+    pomodoroCycle: Boolean,
     starting: Boolean,
     activeSound: SoundMode,
     money: Monetization,
@@ -77,6 +80,7 @@ fun FocusScreen(
     onSubjectChange: (String) -> Unit,
     onStrictChange: (Boolean) -> Unit,
     onAdvancedChange: (Boolean) -> Unit,
+    onPomodoroCycleChange: (Boolean) -> Unit,
     onStartFocus: () -> Unit,
     onStartBreak: () -> Unit,
     onEndSession: () -> Unit,
@@ -165,6 +169,7 @@ fun FocusScreen(
                         selectedSubject = selectedSubject,
                         strictMode = strictMode,
                         advancedMode = advancedMode,
+                        pomodoroCycle = pomodoroCycle,
                         starting = starting,
                         activeSound = activeSound,
                         money = money,
@@ -172,6 +177,7 @@ fun FocusScreen(
                         onSubjectChange = onSubjectChange,
                         onStrictChange = onStrictChange,
                         onAdvancedChange = onAdvancedChange,
+                        onPomodoroCycleChange = onPomodoroCycleChange,
                         onStartFocus = onStartFocus,
                         onStartBreak = onStartBreak,
                         onRequestEnd = {
@@ -203,6 +209,7 @@ fun FocusScreen(
                     selectedSubject = selectedSubject,
                     strictMode = strictMode,
                     advancedMode = advancedMode,
+                    pomodoroCycle = pomodoroCycle,
                     starting = starting,
                     activeSound = activeSound,
                     money = money,
@@ -210,6 +217,7 @@ fun FocusScreen(
                     onSubjectChange = onSubjectChange,
                     onStrictChange = onStrictChange,
                     onAdvancedChange = onAdvancedChange,
+                    onPomodoroCycleChange = onPomodoroCycleChange,
                     onStartFocus = onStartFocus,
                     onStartBreak = onStartBreak,
                     onRequestEnd = {
@@ -335,6 +343,7 @@ private fun FocusControlsBlock(
     selectedSubject: String,
     strictMode: Boolean,
     advancedMode: Boolean,
+    pomodoroCycle: Boolean,
     starting: Boolean,
     activeSound: SoundMode,
     money: Monetization,
@@ -342,12 +351,14 @@ private fun FocusControlsBlock(
     onSubjectChange: (String) -> Unit,
     onStrictChange: (Boolean) -> Unit,
     onAdvancedChange: (Boolean) -> Unit,
+    onPomodoroCycleChange: (Boolean) -> Unit,
     onStartFocus: () -> Unit,
     onStartBreak: () -> Unit,
     onRequestEnd: () -> Unit,
     onSoundChange: (SoundMode) -> Unit,
     onOpenMore: () -> Unit
 ) {
+    val haptics = LocalHapticFeedback.current
     if (session == null) {
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
@@ -357,7 +368,10 @@ private fun FocusControlsBlock(
             listOf(15, 25, 50, 90).forEach { preset ->
                 FilterChip(
                     selected = selectedMinutes == preset,
-                    onClick = { onMinutesChange(preset) },
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onMinutesChange(preset)
+                    },
                     label = { Text(stringResource(R.string.focus_min_short_fmt, preset)) }
                 )
             }
@@ -384,6 +398,15 @@ private fun FocusControlsBlock(
             label = stringResource(R.string.focus_strict_label),
             checked = strictMode,
             onCheckedChange = onStrictChange
+        )
+
+        AccessibleSwitchRow(
+            label = stringResource(R.string.focus_pomodoro_cycle_label),
+            checked = pomodoroCycle,
+            onCheckedChange = { enabled ->
+                onPomodoroCycleChange(enabled)
+                if (enabled) onMinutesChange(25)
+            }
         )
 
         AccessibleSwitchRow(
@@ -414,7 +437,10 @@ private fun FocusControlsBlock(
 
         Button(
             enabled = !starting,
-            onClick = onStartFocus,
+            onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                onStartFocus()
+            },
             modifier = Modifier.fillMaxWidth().height(50.dp)
         ) {
             Text(

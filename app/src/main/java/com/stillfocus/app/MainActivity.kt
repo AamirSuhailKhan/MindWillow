@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -127,8 +128,12 @@ class MainActivity : ComponentActivity() {
         var selectedSubject by rememberSaveable { mutableStateOf("General") }
         var strictMode by rememberSaveable { mutableStateOf(false) }
         var advancedMode by rememberSaveable { mutableStateOf(false) }
+        var pomodoroCycle by rememberSaveable { mutableStateOf(false) }
         var starting by remember { mutableStateOf(false) }
         var activeSound by remember { mutableStateOf(SoundMode.OFF) }
+        var prevActiveSession by remember { mutableStateOf<Session?>(null) }
+        var manualStopSessionId by remember { mutableStateOf<Long?>(null) }
+        var completedFocusSubject by remember { mutableStateOf<String?>(null) }
 
         var tick by remember { mutableLongStateOf(System.currentTimeMillis()) }
         LaunchedEffect(Unit) {
@@ -160,9 +165,21 @@ class MainActivity : ComponentActivity() {
         }
 
         LaunchedEffect(session?.id) {
+            val prev = prevActiveSession
+            if (prev != null && session == null && prev.kind == "focus" && manualStopSessionId != prev.id) {
+                if (pomodoroCycle) {
+                    withContext(Dispatchers.IO) {
+                        store.start(5, "Break", strict = false, premium = false, kind = "break")
+                    }
+                } else {
+                    completedFocusSubject = prev.subject
+                }
+            }
+            prevActiveSession = session
             if (session == null) {
                 audio.stop()
                 activeSound = SoundMode.OFF
+                manualStopSessionId = null
             }
         }
         LaunchedEffect(tick) {
@@ -301,6 +318,7 @@ class MainActivity : ComponentActivity() {
                                     selectedSubject = selectedSubject,
                                     strictMode = strictMode,
                                     advancedMode = advancedMode,
+                                    pomodoroCycle = pomodoroCycle,
                                     starting = starting,
                                     activeSound = activeSound,
                                     money = money,
@@ -309,6 +327,7 @@ class MainActivity : ComponentActivity() {
                                     onSubjectChange = { selectedSubject = it },
                                     onStrictChange = { strictMode = it },
                                     onAdvancedChange = { advancedMode = it },
+                                    onPomodoroCycleChange = { pomodoroCycle = it },
                                     onStartFocus = {
                                         starting = true
                                         lifecycleScope.launch {
@@ -333,7 +352,10 @@ class MainActivity : ComponentActivity() {
                                         }
                                     },
                                     onEndSession = {
-                                        session?.let { store.finishAsync(it) }
+                                        session?.let {
+                                            manualStopSessionId = it.id
+                                            store.finishAsync(it)
+                                        }
                                     },
                                     onSoundChange = { mode ->
                                         audio.setMode(mode)
@@ -395,6 +417,30 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+            }
+            completedFocusSubject?.let { finishedSubject ->
+                AlertDialog(
+                    onDismissRequest = { completedFocusSubject = null },
+                    title = { Text(stringResource(R.string.focus_complete_title)) },
+                    text = { Text(stringResource(R.string.focus_complete_desc_fmt, finishedSubject)) },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                completedFocusSubject = null
+                                lifecycleScope.launch(Dispatchers.IO) {
+                                    store.start(5, "Break", strict = false, premium = false, kind = "break")
+                                }
+                            }
+                        ) {
+                            Text(stringResource(R.string.focus_break_btn))
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { completedFocusSubject = null }) {
+                            Text(stringResource(R.string.focus_complete_done))
+                        }
+                    }
+                )
             }
         }
     }

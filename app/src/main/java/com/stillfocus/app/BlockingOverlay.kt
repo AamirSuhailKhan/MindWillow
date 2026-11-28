@@ -5,6 +5,8 @@ import android.animation.PropertyValuesHolder
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -18,7 +20,8 @@ import androidx.core.graphics.toColorInt
 data class OverlayHandles(
     val root: View,
     val remainingView: TextView,
-    val haloAnimator: ObjectAnimator
+    val haloAnimator: ObjectAnimator,
+    val cleanup: () -> Unit = {}
 )
 
 object BlockingOverlay {
@@ -34,7 +37,154 @@ object BlockingOverlay {
         val dp = context.resources.displayMetrics.density
         fun px(v: Int): Int = (v * dp).toInt()
 
-        val root = LinearLayout(context).apply {
+        val root = createRootContainer(context, ::px, onReturnHome)
+        val scroll = createScrollContainer(context)
+        val card = createCard(context, ::px)
+
+        val (halo, haloAnimator) = createBreathingHalo(context, ::px, sizeDp = 56, durationMs = 2400L)
+        card.addView(halo)
+
+        card.addView(createLabel(context, ::px, context.getString(R.string.overlay_brand), 12f, "#B9D7A6", bold = true))
+        card.addView(createLabel(context, ::px, context.getString(R.string.overlay_headline), 26f, "#FFFFFF", topMarginDp = 8, bold = true))
+        card.addView(
+            createLabel(
+                context,
+                ::px,
+                if (appName.isNotBlank()) "$appName · $reasonText" else reasonText,
+                15f,
+                "#D6E9C7",
+                topMarginDp = 8
+            )
+        )
+
+        val remainingView = createLabel(context, ::px, remainingText.orEmpty(), 14f, "#A9C4B4", topMarginDp = 4, bold = true).apply {
+            visibility = if (remainingText.isNullOrBlank()) View.GONE else View.VISIBLE
+        }
+        card.addView(remainingView)
+        card.addView(createLabel(context, ::px, context.getString(R.string.overlay_subhead), 14f, "#9DB8A8", topMarginDp = 8))
+
+        card.addView(
+            styledButton(
+                context = context,
+                px = ::px,
+                label = context.getString(R.string.overlay_return_home),
+                bgHex = "#D6E9C7",
+                textColor = "#143326".toColorInt(),
+                topDp = 22,
+                onClick = onReturnHome
+            )
+        )
+        card.addView(
+            styledButton(
+                context = context,
+                px = ::px,
+                label = context.getString(R.string.overlay_open_settings),
+                bgHex = "#244738",
+                textColor = Color.WHITE,
+                strokeHex = "#3E6B57",
+                topDp = 10,
+                onClick = onOpenSettings
+            )
+        )
+        card.addView(
+            styledButton(
+                context = context,
+                px = ::px,
+                label = context.getString(R.string.overlay_emergency),
+                bgHex = "#00000000",
+                textColor = "#C8DCD0".toColorInt(),
+                strokeHex = "#426856",
+                topDp = 10,
+                onClick = onEmergency
+            )
+        )
+
+        scroll.addView(card)
+        root.addView(scroll)
+        return OverlayHandles(root, remainingView, haloAnimator)
+    }
+
+    fun buildMindfulPause(
+        context: Context,
+        appName: String,
+        onReturnHome: () -> Unit,
+        onContinue: () -> Unit
+    ): OverlayHandles {
+        val dp = context.resources.displayMetrics.density
+        fun px(v: Int): Int = (v * dp).toInt()
+
+        val root = createRootContainer(context, ::px, onReturnHome)
+        val scroll = createScrollContainer(context)
+        val card = createCard(context, ::px)
+
+        val (halo, haloAnimator) = createBreathingHalo(context, ::px, sizeDp = 84, durationMs = 2500L)
+        card.addView(halo)
+
+        val displayApp = appName.ifBlank { context.getString(R.string.app_name) }
+        card.addView(createLabel(context, ::px, context.getString(R.string.overlay_brand), 12f, "#B9D7A6", bold = true))
+        card.addView(createLabel(context, ::px, context.getString(R.string.pause_headline), 26f, "#FFFFFF", topMarginDp = 8, bold = true))
+        card.addView(createLabel(context, ::px, context.getString(R.string.pause_subhead_fmt, displayApp), 15f, "#D6E9C7", topMarginDp = 8))
+
+        val countdownView = createLabel(context, ::px, context.getString(R.string.pause_countdown_fmt, 5), 16f, "#E6B87A", topMarginDp = 10, bold = true)
+        card.addView(countdownView)
+
+        card.addView(
+            styledButton(
+                context = context,
+                px = ::px,
+                label = context.getString(R.string.overlay_return_home),
+                bgHex = "#D6E9C7",
+                textColor = "#143326".toColorInt(),
+                topDp = 22,
+                onClick = onReturnHome
+            )
+        )
+
+        val continueBtn = styledButton(
+            context = context,
+            px = ::px,
+            label = context.getString(R.string.pause_continue_btn),
+            bgHex = "#244738",
+            textColor = "#7FA08E".toColorInt(),
+            strokeHex = "#3E6B57",
+            topDp = 10,
+            onClick = onContinue
+        ).apply {
+            isEnabled = false
+            alpha = 0.55f
+        }
+        card.addView(continueBtn)
+
+        val timerHandler = Handler(Looper.getMainLooper())
+        var secondsLeft = 5
+        val ticker = object : Runnable {
+            override fun run() {
+                secondsLeft--
+                if (secondsLeft > 0) {
+                    countdownView.text = context.getString(R.string.pause_countdown_fmt, secondsLeft)
+                    timerHandler.postDelayed(this, 1000L)
+                } else {
+                    countdownView.visibility = View.GONE
+                    continueBtn.isEnabled = true
+                    continueBtn.alpha = 1f
+                    continueBtn.setTextColor(Color.WHITE)
+                }
+            }
+        }
+        timerHandler.postDelayed(ticker, 1000L)
+
+        scroll.addView(card)
+        root.addView(scroll)
+        return OverlayHandles(
+            root = root,
+            remainingView = countdownView,
+            haloAnimator = haloAnimator,
+            cleanup = { timerHandler.removeCallbacksAndMessages(null) }
+        )
+    }
+
+    private fun createRootContainer(context: Context, px: (Int) -> Int, onBack: () -> Unit): LinearLayout =
+        LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(px(20), px(28), px(20), px(28))
@@ -43,7 +193,7 @@ object BlockingOverlay {
             requestFocus()
             setOnKeyListener { _, keyCode, event ->
                 if (keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
-                    onReturnHome()
+                    onBack()
                     true
                 } else {
                     false
@@ -51,7 +201,8 @@ object BlockingOverlay {
             }
         }
 
-        val scroll = ScrollView(context).apply {
+    private fun createScrollContainer(context: Context): ScrollView =
+        ScrollView(context).apply {
             isFillViewport = false
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -59,7 +210,8 @@ object BlockingOverlay {
             )
         }
 
-        val card = LinearLayout(context).apply {
+    private fun createCard(context: Context, px: (Int) -> Int): LinearLayout =
+        LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(px(24), px(28), px(24), px(24))
@@ -74,119 +226,82 @@ object BlockingOverlay {
             )
         }
 
+    private fun createBreathingHalo(
+        context: Context,
+        px: (Int) -> Int,
+        sizeDp: Int,
+        durationMs: Long
+    ): Pair<View, ObjectAnimator> {
         val halo = View(context).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor("#33B9D7A6".toColorInt())
                 setStroke(px(2), "#B9D7A6".toColorInt())
             }
-            layoutParams = LinearLayout.LayoutParams(px(56), px(56)).apply {
+            layoutParams = LinearLayout.LayoutParams(px(sizeDp), px(sizeDp)).apply {
                 bottomMargin = px(16)
             }
         }
-        val haloAnimator = ObjectAnimator.ofPropertyValuesHolder(
+        val anim = ObjectAnimator.ofPropertyValuesHolder(
             halo,
-            PropertyValuesHolder.ofFloat(View.SCALE_X, 0.92f, 1.08f),
-            PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.92f, 1.08f),
-            PropertyValuesHolder.ofFloat(View.ALPHA, 0.65f, 1.0f)
+            PropertyValuesHolder.ofFloat(View.SCALE_X, 0.85f, 1.18f),
+            PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.85f, 1.18f),
+            PropertyValuesHolder.ofFloat(View.ALPHA, 0.55f, 1.0f)
         ).apply {
-            duration = 2400L
+            duration = durationMs
             repeatCount = ObjectAnimator.INFINITE
             repeatMode = ObjectAnimator.REVERSE
             interpolator = AccelerateDecelerateInterpolator()
             start()
         }
-        card.addView(halo)
+        return halo to anim
+    }
 
-        fun createLabel(textStr: String, sizeSp: Float, colorHex: String, topMarginDp: Int = 0, bold: Boolean = false): TextView {
-            return TextView(context).apply {
-                text = textStr
-                textSize = sizeSp
-                gravity = Gravity.CENTER
-                setTextColor(colorHex.toColorInt())
-                if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = px(topMarginDp) }
-            }
+    private fun createLabel(
+        context: Context,
+        px: (Int) -> Int,
+        textStr: String,
+        sizeSp: Float,
+        colorHex: String,
+        topMarginDp: Int = 0,
+        bold: Boolean = false
+    ): TextView = TextView(context).apply {
+        text = textStr
+        textSize = sizeSp
+        gravity = Gravity.CENTER
+        setTextColor(colorHex.toColorInt())
+        if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+        layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = px(topMarginDp) }
+    }
+
+    private fun styledButton(
+        context: Context,
+        px: (Int) -> Int,
+        label: String,
+        bgHex: String,
+        textColor: Int,
+        strokeHex: String? = null,
+        topDp: Int,
+        onClick: () -> Unit
+    ): Button = Button(context).apply {
+        text = label
+        isAllCaps = false
+        textSize = 15f
+        setTextColor(textColor)
+        setPadding(px(16), px(12), px(16), px(12))
+        minimumHeight = px(48)
+        background = GradientDrawable().apply {
+            setColor(bgHex.toColorInt())
+            cornerRadius = px(16).toFloat()
+            if (strokeHex != null) setStroke(px(1), strokeHex.toColorInt())
         }
-
-        card.addView(createLabel(context.getString(R.string.overlay_brand), 12f, "#B9D7A6", bold = true))
-        card.addView(createLabel(context.getString(R.string.overlay_headline), 26f, "#FFFFFF", topMarginDp = 8, bold = true))
-        card.addView(
-            createLabel(
-                if (appName.isNotBlank()) "$appName · $reasonText" else reasonText,
-                15f,
-                "#D6E9C7",
-                topMarginDp = 8
-            )
-        )
-
-        val remainingView = createLabel(remainingText.orEmpty(), 14f, "#A9C4B4", topMarginDp = 4, bold = true).apply {
-            visibility = if (remainingText.isNullOrBlank()) View.GONE else View.VISIBLE
-        }
-        card.addView(remainingView)
-        card.addView(createLabel(context.getString(R.string.overlay_subhead), 14f, "#9DB8A8", topMarginDp = 8))
-
-        fun styledButton(
-            label: String,
-            bgHex: String,
-            textColor: Int,
-            strokeHex: String? = null,
-            topDp: Int,
-            onClick: () -> Unit
-        ): Button = Button(context).apply {
-            text = label
-            isAllCaps = false
-            textSize = 15f
-            setTextColor(textColor)
-            setPadding(px(16), px(12), px(16), px(12))
-            minimumHeight = px(48)
-            background = GradientDrawable().apply {
-                setColor(bgHex.toColorInt())
-                cornerRadius = px(16).toFloat()
-                if (strokeHex != null) setStroke(px(1), strokeHex.toColorInt())
-            }
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = px(topDp) }
-            setOnClickListener { onClick() }
-        }
-
-        card.addView(
-            styledButton(
-                label = context.getString(R.string.overlay_return_home),
-                bgHex = "#D6E9C7",
-                textColor = "#143326".toColorInt(),
-                topDp = 22,
-                onClick = onReturnHome
-            )
-        )
-        card.addView(
-            styledButton(
-                label = context.getString(R.string.overlay_open_settings),
-                bgHex = "#244738",
-                textColor = Color.WHITE,
-                strokeHex = "#3E6B57",
-                topDp = 10,
-                onClick = onOpenSettings
-            )
-        )
-        card.addView(
-            styledButton(
-                label = context.getString(R.string.overlay_emergency),
-                bgHex = "#00000000",
-                textColor = "#C8DCD0".toColorInt(),
-                strokeHex = "#426856",
-                topDp = 10,
-                onClick = onEmergency
-            )
-        )
-
-        scroll.addView(card)
-        root.addView(scroll)
-        return OverlayHandles(root, remainingView, haloAnimator)
+        layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = px(topDp) }
+        setOnClickListener { onClick() }
     }
 }

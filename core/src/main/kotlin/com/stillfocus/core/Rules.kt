@@ -54,14 +54,30 @@ fun blockReason(
     protected: Set<String>,
     selected: Set<String>,
     active: Boolean,
-    limitReached: Boolean
+    limitReached: Boolean,
+    allowlistMode: Boolean = false
 ): String? {
-    if (!safePackage(pkg, own, protected) || pkg !in selected) return null
-    return when {
-        limitReached -> "Daily limit reached"
-        active -> "Focus boundary active"
-        else -> null
-    }
+    if (!safePackage(pkg, own, protected)) return null
+    if (limitReached) return "Daily limit reached"
+    if (!active) return null
+    val shouldBlock = if (allowlistMode) pkg !in selected else pkg in selected
+    return if (shouldBlock) "Focus boundary active" else null
+}
+
+fun shouldTriggerMindfulPause(
+    pkg: String,
+    own: String,
+    protected: Set<String>,
+    pausePackages: Set<String>,
+    enforcementActive: Boolean,
+    limitReached: Boolean,
+    nowElapsedMs: Long,
+    pausePassUntilMs: Long
+): Boolean {
+    if (!safePackage(pkg, own, protected)) return false
+    if (enforcementActive || limitReached) return false
+    if (pkg !in pausePackages) return false
+    return nowElapsedMs >= pausePassUntilMs
 }
 
 fun hostMatches(host: String, rule: String): Boolean {
@@ -188,23 +204,28 @@ data class RawUsageEvent(
     val isBackground: Boolean
 )
 
-/**
- * Aggregates foreground duration per package inside [windowStart, windowEnd] from discrete
- * activity lifecycle events, clamping sessions that span the window boundaries.
- */
-fun aggregateUsageEvents(
+data class UsageAggregate(
+    val ms: Long,
+    val launches: Int
+)
+
+fun aggregateUsageDetails(
     events: List<RawUsageEvent>,
     windowStart: Long,
     windowEnd: Long
-): Map<String, Long> {
+): Map<String, UsageAggregate> {
     if (windowEnd <= windowStart || events.isEmpty()) return emptyMap()
     val totals = LinkedHashMap<String, Long>()
+    val launches = HashMap<String, Int>()
     val activeSince = HashMap<String, Long>()
     for (event in events.sortedBy { it.timestamp }) {
         val pkg = event.pkg
         if (pkg.isBlank()) continue
         val ts = event.timestamp.coerceIn(windowStart, windowEnd)
         if (event.isForeground) {
+            if (event.timestamp in windowStart..windowEnd) {
+                launches[pkg] = (launches[pkg] ?: 0) + 1
+            }
             if (!activeSince.containsKey(pkg)) {
                 activeSince[pkg] = ts
             }
@@ -220,5 +241,21 @@ fun aggregateUsageEvents(
             totals[pkg] = (totals[pkg] ?: 0L) + (windowEnd - started)
         }
     }
-    return totals
+    val allPkgs = totals.keys + launches.keys
+    return allPkgs.associateWith { pkg ->
+        UsageAggregate(ms = totals[pkg] ?: 0L, launches = launches[pkg] ?: 0)
+    }
 }
+
+/**
+ * Aggregates foreground duration per package inside [windowStart, windowEnd] from discrete
+ * activity lifecycle events, clamping sessions that span the window boundaries.
+ */
+fun aggregateUsageEvents(
+    events: List<RawUsageEvent>,
+    windowStart: Long,
+    windowEnd: Long
+): Map<String, Long> =
+    aggregateUsageDetails(events, windowStart, windowEnd)
+        .filterValues { it.ms > 0L }
+        .mapValues { it.value.ms }

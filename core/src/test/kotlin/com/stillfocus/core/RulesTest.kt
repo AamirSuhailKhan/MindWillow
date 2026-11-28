@@ -53,7 +53,7 @@ class RulesTest {
     }
 
     @Test
-    fun packageSafetyAndBlockReasons() {
+    fun packageSafetyBlocklistAllowlistAndMindfulPause() {
         assertNull(blockReason("dialer", "app", setOf("dialer"), setOf("dialer"), active = true, limitReached = true))
         assertFalse(safePackage("com.android.settings", "app", emptySet()))
         assertFalse(safePackage("com.android.systemui", "app", emptySet()))
@@ -63,6 +63,36 @@ class RulesTest {
         assertEquals(
             "Daily limit reached",
             blockReason("game", "app", emptySet(), setOf("game"), active = false, limitReached = true)
+        )
+
+        // Study Allowlist mode: blocks non-allowlisted apps, permits selected study apps
+        assertNull(blockReason("notes", "app", emptySet(), setOf("notes"), active = true, limitReached = false, allowlistMode = true))
+        assertNotNull(blockReason("game", "app", emptySet(), setOf("notes"), active = true, limitReached = false, allowlistMode = true))
+
+        // Mindful Pause eligibility outside active session & cooldown
+        assertTrue(
+            shouldTriggerMindfulPause(
+                pkg = "social",
+                own = "app",
+                protected = emptySet(),
+                pausePackages = setOf("social"),
+                enforcementActive = false,
+                limitReached = false,
+                nowElapsedMs = 5000L,
+                pausePassUntilMs = 0L
+            )
+        )
+        assertFalse(
+            shouldTriggerMindfulPause(
+                pkg = "social",
+                own = "app",
+                protected = emptySet(),
+                pausePackages = setOf("social"),
+                enforcementActive = false,
+                limitReached = false,
+                nowElapsedMs = 5000L,
+                pausePassUntilMs = 60_000L
+            )
         )
     }
 
@@ -91,14 +121,18 @@ class RulesTest {
     }
 
     @Test
-    fun usageEventsAggregationHandlesBoundaries() {
+    fun usageEventsAggregationCapturesDurationAndLaunches() {
         val events = listOf(
             RawUsageEvent("com.game", 1000L, isForeground = true, isBackground = false),
             RawUsageEvent("com.game", 6000L, isForeground = false, isBackground = true),
-            RawUsageEvent("com.study", 7000L, isForeground = true, isBackground = false)
+            RawUsageEvent("com.study", 7000L, isForeground = true, isBackground = false),
+            RawUsageEvent("com.study", 8000L, isForeground = false, isBackground = true),
+            RawUsageEvent("com.study", 9000L, isForeground = true, isBackground = false)
         )
-        val totals = aggregateUsageEvents(events, windowStart = 2000L, windowEnd = 10_000L)
-        assertEquals(4000L, totals["com.game"])
-        assertEquals(3000L, totals["com.study"])
+        val details = aggregateUsageDetails(events, windowStart = 2000L, windowEnd = 10_000L)
+        assertEquals(4000L, details["com.game"]?.ms)
+        assertEquals(0, details["com.game"]?.launches) // opened prior to windowStart
+        assertEquals(2000L, details["com.study"]?.ms)
+        assertEquals(2, details["com.study"]?.launches)
     }
 }
