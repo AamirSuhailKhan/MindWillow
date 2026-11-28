@@ -12,6 +12,8 @@ import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
 import android.telecom.TelecomManager
+import androidx.core.content.edit
+import androidx.core.database.sqlite.transaction
 import com.stillfocus.core.*
 import java.time.*
 
@@ -56,8 +58,11 @@ class Store private constructor(private val c: Context): SQLiteOpenHelper(c,"sti
     fun deleteTask(id:Long){writableDatabase.delete("tasks","id=?",arrayOf(id.toString()))}
     fun subjects():List<String> = readableDatabase.rawQuery("SELECT name FROM subjects ORDER BY name",null).use { buildList { while(it.moveToNext())add(it.getString(0)) } }
     fun addSubject(s:String){ if(s.isNotBlank())writableDatabase.insertWithOnConflict("subjects",null,ContentValues().apply{put("name",s.trim().take(60))},SQLiteDatabase.CONFLICT_IGNORE) }
-    @Synchronized fun clear(){ val db=writableDatabase;db.beginTransaction();try{listOf("sessions","rules","plans","tasks","subjects").forEach{db.delete(it,null,null)};db.execSQL("INSERT INTO subjects VALUES ('General')");db.setTransactionSuccessful()}finally{db.endTransaction()};prefs.edit().clear().commit() }
-    companion object { @Volatile private var instance:Store?=null; fun get(c:Context):Store=instance?:synchronized(this){instance?:Store(c.applicationContext).also{instance=it}} }
+    @Synchronized fun clear(){ writableDatabase.transaction { listOf("sessions","rules","plans","tasks","subjects").forEach{delete(it,null,null)};execSQL("INSERT INTO subjects VALUES ('General')") };prefs.edit { clear() } }
+    companion object {
+        fun create(c: Context): Store = Store(c.applicationContext)
+        fun get(c: Context): Store = (c.applicationContext as StillFocusApp).store
+    }
 }
 fun protectedPackages(c:Context):Set<String> = buildSet {
     addAll(listOf("android","com.android.systemui","com.android.settings","com.android.phone","com.android.server.telecom","com.android.permissioncontroller","com.google.android.permissioncontroller","com.android.packageinstaller","com.google.android.packageinstaller","com.android.emergency","com.google.android.dialer","com.android.dialer","com.android.contacts","com.android.incallui"))

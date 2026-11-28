@@ -12,6 +12,7 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.*
+import androidx.core.graphics.toColorInt
 import com.stillfocus.core.*
 import java.net.URI
 
@@ -53,12 +54,12 @@ class FocusAccessibility:AccessibilityService(){
     }
     private fun scan(root:AccessibilityNodeInfo,visit:(AccessibilityNodeInfo)->Unit){val queue=ArrayDeque<AccessibilityNodeInfo>();queue.add(root);var count=0;while(queue.isNotEmpty()&&count++<250){val node=queue.removeFirst();visit(node);for(i in 0 until minOf(node.childCount,40))node.getChild(i)?.let{queue.add(it)}}}
     private fun show(pkg:String,reason:String){if(overlay!=null&&blocked==pkg)return;remove();blocked=pkg
-        val dp=resources.displayMetrics.density;val layout=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;setPadding((28*dp).toInt(),(24*dp).toInt(),(28*dp).toInt(),(24*dp).toInt());setBackgroundColor(Color.parseColor("#173D31"))}
+        val dp=resources.displayMetrics.density;val layout=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;setPadding((28*dp).toInt(),(24*dp).toInt(),(28*dp).toInt(),(24*dp).toInt());setBackgroundColor("#173D31".toColorInt())}
         fun text(s:String,size:Float){layout.addView(TextView(this).apply{text=s;textSize=size;gravity=Gravity.CENTER;setTextColor(Color.WHITE);setPadding(0,16,0,16)})}
-        text("STILLFOCUS",14f);text("Protect this moment.",30f);text(reason,18f);text("Your time belongs to you.",16f)
-        layout.addView(Button(this).apply{text="Return home";setOnClickListener{bypass=pkg;bypassUntil=SystemClock.elapsedRealtime()+1500;remove();performGlobalAction(GLOBAL_ACTION_HOME)}})
-        layout.addView(Button(this).apply{text="Emergency access · 60 seconds";setOnClickListener{bypass=pkg;bypassUntil=SystemClock.elapsedRealtime()+60000;remove()}})
-        layout.addView(Button(this).apply{text="Open focus settings";setOnClickListener{remove();startActivity(android.content.Intent(this@FocusAccessibility,MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))}})
+        text(getString(R.string.overlay_brand),14f);text(getString(R.string.overlay_headline),30f);text(reason,18f);text(getString(R.string.overlay_subhead),16f)
+        layout.addView(Button(this).apply{text=getString(R.string.overlay_return_home);setOnClickListener{bypass=pkg;bypassUntil=SystemClock.elapsedRealtime()+1500;remove();performGlobalAction(GLOBAL_ACTION_HOME)}})
+        layout.addView(Button(this).apply{text=getString(R.string.overlay_emergency);setOnClickListener{bypass=pkg;bypassUntil=SystemClock.elapsedRealtime()+60000;remove()}})
+        layout.addView(Button(this).apply{text=getString(R.string.overlay_open_settings);setOnClickListener{remove();startActivity(android.content.Intent(this@FocusAccessibility,MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))}})
         val wm=getSystemService(WindowManager::class.java);val params=WindowManager.LayoutParams(-1,-1,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT)
         runCatching{wm.addView(layout,params)}.onSuccess{overlay=layout}.onFailure{blocked=""}
     }
