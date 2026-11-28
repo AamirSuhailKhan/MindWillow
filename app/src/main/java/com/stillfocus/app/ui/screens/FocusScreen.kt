@@ -82,6 +82,7 @@ fun FocusScreen(
     onEndSession: () -> Unit,
     onSoundChange: (SoundMode) -> Unit,
     onSetupBlocking: () -> Unit,
+    onOpenMore: () -> Unit,
     onResumeRecovery: () -> Unit,
     onRefundRecovery: () -> Unit
 ) {
@@ -177,7 +178,8 @@ fun FocusScreen(
                             confirmStop = true
                             unlockAt = System.currentTimeMillis() + if (session?.strict == true) 10_000L else 0L
                         },
-                        onSoundChange = onSoundChange
+                        onSoundChange = onSoundChange,
+                        onOpenMore = onOpenMore
                     )
                 }
             }
@@ -214,7 +216,8 @@ fun FocusScreen(
                         confirmStop = true
                         unlockAt = System.currentTimeMillis() + if (session?.strict == true) 10_000L else 0L
                     },
-                    onSoundChange = onSoundChange
+                    onSoundChange = onSoundChange,
+                    onOpenMore = onOpenMore
                 )
             }
         }
@@ -342,7 +345,8 @@ private fun FocusControlsBlock(
     onStartFocus: () -> Unit,
     onStartBreak: () -> Unit,
     onRequestEnd: () -> Unit,
-    onSoundChange: (SoundMode) -> Unit
+    onSoundChange: (SoundMode) -> Unit,
+    onOpenMore: () -> Unit
 ) {
     if (session == null) {
         FlowRow(
@@ -389,6 +393,24 @@ private fun FocusControlsBlock(
             else pluralStringResource(R.plurals.focus_advanced_sub_credits, money.credits, money.credits),
             onCheckedChange = onAdvancedChange
         )
+
+        if (advancedMode && !money.premium && money.credits < selectedMinutes) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.focus_credits_low_fmt, selectedMinutes, money.credits),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.tertiary,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = onOpenMore) {
+                    Text(stringResource(R.string.focus_open_more))
+                }
+            }
+        }
 
         Button(
             enabled = !starting,

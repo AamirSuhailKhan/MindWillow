@@ -60,6 +60,8 @@
     <string name="focus_strict_label">कठोर संकल्प (10 सेकंड प्रतीक्षा)</string>
     <string name="focus_advanced_label">उन्नत सामग्री ब्लॉकिंग</string>
     <string name="focus_advanced_sub_premium">सक्रिय StillFocus Plus में शामिल</string>
+    <string name="focus_credits_low_fmt">%1$d मि चाहिए · आपके पास %2$d मि हैं। अवधि घटाएँ या अधिक में अनलॉक करें।</string>
+    <string name="focus_open_more">अधिक खोलें</string>
     <plurals name="focus_advanced_sub_credits">
         <item quantity="one">%1$d इनाम मिनट उपलब्ध</item>
         <item quantity="other">%1$d इनाम मिनट उपलब्ध</item>
@@ -132,6 +134,8 @@
 
     <!-- Plan -->
     <string name="plan_headline">बेहतर दिन की योजना बनाएँ।</string>
+    <string name="plan_week_title">इस सप्ताह का अध्ययन कैलेंडर</string>
+    <string name="plan_week_no_items">इस दिन कोई शेड्यूल या परीक्षा नहीं है।</string>
     <string name="plan_tasks">आज के अध्ययन कार्य</string>
     <string name="plan_new_task">नया कार्य</string>
     <string name="plan_add_task">कार्य जोड़ें</string>

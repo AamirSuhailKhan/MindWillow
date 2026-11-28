@@ -11,8 +11,15 @@ import android.view.View
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.graphics.toColorInt
+
+data class OverlayHandles(
+    val root: View,
+    val remainingView: TextView,
+    val haloAnimator: ObjectAnimator
+)
 
 object BlockingOverlay {
     fun build(
@@ -23,14 +30,14 @@ object BlockingOverlay {
         onReturnHome: () -> Unit,
         onEmergency: () -> Unit,
         onOpenSettings: () -> Unit
-    ): View {
+    ): OverlayHandles {
         val dp = context.resources.displayMetrics.density
         fun px(v: Int): Int = (v * dp).toInt()
 
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(px(24), px(40), px(24), px(40))
+            setPadding(px(20), px(28), px(20), px(28))
             setBackgroundColor("#F010241B".toColorInt())
             isFocusableInTouchMode = true
             requestFocus()
@@ -42,6 +49,14 @@ object BlockingOverlay {
                     false
                 }
             }
+        }
+
+        val scroll = ScrollView(context).apply {
+            isFillViewport = false
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
         }
 
         val card = LinearLayout(context).apply {
@@ -69,7 +84,7 @@ object BlockingOverlay {
                 bottomMargin = px(16)
             }
         }
-        ObjectAnimator.ofPropertyValuesHolder(
+        val haloAnimator = ObjectAnimator.ofPropertyValuesHolder(
             halo,
             PropertyValuesHolder.ofFloat(View.SCALE_X, 0.92f, 1.08f),
             PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.92f, 1.08f),
@@ -83,34 +98,36 @@ object BlockingOverlay {
         }
         card.addView(halo)
 
-        fun addLabel(textStr: String, sizeSp: Float, colorHex: String, topMarginDp: Int = 0, bold: Boolean = false) {
-            card.addView(
-                TextView(context).apply {
-                    text = textStr
-                    textSize = sizeSp
-                    gravity = Gravity.CENTER
-                    setTextColor(colorHex.toColorInt())
-                    if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply { topMargin = px(topMarginDp) }
-                }
-            )
+        fun createLabel(textStr: String, sizeSp: Float, colorHex: String, topMarginDp: Int = 0, bold: Boolean = false): TextView {
+            return TextView(context).apply {
+                text = textStr
+                textSize = sizeSp
+                gravity = Gravity.CENTER
+                setTextColor(colorHex.toColorInt())
+                if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = px(topMarginDp) }
+            }
         }
 
-        addLabel(context.getString(R.string.overlay_brand), 12f, "#B9D7A6", bold = true)
-        addLabel(context.getString(R.string.overlay_headline), 26f, "#FFFFFF", topMarginDp = 8, bold = true)
-        addLabel(
-            if (appName.isNotBlank()) "$appName · $reasonText" else reasonText,
-            15f,
-            "#D6E9C7",
-            topMarginDp = 8
+        card.addView(createLabel(context.getString(R.string.overlay_brand), 12f, "#B9D7A6", bold = true))
+        card.addView(createLabel(context.getString(R.string.overlay_headline), 26f, "#FFFFFF", topMarginDp = 8, bold = true))
+        card.addView(
+            createLabel(
+                if (appName.isNotBlank()) "$appName · $reasonText" else reasonText,
+                15f,
+                "#D6E9C7",
+                topMarginDp = 8
+            )
         )
-        if (!remainingText.isNullOrBlank()) {
-            addLabel(remainingText, 14f, "#A9C4B4", topMarginDp = 4, bold = true)
+
+        val remainingView = createLabel(remainingText.orEmpty(), 14f, "#A9C4B4", topMarginDp = 4, bold = true).apply {
+            visibility = if (remainingText.isNullOrBlank()) View.GONE else View.VISIBLE
         }
-        addLabel(context.getString(R.string.overlay_subhead), 14f, "#9DB8A8", topMarginDp = 8)
+        card.addView(remainingView)
+        card.addView(createLabel(context.getString(R.string.overlay_subhead), 14f, "#9DB8A8", topMarginDp = 8))
 
         fun styledButton(
             label: String,
@@ -168,7 +185,8 @@ object BlockingOverlay {
             )
         )
 
-        root.addView(card)
-        return root
+        scroll.addView(card)
+        root.addView(scroll)
+        return OverlayHandles(root, remainingView, haloAnimator)
     }
 }

@@ -60,6 +60,8 @@
     <string name="focus_strict_label">Strict commitment (10s exit delay)</string>
     <string name="focus_advanced_label">Advanced content blocking</string>
     <string name="focus_advanced_sub_premium">Included with active StillFocus Plus</string>
+    <string name="focus_credits_low_fmt">Needs %1$d min · You have %2$d min. Shorten session or unlock in More.</string>
+    <string name="focus_open_more">Open More</string>
     <plurals name="focus_advanced_sub_credits">
         <item quantity="one">%1$d rewarded minute available</item>
         <item quantity="other">%1$d rewarded minutes available</item>
@@ -132,6 +134,8 @@
 
     <!-- Plan -->
     <string name="plan_headline">Plan a better day.</string>
+    <string name="plan_week_title">This week\'s study calendar</string>
+    <string name="plan_week_no_items">No scheduled blocks or exams on this day.</string>
     <string name="plan_tasks">Today\'s study tasks</string>
     <string name="plan_new_task">New task</string>
     <string name="plan_add_task">Add task</string>

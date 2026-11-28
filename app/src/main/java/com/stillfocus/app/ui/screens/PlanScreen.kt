@@ -1,6 +1,9 @@
 package com.stillfocus.app.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -10,7 +13,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
@@ -29,6 +36,7 @@ import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -42,8 +50,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -93,6 +103,84 @@ fun PlanScreen(
             Text(stringResource(R.string.space_plan), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.height(4.dp))
             Text(stringResource(R.string.plan_headline), style = MaterialTheme.typography.headlineLarge)
+        }
+
+        // 7-Day Study & Schedule Calendar Strip
+        item {
+            val weekDates = remember { (0L..6L).map { LocalDate.now().plusDays(it) } }
+            var selectedCalDay by remember { mutableStateOf(weekDates.first()) }
+            BotanicalCard {
+                Text(stringResource(R.string.plan_week_title), style = MaterialTheme.typography.titleLarge)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    weekDates.forEach { d ->
+                        val bit = 1 shl (d.dayOfWeek.value - 1)
+                        val hasSchedule = snap.plans.any { (it.days and bit) != 0 }
+                        val hasExam = snap.exams.any { it.examDate == d.toString() }
+                        val selected = d == selectedCalDay
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable { selectedCalDay = d }
+                                .semantics(mergeDescendants = true) {},
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceVariant
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(vertical = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(
+                                    text = d.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()).take(2),
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                                Text(
+                                    text = "${d.dayOfMonth}",
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    if (hasSchedule) {
+                                        Box(
+                                            Modifier
+                                                .size(5.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.primary)
+                                        )
+                                    }
+                                    if (hasExam) {
+                                        Box(
+                                            Modifier
+                                                .size(5.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.tertiary)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                val dayBit = 1 shl (selectedCalDay.dayOfWeek.value - 1)
+                val dayPlans = snap.plans.filter { (it.days and dayBit) != 0 }
+                val dayExams = snap.exams.filter { it.examDate == selectedCalDay.toString() }
+                if (dayPlans.isEmpty() && dayExams.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.plan_week_no_items),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    dayExams.forEach { ex ->
+                        Text("• ${ex.title} (${ex.subject})", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.tertiary)
+                    }
+                    dayPlans.forEach { pl ->
+                        Text("• ${formatMinute(pl.start)} – ${formatMinute(pl.end)}", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
         }
 
         // Tasks

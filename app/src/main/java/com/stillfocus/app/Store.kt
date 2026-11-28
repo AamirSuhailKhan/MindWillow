@@ -172,12 +172,33 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
     }
 
     fun refreshUsageNow() {
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
         val list = UsageTracker.queryTodayUsage(appContext)
         _todayUsage.value = list
         if (list.isNotEmpty()) {
-            persistDailyUsageSnapshot(LocalDate.now().toString(), list)
+            persistDailyUsageSnapshot(today.toString(), list)
+        }
+        if (UsageTracker.hasUsageAccess(appContext)) {
+            for (daysAgo in 1L..6L) {
+                val day = today.minusDays(daysAgo)
+                val dayStr = day.toString()
+                if (!hasDailyUsageSnapshot(dayStr)) {
+                    val startMs = day.atStartOfDay(zone).toInstant().toEpochMilli()
+                    val endMs = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+                    val pastList = UsageTracker.queryWindowUsage(appContext, startMs, endMs)
+                    if (pastList.isNotEmpty()) {
+                        persistDailyUsageSnapshot(dayStr, pastList)
+                    }
+                }
+            }
         }
     }
+
+    private fun hasDailyUsageSnapshot(day: String): Boolean =
+        readableDatabase.rawQuery("SELECT 1 FROM usage_daily WHERE day=? LIMIT 1", arrayOf(day)).use {
+            it.moveToFirst()
+        }
 
     @Synchronized
     private fun persistDailyUsageSnapshot(day: String, items: List<AppUsageInfo>) {
@@ -588,6 +609,11 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
     companion object {
         fun create(c: Context): Store = Store(c.applicationContext)
         fun get(c: Context): Store = (c.applicationContext as StillFocusApp).store
+        fun isScheduleActive(plans: List<Plan>, now: LocalDateTime = LocalDateTime.now()): Boolean =
+            plans.any { p ->
+                val daySet = DayOfWeek.entries.filter { (p.days and (1 shl (it.value - 1))) != 0 }.toSet()
+                Schedule(p.start, p.end, daySet).active(now)
+            }
     }
 }
 

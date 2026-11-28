@@ -151,6 +151,12 @@ class MainActivity : ComponentActivity() {
         val usageList by store.todayUsage.collectAsState()
         val session = snap.active
 
+        LaunchedEffect(snap.subjects) {
+            if (selectedSubject !in snap.subjects) {
+                selectedSubject = snap.subjects.firstOrNull() ?: "General"
+            }
+        }
+
         LaunchedEffect(session?.id) {
             if (session == null) {
                 audio.stop()
@@ -328,6 +334,7 @@ class MainActivity : ComponentActivity() {
                                         activeSound = audio.activeMode
                                     },
                                     onSetupBlocking = { tab = 1 },
+                                    onOpenMore = { tab = 4; money.connect() },
                                     onResumeRecovery = { money.resumeRecoveredSession() },
                                     onRefundRecovery = { money.refundRecoveredSpend() }
                                 )

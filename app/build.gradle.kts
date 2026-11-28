@@ -55,6 +55,7 @@ dependencies {
     implementation("com.android.billingclient:billing:8.3.0")
     implementation("com.google.android.gms:play-services-ads:24.7.0")
     implementation("com.google.android.ump:user-messaging-platform:3.2.0")
+    testImplementation("junit:junit:4.13.2")
 }
 // Fail closed for public release packaging until the operator configures live services.
 val checkProductionConfig by tasks.registering {

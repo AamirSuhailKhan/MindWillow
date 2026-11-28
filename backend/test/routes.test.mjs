@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, generateKeyPairSync, sign } from 'node:crypto';
 import worker from '../src/index.mjs';
 import { hash } from '../src/security.mjs';
 
@@ -165,4 +165,81 @@ test('subscription restore transfers ownership across reinstalls with rebind lim
   assert.equal(blocked.status, 429);
 
   db.close();
+});
+
+test('SSV route grants 60 credits once with valid ECDSA signature and rejects tampering', async () => {
+  const db = makeDb();
+  const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const keyBase64 = publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
+
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    if (String(url).startsWith('https://www.gstatic.com/admob/reward/verifier-keys.json')) {
+      return new Response(JSON.stringify({ keys: [{ keyId: 777, base64: keyBase64 }] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' }
+      });
+    }
+    return origFetch(url);
+  };
+
+  try {
+    const token = 'd'.repeat(64);
+    const env = {
+      DB: d1(db),
+      PRODUCT_ID: 'stillfocus_monthly',
+      ADMOB_REWARDED_ID: 'ca-app-pub-1111111111111111/2222222222'
+    };
+
+    const claimResp = await worker.fetch(
+      new Request('https://example.test/claim', {
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + token, 'cf-connecting-ip': '5.6.7.8' },
+        body: '{}'
+      }),
+      env
+    );
+    const { claim } = await claimResp.json();
+
+    const query =
+      `ad_unit=2222222222&reward_amount=60&reward_item=focus_minutes&transaction_id=tx_valid_999&custom_data=${claim}`;
+    const sig = sign('sha256', Buffer.from(query), privateKey).toString('base64url');
+
+    // Tampered callback is rejected with 403
+    const bad = await worker.fetch(
+      new Request(`https://example.test/ssv?${query.replace('amount=60', 'amount=120')}&signature=${sig}&key_id=777`),
+      env
+    );
+    assert.equal(bad.status, 400);
+
+    const badSig = await worker.fetch(
+      new Request(`https://example.test/ssv?${query.replace('tx_valid_999', 'tx_evil_999')}&signature=${sig}&key_id=777`),
+      env
+    );
+    assert.equal(badSig.status, 403);
+
+    // Valid callback credits 60 minutes once; replay is idempotent
+    const ok1 = await worker.fetch(
+      new Request(`https://example.test/ssv?${query}&signature=${sig}&key_id=777`),
+      env
+    );
+    assert.equal(ok1.status, 200);
+
+    const ok2 = await worker.fetch(
+      new Request(`https://example.test/ssv?${query}&signature=${sig}&key_id=777`),
+      env
+    );
+    assert.equal(ok2.status, 200);
+
+    const stateRes = await (
+      await worker.fetch(
+        new Request('https://example.test/state', { headers: { authorization: 'Bearer ' + token } }),
+        env
+      )
+    ).json();
+    assert.equal(stateRes.credits, 60);
+  } finally {
+    globalThis.fetch = origFetch;
+    db.close();
+  }
 });

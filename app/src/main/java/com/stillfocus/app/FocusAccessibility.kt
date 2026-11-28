@@ -28,6 +28,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
 
 class FocusAccessibility : AccessibilityService() {
     private val store by lazy { Store.get(this) }
@@ -35,14 +37,21 @@ class FocusAccessibility : AccessibilityService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private var stateCollector: Job? = null
-    private var overlay: View? = null
+    private var overlayHandles: OverlayHandles? = null
     private var blockedPkg = ""
     private var blockedReason = ""
+    private var blockedRemainingLabel: String? = null
+
     private val bypassUntilByPkg = HashMap<String, Long>()
     private var safePackages: Set<String> = emptySet()
 
+    @Volatile
     private var lastUsageRefreshMs = 0L
+
+    @Volatile
     private var cachedUsageMs: Map<String, Long> = emptyMap()
+    private val usageRefreshing = AtomicBoolean(false)
+
     private var lastContentScanMs = 0L
     private var screenInteractive = true
 
@@ -102,8 +111,8 @@ class FocusAccessibility : AccessibilityService() {
         if (eventPkg == packageName) return
 
         val snap = store.snapshot.value
-        val activeSession = snap.active
-        val scheduled = store.scheduleActive()
+        val activeSession = snap.active?.takeIf { it.remaining(this) > 0L }
+        val scheduled = Store.isScheduleActive(snap.plans)
         val hasLimits = snap.rules.any { it.limit > 0 }
         if (activeSession == null && !scheduled && !hasLimits) {
             removeOverlay()
@@ -129,8 +138,8 @@ class FocusAccessibility : AccessibilityService() {
         handler.removeCallbacks(pulse)
         if (!screenInteractive) return
         val snap = store.snapshot.value
-        val activeSession = snap.active
-        val scheduled = store.scheduleActive()
+        val activeSession = snap.active?.takeIf { it.remaining(this) > 0L }
+        val scheduled = Store.isScheduleActive(snap.plans)
         val hasLimits = snap.rules.any { it.limit > 0 }
         val delayMs = when {
             activeSession != null || scheduled -> ACTIVE_TICK_MS
@@ -140,16 +149,39 @@ class FocusAccessibility : AccessibilityService() {
         handler.postDelayed(pulse, delayMs)
     }
 
+    private fun refreshUsageCacheAsync(nowElapsed: Long) {
+        if (!usageRefreshing.compareAndSet(false, true)) return
+        serviceScope.launch {
+            try {
+                val map = withContext(Dispatchers.IO) {
+                    UsageTracker.queryTodayUsage(this@FocusAccessibility).associate { it.pkg to it.ms }
+                }
+                cachedUsageMs = map
+                lastUsageRefreshMs = nowElapsed
+            } finally {
+                usageRefreshing.set(false)
+            }
+        }
+    }
+
     private fun evaluate() {
         if (!screenInteractive) {
             removeOverlay()
             return
         }
-        val session = store.active()
-        val scheduled = store.scheduleActive()
+        val snap = store.snapshot.value
+        val rawSession = snap.active
+        val session = if (rawSession != null && rawSession.remaining(this) == 0L) {
+            store.refreshSnapshotAsync()
+            null
+        } else {
+            rawSession
+        }
+
+        val scheduled = Store.isScheduleActive(snap.plans)
         val isFocus = session?.kind == "focus"
         val enforcementActive = isFocus || scheduled
-        val rules = store.rules()
+        val rules = snap.rules
         val hasLimitRules = rules.any { it.limit > 0 }
         val premium = session?.premium == true && isFocus
 
@@ -162,12 +194,7 @@ class FocusAccessibility : AccessibilityService() {
         val pkg = root.packageName?.toString().orEmpty()
         if (pkg.isBlank()) return
 
-        if (pkg == packageName) {
-            removeOverlay()
-            return
-        }
-
-        if (!safePackage(pkg, packageName, safePackages)) {
+        if (pkg == packageName || !safePackage(pkg, packageName, safePackages)) {
             removeOverlay()
             return
         }
@@ -182,8 +209,7 @@ class FocusAccessibility : AccessibilityService() {
         }
 
         if (hasLimitRules && (lastUsageRefreshMs == 0L || nowElapsed - lastUsageRefreshMs > USAGE_CACHE_MS)) {
-            cachedUsageMs = UsageTracker.queryTodayUsage(this).associate { it.pkg to it.ms }
-            lastUsageRefreshMs = nowElapsed
+            refreshUsageCacheAsync(nowElapsed)
         }
 
         val rule = rules.firstOrNull { it.pkg == pkg }
@@ -270,17 +296,26 @@ class FocusAccessibility : AccessibilityService() {
     }
 
     private fun showOverlay(pkg: String, reason: String, remainingLabel: String?) {
-        if (overlay != null && blockedPkg == pkg && blockedReason == reason) return
+        val existing = overlayHandles
+        if (existing != null && blockedPkg == pkg && blockedReason == reason) {
+            if (blockedRemainingLabel != remainingLabel) {
+                blockedRemainingLabel = remainingLabel
+                existing.remainingView.text = remainingLabel.orEmpty()
+                existing.remainingView.visibility = if (remainingLabel.isNullOrBlank()) View.GONE else View.VISIBLE
+            }
+            return
+        }
         removeOverlay()
         blockedPkg = pkg
         blockedReason = reason
+        blockedRemainingLabel = remainingLabel
 
         val appLabel = runCatching {
             val info = packageManager.getApplicationInfo(pkg, 0)
             packageManager.getApplicationLabel(info).toString()
         }.getOrDefault("")
 
-        val view = BlockingOverlay.build(
+        val handles = BlockingOverlay.build(
             context = this,
             appName = appLabel,
             reasonText = reason,
@@ -304,7 +339,10 @@ class FocusAccessibility : AccessibilityService() {
             }
         )
 
-        val wm = getSystemService(WindowManager::class.java) ?: return
+        val wm = getSystemService(WindowManager::class.java) ?: run {
+            handles.haloAnimator.cancel()
+            return
+        }
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -313,21 +351,25 @@ class FocusAccessibility : AccessibilityService() {
                 WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM,
             PixelFormat.TRANSLUCENT
         )
-        runCatching { wm.addView(view, params) }
-            .onSuccess { overlay = view }
+        runCatching { wm.addView(handles.root, params) }
+            .onSuccess { overlayHandles = handles }
             .onFailure {
+                handles.haloAnimator.cancel()
                 blockedPkg = ""
                 blockedReason = ""
+                blockedRemainingLabel = null
             }
     }
 
     private fun removeOverlay() {
-        overlay?.let {
-            runCatching { getSystemService(WindowManager::class.java)?.removeViewImmediate(it) }
+        overlayHandles?.let { handles ->
+            handles.haloAnimator.cancel()
+            runCatching { getSystemService(WindowManager::class.java)?.removeViewImmediate(handles.root) }
         }
-        overlay = null
+        overlayHandles = null
         blockedPkg = ""
         blockedReason = ""
+        blockedRemainingLabel = null
     }
 
     override fun onInterrupt() {

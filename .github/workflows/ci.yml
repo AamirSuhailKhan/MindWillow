@@ -12,7 +12,7 @@ jobs:
       - uses: android-actions/setup-android@v3
       - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
       - uses: gradle/actions/setup-gradle@v4
-      - run: chmod +x ./gradlew && ./gradlew :core:test :app:assembleDebug :app:lintDebug
+      - run: chmod +x ./gradlew && ./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
       - uses: actions/upload-artifact@v4
         with:
           name: stillfocus-debug-apk
