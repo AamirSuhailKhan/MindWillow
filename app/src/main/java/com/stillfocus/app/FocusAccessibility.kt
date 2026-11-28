@@ -2,68 +2,386 @@ package com.stillfocus.app
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
-import android.graphics.Color
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.PixelFormat
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
-import android.view.Gravity
+import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
-import android.widget.*
-import androidx.core.graphics.toColorInt
-import com.stillfocus.core.*
-import java.net.URI
+import androidx.core.content.ContextCompat
+import com.stillfocus.core.MINUTE_MS
+import com.stillfocus.core.blockReason
+import com.stillfocus.core.extractBrowserHost
+import com.stillfocus.core.hostMatches
+import com.stillfocus.core.safePackage
+import com.stillfocus.core.shortVideo
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
-class FocusAccessibility:AccessibilityService(){
-    private val store by lazy{Store.get(this)}
-    private val handler=Handler(Looper.getMainLooper())
-    private var overlay:LinearLayout?=null
-    private var blocked=""
-    private var bypass="";private var bypassUntil=0L
-    private var safe=emptySet<String>();private var lastUsage=0L;private var usages=emptyMap<String,Long>()
-    private val pulse=object:Runnable{override fun run(){ runCatching{evaluate()}.onFailure{remove()};handler.postDelayed(this,2000)}}
-    override fun onServiceConnected(){super.onServiceConnected();safe=protectedPackages(this);serviceInfo=serviceInfo.apply{flags=flags or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS};handler.removeCallbacks(pulse);handler.post(pulse)}
-    override fun onAccessibilityEvent(event:AccessibilityEvent?){if(event==null)return;val pkg=event.packageName?.toString().orEmpty();if(pkg==packageName)return;if(event.eventType==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && overlay!=null && pkg!=blocked)remove();runCatching{evaluate()}.onFailure{remove()}}
-    private fun evaluate(){
-        val session=store.active();val scheduled=store.scheduleActive();val focus=session?.kind=="focus";val active=focus||scheduled
-        val rules=store.rules();val premium=session?.premium==true && focus
-        if(!active && rules.none{it.limit>0}){remove();return}
-        val root=rootInActiveWindow?:return
-        val pkg=root.packageName?.toString().orEmpty()
-        if(pkg==packageName && overlay!=null){
-            val r=rules.firstOrNull{it.pkg==blocked}
-            if(!active && (r==null || r.limit<=0 || (usages[blocked]?:0L)<r.limit*MINUTE_MS))remove()
-            else if(active && r==null && !premium)remove()
+class FocusAccessibility : AccessibilityService() {
+    private val store by lazy { Store.get(this) }
+    private val handler = Handler(Looper.getMainLooper())
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    private var stateCollector: Job? = null
+    private var overlay: View? = null
+    private var blockedPkg = ""
+    private var blockedReason = ""
+    private val bypassUntilByPkg = HashMap<String, Long>()
+    private var safePackages: Set<String> = emptySet()
+
+    private var lastUsageRefreshMs = 0L
+    private var cachedUsageMs: Map<String, Long> = emptyMap()
+    private var lastContentScanMs = 0L
+    private var screenInteractive = true
+
+    private val pulse = object : Runnable {
+        override fun run() {
+            runCatching { evaluate() }.onFailure { removeOverlay() }
+            scheduleNextTick()
+        }
+    }
+
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF -> {
+                    screenInteractive = false
+                    handler.removeCallbacks(pulse)
+                    removeOverlay()
+                }
+                Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
+                    screenInteractive = true
+                    runCatching { evaluate() }.onFailure { removeOverlay() }
+                    scheduleNextTick()
+                }
+            }
+        }
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        safePackages = protectedPackages(this)
+        screenInteractive = getSystemService(PowerManager::class.java)?.isInteractive ?: true
+        serviceInfo = serviceInfo.apply {
+            flags = flags or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
+        }
+        ContextCompat.registerReceiver(
+            this,
+            screenReceiver,
+            IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_USER_PRESENT)
+            },
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        stateCollector?.cancel()
+        stateCollector = serviceScope.launch {
+            store.snapshot.collect {
+                runCatching { evaluate() }.onFailure { removeOverlay() }
+                scheduleNextTick()
+            }
+        }
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event == null || !screenInteractive) return
+        val eventPkg = event.packageName?.toString().orEmpty()
+        if (eventPkg == packageName) return
+
+        val snap = store.snapshot.value
+        val activeSession = snap.active
+        val scheduled = store.scheduleActive()
+        val hasLimits = snap.rules.any { it.limit > 0 }
+        if (activeSession == null && !scheduled && !hasLimits) {
+            removeOverlay()
             return
         }
-        if(!safePackage(pkg,packageName,safe) || pkg==bypass && SystemClock.elapsedRealtime()<bypassUntil){remove();return}
-        val now=SystemClock.elapsedRealtime();if(now-lastUsage>10000 || lastUsage==0L){usages=usage(this).associate{it.pkg to it.ms};lastUsage=now}
-        val rule=rules.firstOrNull{it.pkg==pkg}
-        var reason=blockReason(pkg,packageName,safe,rules.map{it.pkg}.toSet(),active,rule!=null&&rule.limit>0&&(usages[pkg]?:0L)>=rule.limit*MINUTE_MS)
-        if(reason==null && premium){
-            if(store.prefs.getBoolean("shorts",false) && pkg in setOf("com.instagram.android","com.google.android.youtube","com.facebook.katana")){
-                val ids=mutableSetOf<String>();scan(root){n->n.viewIdResourceName?.let{ids.add(it)}};if(shortVideo(pkg,ids))reason="Short-video feed blocked"
+
+        val isWindowChange = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+        if (!isWindowChange) {
+            val now = SystemClock.elapsedRealtime()
+            val isPremiumFocus = activeSession?.premium == true && activeSession.kind == "focus"
+            if (!isPremiumFocus || now - lastContentScanMs < CONTENT_SCAN_DEBOUNCE_MS) {
+                return
             }
-            if(reason==null && pkg in setOf("com.android.chrome","org.mozilla.firefox","com.microsoft.emmx")){
-                val domains=store.prefs.getString("domains","").orEmpty().split(',').filter{it.isNotBlank()};if(domains.isNotEmpty())scan(root){n->if(n.viewIdResourceName?.substringAfterLast('/') in setOf("url_bar","mozac_browser_toolbar_url_view","url_field")){val value=n.text?.toString().orEmpty();val host=runCatching{URI(if(value.contains("://"))value else "https://$value").host}.getOrNull();if(host!=null && domains.any{hostMatches(host,it)})reason="Website blocked"}}
+            if (eventPkg !in SELECTIVE_PACKAGES) {
+                return
             }
         }
-        if(reason!=null)show(pkg,reason!!) else remove()
+
+        runCatching { evaluate() }.onFailure { removeOverlay() }
     }
-    private fun scan(root:AccessibilityNodeInfo,visit:(AccessibilityNodeInfo)->Unit){val queue=ArrayDeque<AccessibilityNodeInfo>();queue.add(root);var count=0;while(queue.isNotEmpty()&&count++<250){val node=queue.removeFirst();visit(node);for(i in 0 until minOf(node.childCount,40))node.getChild(i)?.let{queue.add(it)}}}
-    private fun show(pkg:String,reason:String){if(overlay!=null&&blocked==pkg)return;remove();blocked=pkg
-        val dp=resources.displayMetrics.density;val layout=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;setPadding((28*dp).toInt(),(24*dp).toInt(),(28*dp).toInt(),(24*dp).toInt());setBackgroundColor("#173D31".toColorInt())}
-        fun text(s:String,size:Float){layout.addView(TextView(this).apply{text=s;textSize=size;gravity=Gravity.CENTER;setTextColor(Color.WHITE);setPadding(0,16,0,16)})}
-        text(getString(R.string.overlay_brand),14f);text(getString(R.string.overlay_headline),30f);text(reason,18f);text(getString(R.string.overlay_subhead),16f)
-        layout.addView(Button(this).apply{text=getString(R.string.overlay_return_home);setOnClickListener{bypass=pkg;bypassUntil=SystemClock.elapsedRealtime()+1500;remove();performGlobalAction(GLOBAL_ACTION_HOME)}})
-        layout.addView(Button(this).apply{text=getString(R.string.overlay_emergency);setOnClickListener{bypass=pkg;bypassUntil=SystemClock.elapsedRealtime()+60000;remove()}})
-        layout.addView(Button(this).apply{text=getString(R.string.overlay_open_settings);setOnClickListener{remove();startActivity(android.content.Intent(this@FocusAccessibility,MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))}})
-        val wm=getSystemService(WindowManager::class.java);val params=WindowManager.LayoutParams(-1,-1,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT)
-        runCatching{wm.addView(layout,params)}.onSuccess{overlay=layout}.onFailure{blocked=""}
+
+    private fun scheduleNextTick() {
+        handler.removeCallbacks(pulse)
+        if (!screenInteractive) return
+        val snap = store.snapshot.value
+        val activeSession = snap.active
+        val scheduled = store.scheduleActive()
+        val hasLimits = snap.rules.any { it.limit > 0 }
+        val delayMs = when {
+            activeSession != null || scheduled -> ACTIVE_TICK_MS
+            hasLimits -> LIMIT_TICK_MS
+            else -> return
+        }
+        handler.postDelayed(pulse, delayMs)
     }
-    private fun remove(){overlay?.let{runCatching{getSystemService(WindowManager::class.java).removeViewImmediate(it)}};overlay=null;blocked=""}
-    override fun onInterrupt(){remove()}
-    override fun onDestroy(){handler.removeCallbacksAndMessages(null);remove();super.onDestroy()}
+
+    private fun evaluate() {
+        if (!screenInteractive) {
+            removeOverlay()
+            return
+        }
+        val session = store.active()
+        val scheduled = store.scheduleActive()
+        val isFocus = session?.kind == "focus"
+        val enforcementActive = isFocus || scheduled
+        val rules = store.rules()
+        val hasLimitRules = rules.any { it.limit > 0 }
+        val premium = session?.premium == true && isFocus
+
+        if (!enforcementActive && !hasLimitRules) {
+            removeOverlay()
+            return
+        }
+
+        val root = rootInActiveWindow ?: return
+        val pkg = root.packageName?.toString().orEmpty()
+        if (pkg.isBlank()) return
+
+        if (pkg == packageName) {
+            removeOverlay()
+            return
+        }
+
+        if (!safePackage(pkg, packageName, safePackages)) {
+            removeOverlay()
+            return
+        }
+
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val bypassUntil = bypassUntilByPkg[pkg] ?: 0L
+        if (nowElapsed < bypassUntil) {
+            removeOverlay()
+            return
+        } else if (bypassUntil > 0L) {
+            bypassUntilByPkg.remove(pkg)
+        }
+
+        if (hasLimitRules && (lastUsageRefreshMs == 0L || nowElapsed - lastUsageRefreshMs > USAGE_CACHE_MS)) {
+            cachedUsageMs = UsageTracker.queryTodayUsage(this).associate { it.pkg to it.ms }
+            lastUsageRefreshMs = nowElapsed
+        }
+
+        val rule = rules.firstOrNull { it.pkg == pkg }
+        val limitReached = rule != null && rule.limit > 0 && (cachedUsageMs[pkg] ?: 0L) >= rule.limit * MINUTE_MS
+        val coreReason = blockReason(
+            pkg = pkg,
+            own = packageName,
+            protected = safePackages,
+            selected = rules.map { it.pkg }.toSet(),
+            active = enforcementActive,
+            limitReached = limitReached
+        )
+
+        var localizedReason: String? = when (coreReason) {
+            "Daily limit reached" -> getString(R.string.reason_daily_limit)
+            "Focus boundary active" -> if (isFocus) getString(R.string.reason_focus) else getString(R.string.reason_schedule)
+            else -> null
+        }
+
+        if (localizedReason == null && premium && pkg in SELECTIVE_PACKAGES) {
+            lastContentScanMs = nowElapsed
+            if (store.prefs.getBoolean("shorts", false) && pkg in SHORT_VIDEO_PACKAGES) {
+                val ids = HashSet<String>()
+                scanNodes(root, maxNodes = 180) { node ->
+                    node.viewIdResourceName?.let { ids.add(it) }
+                    false
+                }
+                if (shortVideo(pkg, ids)) {
+                    localizedReason = getString(R.string.reason_shorts)
+                }
+            }
+            if (localizedReason == null && pkg in BROWSER_PACKAGES) {
+                val domains = store.prefs.getString("domains", "")
+                    .orEmpty()
+                    .split(',')
+                    .map { it.trim() }
+                    .filter { it.isNotBlank() }
+                if (domains.isNotEmpty()) {
+                    var matched = false
+                    scanNodes(root, maxNodes = 140) { node ->
+                        val resId = node.viewIdResourceName?.substringAfterLast('/')
+                        if (resId in BROWSER_URL_VIEW_IDS) {
+                            val value = node.text?.toString().orEmpty()
+                            val host = extractBrowserHost(value)
+                            if (host != null && domains.any { hostMatches(host, it) }) {
+                                matched = true
+                                return@scanNodes true
+                            }
+                        }
+                        false
+                    }
+                    if (matched) {
+                        localizedReason = getString(R.string.reason_website)
+                    }
+                }
+            }
+        }
+
+        if (localizedReason != null) {
+            val remainingMins = session?.let { ((it.remaining(this) + 59_999L) / MINUTE_MS).toInt() }
+            val remainingLabel = remainingMins?.let { getString(R.string.overlay_remaining_fmt, it) }
+            showOverlay(pkg, localizedReason, remainingLabel)
+        } else {
+            removeOverlay()
+        }
+    }
+
+    private fun scanNodes(
+        root: AccessibilityNodeInfo,
+        maxNodes: Int,
+        visit: (AccessibilityNodeInfo) -> Boolean
+    ) {
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var count = 0
+        while (queue.isNotEmpty() && count++ < maxNodes) {
+            val node = queue.removeFirst()
+            if (visit(node)) return
+            val childCount = minOf(node.childCount, 35)
+            for (i in 0 until childCount) {
+                node.getChild(i)?.let { queue.add(it) }
+            }
+        }
+    }
+
+    private fun showOverlay(pkg: String, reason: String, remainingLabel: String?) {
+        if (overlay != null && blockedPkg == pkg && blockedReason == reason) return
+        removeOverlay()
+        blockedPkg = pkg
+        blockedReason = reason
+
+        val appLabel = runCatching {
+            val info = packageManager.getApplicationInfo(pkg, 0)
+            packageManager.getApplicationLabel(info).toString()
+        }.getOrDefault("")
+
+        val view = BlockingOverlay.build(
+            context = this,
+            appName = appLabel,
+            reasonText = reason,
+            remainingText = remainingLabel,
+            onReturnHome = {
+                bypassUntilByPkg[pkg] = SystemClock.elapsedRealtime() + HOME_BYPASS_MS
+                removeOverlay()
+                performGlobalAction(GLOBAL_ACTION_HOME)
+            },
+            onEmergency = {
+                bypassUntilByPkg[pkg] = SystemClock.elapsedRealtime() + EMERGENCY_BYPASS_MS
+                removeOverlay()
+            },
+            onOpenSettings = {
+                removeOverlay()
+                startActivity(
+                    Intent(this@FocusAccessibility, MainActivity::class.java).addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    )
+                )
+            }
+        )
+
+        val wm = getSystemService(WindowManager::class.java) ?: return
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM,
+            PixelFormat.TRANSLUCENT
+        )
+        runCatching { wm.addView(view, params) }
+            .onSuccess { overlay = view }
+            .onFailure {
+                blockedPkg = ""
+                blockedReason = ""
+            }
+    }
+
+    private fun removeOverlay() {
+        overlay?.let {
+            runCatching { getSystemService(WindowManager::class.java)?.removeViewImmediate(it) }
+        }
+        overlay = null
+        blockedPkg = ""
+        blockedReason = ""
+    }
+
+    override fun onInterrupt() {
+        removeOverlay()
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        removeOverlay()
+        return super.onUnbind(intent)
+    }
+
+    override fun onDestroy() {
+        runCatching { unregisterReceiver(screenReceiver) }
+        stateCollector?.cancel()
+        serviceScope.cancel()
+        handler.removeCallbacksAndMessages(null)
+        removeOverlay()
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val ACTIVE_TICK_MS = 1200L
+        private const val LIMIT_TICK_MS = 3500L
+        private const val USAGE_CACHE_MS = 10_000L
+        private const val CONTENT_SCAN_DEBOUNCE_MS = 350L
+        private const val HOME_BYPASS_MS = 1500L
+        private const val EMERGENCY_BYPASS_MS = 60_000L
+
+        private val SHORT_VIDEO_PACKAGES = setOf(
+            "com.instagram.android",
+            "com.google.android.youtube",
+            "com.facebook.katana"
+        )
+
+        private val BROWSER_PACKAGES = setOf(
+            "com.android.chrome",
+            "com.chrome.beta",
+            "com.chrome.dev",
+            "org.mozilla.firefox",
+            "com.microsoft.emmx",
+            "com.brave.browser",
+            "com.opera.browser",
+            "com.sec.android.app.sbrowser",
+            "com.vivaldi.browser"
+        )
+
+        private val SELECTIVE_PACKAGES = SHORT_VIDEO_PACKAGES + BROWSER_PACKAGES
+
+        private val BROWSER_URL_VIEW_IDS = setOf(
+            "url_bar",
+            "mozac_browser_toolbar_url_view",
+            "url_field",
+            "location_bar_edit_text",
+            "url_bar_text"
+        )
+    }
 }

@@ -6,14 +6,14 @@
   - Eclipse Temurin JDK `17.0.21.1+2` verified via SHA-256 (`eafba0944f777abdc74d5aad16049c9b5a1275b6ce99e2939ba9f7f3e6f08c87`).
   - Android Command-Line Tools `19.0` (`commandlinetools-win-13114758_latest.zip`, SHA-1 `54a582f3bf73e04253602f2d1c80bd5868aac115`) installed (`cmdline-tools 23.0` native `android.exe` was blocked by Windows Smart App Control policy; `19.0` pure Java CLI runs cleanly).
   - Installed SDK packages under `android-sdk-license` (dated January 16, 2019): `platform-tools` (`37.0.3`, `adb 1.0.41`), `platforms;android-36`, `build-tools;36.0.0`, and `build-tools;35.0.0` (auto-installed by AGP).
-  - Gradle `8.13` wrapper generated and verified with `setup-gradle.ps1` SHA-256 verification.
+  - Gradle `8.13` wrapper generated and verified via `setup-gradle.ps1` SHA-256 verification.
 
-- **Build, test, and lint (Milestone 2):**
+- **Build, test, and lint (Milestone 2 & Milestone 3):**
   - `.\gradlew.bat :core:test :app:assembleDebug :app:lintDebug --console=plain` -> **BUILD SUCCESSFUL** (`GRADLE_EXIT=0`).
-  - `:core:test` -> **PASSED** (4 JUnit 5 tests in `RulesTest.kt`).
-  - `:app:assembleDebug` -> **PASSED** (`app/build/outputs/apk/debug/app-debug.apk`, 34,214,337 bytes).
-  - `:app:lintDebug` -> **0 errors, 8 warnings** (all 8 warnings are optional newer library/Gradle version notifications; all manifest, backup, KTX, `StaticFieldLeak`, `UnusedAttribute`, and `SetTextI18n` issues resolved).
-  - `node --test backend/test/*.test.mjs` -> **5/5 passed** (`NODE_EXIT=0`, using Node built-in `node:sqlite` in-memory adapter).
+  - `:core:test` -> **7/7 JUnit 5 tests PASSED** (`monotonicTimerAndRebootFallback`, `scheduleDaytimeAndOvernightBoundaries`, `domainMatchingAndBrowserHostExtraction`, `packageSafetyAndBlockReasons`, `shortVideoDetectionAvoidsNormalPlayers`, `streakAndGardenCalculations`, `usageEventsAggregationHandlesBoundaries`).
+  - `:app:assembleDebug` -> **PASSED** (`app/build/outputs/apk/debug/app-debug.apk`).
+  - `:app:lintDebug` -> **0 errors, 8 warnings** (only optional Gradle/dependency newer-version notices; 0 code/API/manifest/resource warnings).
+  - `node --test backend/test/*.test.mjs` -> **5/5 passed** (`NODE_EXIT=0`, local `node:sqlite` in-memory adapter).
 
 - **Still unverified / blocked pending later milestones and physical hardware:**
   - No physical Android phone connected over USB yet (device blocking, Reels/Shorts/browser heuristics, UsageStats accuracy, battery, TalkBack, and OEM behavior remain unverified).

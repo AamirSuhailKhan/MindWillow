@@ -8,6 +8,12 @@
     <string name="overlay_return_home">Return home</string>
     <string name="overlay_emergency">Emergency access · 60 seconds</string>
     <string name="overlay_open_settings">Open focus settings</string>
+    <string name="overlay_remaining_fmt">%1$d min remaining</string>
+    <string name="reason_focus">Focus boundary active</string>
+    <string name="reason_schedule">Scheduled focus active</string>
+    <string name="reason_daily_limit">Daily usage limit reached</string>
+    <string name="reason_shorts">Short-video feed blocked</string>
+    <string name="reason_website">Blocked website detected</string>
 
     <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowLightStatusBar">true</item>
