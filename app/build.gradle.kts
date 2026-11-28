@@ -1,0 +1,48 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+fun prop(name: String, fallback: String = "") = providers.gradleProperty(name).orElse(fallback).get()
+fun quoted(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+android {
+    namespace = "com.stillfocus.app"
+    compileSdk = 36
+    defaultConfig {
+        applicationId = "com.stillfocus.app"
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 1
+        versionName = "0.1.0"
+        manifestPlaceholders["admobAppId"] = prop("ADMOB_APP_ID", "ca-app-pub-3940256099942544~3347511713")
+        buildConfigField("String", "API_URL", quoted(prop("API_URL")))
+        buildConfigField("String", "AD_UNIT", quoted(prop("ADMOB_REWARDED_ID", "ca-app-pub-3940256099942544/5224354917")))
+        buildConfigField("String", "PRODUCT_ID", quoted(prop("PLAY_PRODUCT_ID", "stillfocus_monthly")))
+    }
+    buildFeatures { compose = true; buildConfig = true }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    kotlinOptions { jvmTarget = "17" }
+    buildTypes { release { isMinifyEnabled = false } }
+}
+dependencies {
+    implementation(project(":core"))
+    implementation(platform("androidx.compose:compose-bom:2025.10.01"))
+    implementation("androidx.activity:activity-compose:1.11.0")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+    debugImplementation("androidx.compose.ui:ui-tooling")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.4")
+    implementation("com.android.billingclient:billing:8.3.0")
+    implementation("com.google.android.gms:play-services-ads:24.7.0")
+    implementation("com.google.android.ump:user-messaging-platform:3.2.0")
+}
+// Fail closed for public release packaging until the operator configures live services.
+val checkProductionConfig by tasks.registering {
+    doLast {
+        require(prop("API_URL").startsWith("https://")) { "Set a deployed HTTPS API_URL in ~/.gradle/gradle.properties" }
+        require(prop("ADMOB_APP_ID").startsWith("ca-app-pub-") && !prop("ADMOB_APP_ID").startsWith("ca-app-pub-3940256099942544")) { "Set live ADMOB_APP_ID" }
+        require(prop("ADMOB_REWARDED_ID").startsWith("ca-app-pub-") && !prop("ADMOB_REWARDED_ID").startsWith("ca-app-pub-3940256099942544")) { "Set live ADMOB_REWARDED_ID" }
+    }
+}
+tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(checkProductionConfig) }

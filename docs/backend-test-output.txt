@@ -1,0 +1,44 @@
+TAP version 13
+# (node:819) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: reward idempotency, unique claim, balance spend and delete
+ok 1 - reward idempotency, unique claim, balance spend and delete
+  ---
+  duration_ms: 40.067105
+  type: 'test'
+  ...
+# (node:820) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: API health, auth, reward claim, idempotent spend, overspend and delete
+ok 2 - API health, auth, reward claim, idempotent spend, overspend and delete
+  ---
+  duration_ms: 82.815363
+  type: 'test'
+  ...
+# Subtest: auth token exact format
+ok 3 - auth token exact format
+  ---
+  duration_ms: 2.363961
+  type: 'test'
+  ...
+# Subtest: signed reward verified, tampering rejected
+ok 4 - signed reward verified, tampering rejected
+  ---
+  duration_ms: 10.815508
+  type: 'test'
+  ...
+# Subtest: subscription status and expiry
+ok 5 - subscription status and expiry
+  ---
+  duration_ms: 0.595809
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 232.419848

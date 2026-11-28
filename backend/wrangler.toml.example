@@ -1,0 +1,13 @@
+name = "stillfocus-api"
+main = "src/index.mjs"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+[vars]
+PACKAGE_NAME = "com.stillfocus.app"
+PRODUCT_ID = "stillfocus_monthly"
+ADMOB_REWARDED_ID = "REPLACE_WITH_REAL_AD_UNIT_ID"
+[[d1_databases]]
+binding = "DB"
+database_name = "stillfocus"
+database_id = "REPLACE_WITH_D1_ID"
+migrations_dir = "migrations"

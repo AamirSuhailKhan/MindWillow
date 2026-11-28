@@ -1,0 +1,10 @@
+PRAGMA foreign_keys=ON;
+CREATE TABLE installs(id TEXT PRIMARY KEY, credits INTEGER NOT NULL DEFAULT 0 CHECK(credits>=0), created INTEGER NOT NULL);
+CREATE TABLE purchases(token TEXT PRIMARY KEY, install_id TEXT NOT NULL REFERENCES installs(id) ON DELETE CASCADE, expiry INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX purchases_install ON purchases(install_id);
+CREATE TABLE claims(id TEXT PRIMARY KEY, install_id TEXT NOT NULL REFERENCES installs(id) ON DELETE CASCADE, created INTEGER NOT NULL);
+CREATE INDEX claims_install ON claims(install_id,created);
+CREATE TABLE rewards(tx TEXT PRIMARY KEY, claim_id TEXT NOT NULL UNIQUE REFERENCES claims(id) ON DELETE CASCADE, created INTEGER NOT NULL);
+CREATE TRIGGER reward_credit AFTER INSERT ON rewards BEGIN UPDATE installs SET credits=credits+60 WHERE id=(SELECT install_id FROM claims WHERE id=NEW.claim_id); END;
+CREATE TABLE spends(id TEXT NOT NULL, install_id TEXT NOT NULL REFERENCES installs(id) ON DELETE CASCADE, minutes INTEGER NOT NULL CHECK(minutes BETWEEN 1 AND 180), created INTEGER NOT NULL, PRIMARY KEY(install_id,id));
+CREATE TRIGGER spend_debit AFTER INSERT ON spends BEGIN UPDATE installs SET credits=credits-NEW.minutes WHERE id=NEW.install_id; END;
