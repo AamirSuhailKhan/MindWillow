@@ -25,6 +25,9 @@ object AppRuntimeState {
     @Volatile
     var isShieldTemporarilyPaused: Boolean = false
 
+    @Volatile
+    var floatingPillHiddenSessionId: Long? = null
+
     fun registerActivityTracker(app: Application) {
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityResumed(activity: Activity) {

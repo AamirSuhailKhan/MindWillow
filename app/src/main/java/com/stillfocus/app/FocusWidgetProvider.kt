@@ -6,8 +6,9 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
+import android.view.View
 import android.widget.RemoteViews
-import com.stillfocus.core.MINUTE_MS
 import com.stillfocus.core.isStandaloneSessionId
 import java.time.Instant
 import java.time.LocalDate
@@ -34,7 +35,7 @@ class FocusWidgetProvider : AppWidgetProvider() {
                     it.kind == "focus" &&
                         Instant.ofEpochMilli(it.start).atZone(zone).toLocalDate() == today
                 }
-                .sumOf { it.actual } / MINUTE_MS).toInt()
+                .sumOf { it.actual } / 60_000L).toInt()
             val goal = snap.dailyGoalMin
 
             val activeMode = snap.activeMode
@@ -62,14 +63,19 @@ class FocusWidgetProvider : AppWidgetProvider() {
             }
 
             val intent = Intent(context, MainActivity::class.java).apply {
+                putExtra("open_tab", 1)
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
             }
             val pendingIntent = PendingIntent.getActivity(
                 context,
-                0,
+                1,
                 intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
+
+            val nowWall = System.currentTimeMillis()
+            val nowElapsed = SystemClock.elapsedRealtime()
+            val boot = bootCount(context)
 
             for (id in ids) {
                 val views = RemoteViews(context.packageName, R.layout.widget_focus).apply {
@@ -77,6 +83,20 @@ class FocusWidgetProvider : AppWidgetProvider() {
                     setTextViewText(R.id.widget_summary, summary)
                     setTextViewText(R.id.widget_action, localized.getString(R.string.widget_cta))
                     setOnClickPendingIntent(R.id.widget_root, pendingIntent)
+                    setOnClickPendingIntent(R.id.widget_action, pendingIntent)
+
+                    val running = snap.isSessionActive() && !snap.isPaused() && !snap.parentConfig.kidsModeActive
+                    if (running) {
+                        val ms = snap.effectiveRemainingMs(context, nowWall, nowElapsed)
+                        val isStopwatch = snap.isStopwatch()
+                        val base = if (isStopwatch) nowElapsed - ms else nowElapsed + ms
+                        setViewVisibility(R.id.widget_chronometer, View.VISIBLE)
+                        setChronometer(R.id.widget_chronometer, base, null, true)
+                        setChronometerCountDown(R.id.widget_chronometer, !isStopwatch)
+                    } else {
+                        setViewVisibility(R.id.widget_chronometer, View.GONE)
+                        setChronometer(R.id.widget_chronometer, nowElapsed, null, false)
+                    }
                 }
                 manager.updateAppWidget(id, views)
             }

@@ -31,6 +31,12 @@ data class OverlayHandles(
     val cleanup: () -> Unit = {}
 )
 
+data class FloatingPillHandles(
+    val root: LinearLayout,
+    val labelView: PillTouchTextView,
+    val hideButton: TextView
+)
+
 /**
  * Custom accessible pill view overriding performClick cleanly to eliminate
  * ClickableViewAccessibility warnings while supporting drag-vs-tap semantics.
@@ -415,27 +421,48 @@ object BlockingOverlay {
         labelText: String,
         onDragDelta: (dx: Int, dy: Int) -> Unit = { _, _ -> },
         onDragFinished: () -> Unit = {},
-        onTap: () -> Unit
-    ): PillTouchTextView {
+        onTap: () -> Unit,
+        onHide: () -> Unit = {}
+    ): FloatingPillHandles {
         val dp = context.resources.displayMetrics.density
         fun px(v: Int): Int = (v * dp).toInt()
-        return PillTouchTextView(context).apply {
+        val container = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable().apply {
+                setColor("#EB204A39".toColorInt())
+                cornerRadius = px(24).toFloat()
+                setStroke(px(1), "#99C5D8B3".toColorInt())
+            }
+            setPadding(px(12), px(4), px(6), px(4))
+        }
+        val labelView = PillTouchTextView(context).apply {
             text = labelText
             textSize = 12f
             setTextColor("#F8F7F2".toColorInt())
             setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setPadding(px(14), px(9), px(14), px(9))
+            setPadding(px(4), px(8), px(8), px(8))
             minimumHeight = px(40)
-            background = GradientDrawable().apply {
-                setColor("#EB204A39".toColorInt())
-                cornerRadius = px(22).toFloat()
-                setStroke(px(1), "#99C5D8B3".toColorInt())
-            }
+            gravity = Gravity.CENTER_VERTICAL
             contentDescription = labelText
             this.onDragDelta = onDragDelta
             this.onDragFinished = onDragFinished
             this.onSingleTap = onTap
         }
+        val hideButton = TextView(context).apply {
+            text = "\u2715"
+            textSize = 13f
+            setTextColor("#DDE6DA".toColorInt())
+            gravity = Gravity.CENTER
+            minimumWidth = px(40)
+            minimumHeight = px(40)
+            setPadding(px(6), px(6), px(6), px(6))
+            contentDescription = context.getString(R.string.pill_hide_cd)
+            setOnClickListener { onHide() }
+        }
+        container.addView(labelView)
+        container.addView(hideButton)
+        return FloatingPillHandles(container, labelView, hideButton)
     }
 
     private fun createRootContainer(context: Context, px: (Int) -> Int, onBack: () -> Unit): LinearLayout =

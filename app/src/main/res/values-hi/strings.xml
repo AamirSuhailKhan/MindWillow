@@ -98,7 +98,7 @@
     <string name="focus_end_dialog_ready">पूरे हुए मिनट आपके इतिहास में सहेजे जाएँगे।</string>
     <string name="focus_end_confirm">अभी समाप्त करें</string>
     <string name="focus_keep_going">जारी रखें</string>
-    <string name="focus_sound_title">परिवेश ध्वनि (ऐप खुले रहने तक)</string>
+    <string name="focus_sound_title">परिवेश ध्वनि</string>
     <string name="sound_off">बंद</string>
     <string name="sound_rain">हल्की बारिश</string>
     <string name="sound_wind">जंगल की हवा</string>
@@ -654,4 +654,20 @@
     <string name="delete_manage_play_subs">Play सदस्यताएँ प्रबंधित करें</string>
     <string name="plus_adfree_edition_note">यह विज्ञापन-मुक्त संस्करण सभी विज्ञापन और ट्रैकिंग SDK से पूरी तरह अलग है।</string>
     <string name="modes_domains_invalid_fmt">अमान्य डोमेन प्रविष्टि: %1$s</string>
+
+    <!-- Milestone 4: Notifications, Audio FGS, Alarms, Widget & Floating Pill (Hindi) -->
+    <string name="audio_channel_name">फ़ोकस परिवेश ध्वनि</string>
+    <string name="audio_channel_desc">फ़ोकस परिवेश ऑडियो के नियंत्रण।</string>
+    <string name="audio_paused_label">रुका हुआ</string>
+    <string name="audio_action_pause">रोकें</string>
+    <string name="audio_action_resume">फिर शुरू करें</string>
+    <string name="audio_action_stop">बंद करें</string>
+    <string name="notif_ongoing_channel_name">सक्रिय फ़ोकस टाइमर</string>
+    <string name="notif_ongoing_channel_desc">चल रहे फ़ोकस सत्र का लाइव टाइमर और त्वरित वापसी।</string>
+    <string name="notif_ongoing_paused_fmt">रुका हुआ · %1$s</string>
+    <string name="notif_ongoing_running_fmt">फ़ोकस सक्रिय · %1$s</string>
+    <string name="notif_denied_notice">सूचनाएँ बंद हैं; पूर्णता अलर्ट के लिए Android सेटिंग्स में अनुमति दें।</string>
+    <string name="exact_alarm_fallback_note">सटीक अलार्म अनुमति सीमित है; बैटरी सेवर में टाइमर अलर्ट कुछ समय बाद आ सकता है।</string>
+    <string name="exact_alarm_allow_cta">सटीक अलार्म अनुमति दें</string>
+    <string name="pill_hide_cd">इस सत्र के लिए फ़्लोटिंग टाइमर छिपाएँ</string>
 </resources>

@@ -1,14 +1,18 @@
 package com.stillfocus.app
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -94,7 +98,6 @@ import kotlinx.coroutines.withContext
 class MainActivity : ComponentActivity() {
     private lateinit var store: Store
     private lateinit var money: Monetization
-    private lateinit var audio: AmbientAudio
     private val parentAuth = ParentAuthController()
     private var resumeTick by mutableIntStateOf(0)
     private var externalTabRequest by mutableIntStateOf(-1)
@@ -107,7 +110,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         store = Store.get(this)
         money = Monetization(this, store)
-        audio = AmbientAudio(this)
         externalTabRequest = intent?.getIntExtra("open_tab", -1) ?: -1
         setContent { StillFocusAppRoot() }
     }
@@ -130,13 +132,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onStop() {
-        if (::audio.isInitialized) audio.stop()
-        super.onStop()
-    }
-
     override fun onDestroy() {
-        if (::audio.isInitialized) audio.stop()
+        if (::store.isInitialized && !store.snapshot.value.isSessionActive()) {
+            AmbientAudioBus.stop(this)
+        }
         if (::money.isInitialized) money.close()
         super.onDestroy()
     }
@@ -160,10 +159,28 @@ class MainActivity : ComponentActivity() {
         var pomodoroCycle by rememberSaveable { mutableStateOf(store.snapshot.value.pomodoroEnabled) }
         var stopwatchMode by rememberSaveable { mutableStateOf(false) }
         var starting by remember { mutableStateOf(false) }
-        var activeSound by remember { mutableStateOf(SoundMode.OFF) }
+        val activeSound by AmbientAudioBus.selectedMode.collectAsState()
         var handledNaturalFocusId by remember { mutableLongStateOf(store.snapshot.value.lastNaturalFocusEventId) }
         var completedFocusSubject by remember { mutableStateOf<String?>(null) }
         val snackbarHostState = remember { SnackbarHostState() }
+        val notifDeniedMsg = stringResource(R.string.notif_denied_notice)
+        val notifPermLauncher = rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestPermission()
+        ) { granted ->
+            if (!granted) {
+                notice = notifDeniedMsg
+            }
+        }
+
+        fun requestNotificationsIfNeededContextually() {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                !FocusScheduler.hasNotificationPermission(this@MainActivity) &&
+                !store.prefs.getBoolean("notif_prompted", false)
+            ) {
+                store.prefs.edit { putBoolean("notif_prompted", true) }
+                notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
 
         var tick by remember { mutableLongStateOf(System.currentTimeMillis()) }
         LaunchedEffect(Unit) {
@@ -243,20 +260,8 @@ class MainActivity : ComponentActivity() {
             if (snap.lastNaturalFocusEventId > handledNaturalFocusId) {
                 handledNaturalFocusId = snap.lastNaturalFocusEventId
                 if (!snap.isSessionActive()) {
-                    if (pomodoroCycle) {
-                        withContext(Dispatchers.IO) {
-                            store.start(5, "Break", strict = false, premium = false, kind = "break")
-                        }
-                    } else {
-                        completedFocusSubject = snap.lastNaturalFocusSubject ?: "General"
-                    }
+                    completedFocusSubject = snap.lastNaturalFocusSubject ?: "General"
                 }
-            }
-        }
-        LaunchedEffect(snap.activeMode, snap.active) {
-            if (!snap.isSessionActive()) {
-                audio.stop()
-                activeSound = SoundMode.OFF
             }
         }
         LaunchedEffect(tick) {
@@ -421,6 +426,9 @@ class MainActivity : ComponentActivity() {
                                         replaceActiveConfirmed = replaceConfirmed,
                                         strictExitProof = proof
                                     ) { result ->
+                                        if (result == TransitionResult.Allowed) {
+                                            runOnUiThread { requestNotificationsIfNeededContextually() }
+                                        }
                                         notice = when (result) {
                                             TransitionResult.Allowed -> activatedMsg
                                             TransitionResult.RequiresCaregiverPin -> kidsNotice
@@ -486,6 +494,7 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onStopwatchChange = { stopwatchMode = it },
                                     onStartFocus = {
+                                        requestNotificationsIfNeededContextually()
                                         starting = true
                                         lifecycleScope.launch {
                                             val ok = when {
@@ -539,8 +548,7 @@ class MainActivity : ComponentActivity() {
                                         store.finishActiveModeAsync(complete = false, strictExitProof = proof)
                                     },
                                     onSoundChange = { mode ->
-                                        audio.setMode(mode)
-                                        activeSound = audio.activeMode
+                                        AmbientAudioBus.setMode(this@MainActivity, mode)
                                     },
                                     onSetupBlocking = { shieldSubTab = 0; tab = 2 },
                                     onOpenMore = {

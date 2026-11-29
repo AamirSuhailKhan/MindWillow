@@ -98,7 +98,7 @@
     <string name="focus_end_dialog_ready">Completed focus minutes will be saved to your history.</string>
     <string name="focus_end_confirm">End now</string>
     <string name="focus_keep_going">Keep going</string>
-    <string name="focus_sound_title">Ambient sound (while app is open)</string>
+    <string name="focus_sound_title">Ambient sound</string>
     <string name="sound_off">Off</string>
     <string name="sound_rain">Soft Rain</string>
     <string name="sound_wind">Forest Wind</string>
@@ -654,6 +654,22 @@
     <string name="delete_manage_play_subs">Manage Play subscriptions</string>
     <string name="plus_adfree_edition_note">This ad-free edition excludes all advertising and tracking SDKs.</string>
     <string name="modes_domains_invalid_fmt">Invalid domain entry: %1$s</string>
+
+    <!-- Milestone 4: Notifications, Audio FGS, Alarms, Widget & Floating Pill -->
+    <string name="audio_channel_name">Focus Ambient Sound</string>
+    <string name="audio_channel_desc">Playback controls for soothing ambient study audio.</string>
+    <string name="audio_paused_label">Paused</string>
+    <string name="audio_action_pause">Pause</string>
+    <string name="audio_action_resume">Resume</string>
+    <string name="audio_action_stop">Stop</string>
+    <string name="notif_ongoing_channel_name">Active Focus Timer</string>
+    <string name="notif_ongoing_channel_desc">Live timer and quick return to your running focus session.</string>
+    <string name="notif_ongoing_paused_fmt">Paused · %1$s</string>
+    <string name="notif_ongoing_running_fmt">Focusing · %1$s</string>
+    <string name="notif_denied_notice">Notifications are off; enable them in Android Settings for completion alerts.</string>
+    <string name="exact_alarm_fallback_note">Exact alarm permission is restricted; timer completion may adjust under battery saver.</string>
+    <string name="exact_alarm_allow_cta">Allow exact alarms</string>
+    <string name="pill_hide_cd">Hide floating timer for this session</string>
 
     <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowActionModeOverlay">true</item>

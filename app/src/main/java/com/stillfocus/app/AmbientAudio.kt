@@ -27,24 +27,39 @@ class AmbientAudio(private val context: Context) {
     private var synthJob: Job? = null
     private val scope = CoroutineScope(Dispatchers.Default)
 
+    @Volatile
+    private var gainScale: Float = 1f
+
     var activeMode: SoundMode = SoundMode.OFF
         private set
 
     fun setMode(mode: SoundMode) {
-        if (mode == activeMode) return
+        if (mode == activeMode && (mode == SoundMode.OFF || player != null || track != null)) return
         stop()
         activeMode = mode
+        gainScale = 1f
         when (mode) {
             SoundMode.OFF -> Unit
             SoundMode.SOFT_RAIN -> {
                 player = MediaPlayer.create(context, R.raw.soft_rain)?.apply {
+                    setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                            .build()
+                    )
                     isLooping = true
-                    setVolume(0.35f, 0.35f)
+                    setVolume(0.35f * gainScale, 0.35f * gainScale)
                     start()
                 }
             }
             SoundMode.FOREST_WIND, SoundMode.BROWN_NOISE -> startSynthesizedLoop(mode)
         }
+    }
+
+    fun setDucked(ducked: Boolean) {
+        gainScale = if (ducked) 0.28f else 1f
+        runCatching { player?.setVolume(0.35f * gainScale, 0.35f * gainScale) }
     }
 
     private fun startSynthesizedLoop(mode: SoundMode) {
@@ -88,6 +103,7 @@ class AmbientAudio(private val context: Context) {
             var lfoPhase = 0.0
             val lfoStep = (2.0 * PI * 0.12) / sampleRate
             while (isActive) {
+                val scale = gainScale
                 for (i in buf.indices) {
                     val white = rng.nextDouble(-1.0, 1.0)
                     brown = (brown + 0.02 * white) / 1.02
@@ -98,7 +114,7 @@ class AmbientAudio(private val context: Context) {
                     } else {
                         0.65
                     }
-                    val sample = (brown * 3.2 * gain * 16000.0).toInt().coerceIn(-32000, 32000)
+                    val sample = (brown * 3.2 * gain * scale * 16000.0).toInt().coerceIn(-32000, 32000)
                     buf[i] = sample.toShort()
                 }
                 val written = runCatching { audioTrack.write(buf, 0, buf.size) }.getOrDefault(-1)

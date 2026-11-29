@@ -364,6 +364,34 @@ fun BlockScreen(
             }
         }
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !health.exactAlarmsGranted) {
+            item {
+                BotanicalCard(containerColor = extras.skyTint) {
+                    Text(
+                        text = stringResource(R.string.exact_alarm_fallback_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = extras.skyInk
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            val req = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                                data = "package:${context.packageName}".toUri()
+                            }
+                            val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                data = "package:${context.packageName}".toUri()
+                            }
+                            runCatching { context.startActivity(req) }
+                                .onFailure { runCatching { context.startActivity(fallback) } }
+                        },
+                        shape = RoundedCornerShape(24.dp),
+                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+                    ) {
+                        Text(stringResource(R.string.exact_alarm_allow_cta))
+                    }
+                }
+            }
+        }
+
         // Sub-Tab Pill Strip
         item {
             val shieldTabs = listOf(

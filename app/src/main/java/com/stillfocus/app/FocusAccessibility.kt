@@ -24,6 +24,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import com.stillfocus.core.BlockAction
+import com.stillfocus.core.FloatingPillBoundsPolicy
 import com.stillfocus.core.MINUTE_MS
 import com.stillfocus.core.ModeConfig
 import com.stillfocus.core.ModePolicyEngine
@@ -61,7 +62,7 @@ class FocusAccessibility : AccessibilityService() {
     private var stateCollector: Job? = null
     private var appsCollector: Job? = null
     private var overlayHandles: OverlayHandles? = null
-    private var floatingPill: PillTouchTextView? = null
+    private var floatingPill: FloatingPillHandles? = null
     private var floatingPillParams: WindowManager.LayoutParams? = null
     private var floatingPillDragging = false
 
@@ -592,16 +593,33 @@ class FocusAccessibility : AccessibilityService() {
         val params = floatingPillParams ?: return
         val wm = getSystemService(WindowManager::class.java) ?: return
         val dm = resources.displayMetrics
-        val minY = (32 * dm.density).toInt()
-        val maxX = (dm.widthPixels - pill.width.coerceAtLeast(80) - (12 * dm.density).toInt()).coerceAtLeast(0)
-        val maxY = (dm.heightPixels - pill.height.coerceAtLeast(48) - (24 * dm.density).toInt()).coerceAtLeast(minY)
-        params.x = params.x.coerceIn(0, maxX)
-        params.y = params.y.coerceIn(minY, maxY)
-        runCatching { wm.updateViewLayout(pill, params) }
+        val margin = (14 * dm.density).toInt()
+        val topSafe = (48 * dm.density).toInt()
+        val bottomSafe = (72 * dm.density).toInt()
+        val pillW = pill.root.width.takeIf { it > 0 } ?: (160 * dm.density).toInt()
+        val pillH = pill.root.height.takeIf { it > 0 } ?: (48 * dm.density).toInt()
+        val clamped = FloatingPillBoundsPolicy.clamp(
+            x = params.x,
+            y = params.y,
+            screenWidthPx = dm.widthPixels,
+            screenHeightPx = dm.heightPixels,
+            pillWidthPx = pillW,
+            pillHeightPx = pillH,
+            marginPx = margin,
+            topSafePx = topSafe,
+            bottomSafePx = bottomSafe
+        )
+        params.x = clamped.x
+        params.y = clamped.y
+        runCatching { wm.updateViewLayout(pill.root, params) }
     }
 
     private fun updateFloatingTimerPill(uiCtx: Context, snap: StoreSnapshot, nowWall: Long, nowElapsed: Long, boot: Int) {
-        if (!snap.floatingTimerEnabled || snap.parentConfig.kidsModeActive) {
+        val activeSessionKey = snap.activeSessionId
+        if (!snap.floatingTimerEnabled ||
+            snap.parentConfig.kidsModeActive ||
+            (activeSessionKey != null && AppRuntimeState.floatingPillHiddenSessionId == activeSessionKey)
+        ) {
             removeFloatingPill()
             return
         }
@@ -635,29 +653,40 @@ class FocusAccessibility : AccessibilityService() {
             return
         }
 
-        val defaultX = (20 * resources.displayMetrics.density).toInt()
-        val defaultY = (56 * resources.displayMetrics.density).toInt()
+        val dm = resources.displayMetrics
+        val margin = (14 * dm.density).toInt()
+        val topSafe = (48 * dm.density).toInt()
+        val bottomSafe = (72 * dm.density).toInt()
+        val defaultX = (20 * dm.density).toInt()
+        val defaultY = (56 * dm.density).toInt()
         val wm = getSystemService(WindowManager::class.java) ?: return
 
         val currentPill = floatingPill
         val currentParams = floatingPillParams
         if (currentPill != null && currentParams != null) {
-            currentPill.text = pillText
-            currentPill.contentDescription = pillText
+            currentPill.labelView.text = pillText
+            currentPill.labelView.contentDescription = pillText
             if (!floatingPillDragging && !store.prefs.contains("floating_x") &&
                 (currentParams.x != defaultX || currentParams.y != defaultY)
             ) {
                 currentParams.x = defaultX
                 currentParams.y = defaultY
-                runCatching { wm.updateViewLayout(currentPill, currentParams) }
+                runCatching { wm.updateViewLayout(currentPill.root, currentParams) }
             }
             return
         }
 
-        val dm = resources.displayMetrics
-        val minY = (32 * dm.density).toInt()
-        val savedX = store.prefs.getInt("floating_x", defaultX).coerceIn((12 * dm.density).toInt(), (dm.widthPixels - 96).coerceAtLeast(12))
-        val savedY = store.prefs.getInt("floating_y", defaultY).coerceIn(minY, (dm.heightPixels - 96).coerceAtLeast(minY))
+        val initClamped = FloatingPillBoundsPolicy.clamp(
+            x = store.prefs.getInt("floating_x", defaultX),
+            y = store.prefs.getInt("floating_y", defaultY),
+            screenWidthPx = dm.widthPixels,
+            screenHeightPx = dm.heightPixels,
+            pillWidthPx = (160 * dm.density).toInt(),
+            pillHeightPx = (48 * dm.density).toInt(),
+            marginPx = margin,
+            topSafePx = topSafe,
+            bottomSafePx = bottomSafe
+        )
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -668,21 +697,31 @@ class FocusAccessibility : AccessibilityService() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.END
-            x = savedX
-            y = savedY
+            x = initClamped.x
+            y = initClamped.y
         }
 
-        lateinit var pill: PillTouchTextView
-        pill = BlockingOverlay.buildFloatingPill(
+        lateinit var handles: FloatingPillHandles
+        handles = BlockingOverlay.buildFloatingPill(
             context = uiCtx,
             labelText = pillText,
             onDragDelta = { dx, dy ->
                 floatingPillDragging = true
-                val maxX = (resources.displayMetrics.widthPixels - pill.width.coerceAtLeast(60)).coerceAtLeast(0)
-                val maxY = (resources.displayMetrics.heightPixels - pill.height.coerceAtLeast(48) - (24 * resources.displayMetrics.density).toInt()).coerceAtLeast(minY)
-                params.x = (params.x - dx).coerceIn((12 * resources.displayMetrics.density).toInt(), maxX.coerceAtLeast((12 * resources.displayMetrics.density).toInt()))
-                params.y = (params.y + dy).coerceIn(minY, maxY)
-                runCatching { wm.updateViewLayout(pill, params) }
+                val curDm = resources.displayMetrics
+                val nextClamped = FloatingPillBoundsPolicy.clamp(
+                    x = params.x - dx,
+                    y = params.y + dy,
+                    screenWidthPx = curDm.widthPixels,
+                    screenHeightPx = curDm.heightPixels,
+                    pillWidthPx = handles.root.width.takeIf { it > 0 } ?: (160 * curDm.density).toInt(),
+                    pillHeightPx = handles.root.height.takeIf { it > 0 } ?: (48 * curDm.density).toInt(),
+                    marginPx = margin,
+                    topSafePx = topSafe,
+                    bottomSafePx = bottomSafe
+                )
+                params.x = nextClamped.x
+                params.y = nextClamped.y
+                runCatching { wm.updateViewLayout(handles.root, params) }
             },
             onDragFinished = {
                 floatingPillDragging = false
@@ -698,18 +737,22 @@ class FocusAccessibility : AccessibilityService() {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                     }
                 )
+            },
+            onHide = {
+                AppRuntimeState.floatingPillHiddenSessionId = activeSessionKey
+                removeFloatingPill()
             }
         )
-        runCatching { wm.addView(pill, params) }
+        runCatching { wm.addView(handles.root, params) }
             .onSuccess {
-                floatingPill = pill
+                floatingPill = handles
                 floatingPillParams = params
             }
     }
 
     private fun removeFloatingPill() {
-        floatingPill?.let { v ->
-            runCatching { getSystemService(WindowManager::class.java)?.removeViewImmediate(v) }
+        floatingPill?.let { h ->
+            runCatching { getSystemService(WindowManager::class.java)?.removeViewImmediate(h.root) }
         }
         floatingPill = null
         floatingPillParams = null

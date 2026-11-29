@@ -11,6 +11,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
+import android.service.quicksettings.TileService
 import android.telecom.TelecomManager
 import android.view.inputmethod.InputMethodManager
 import androidx.core.content.edit
@@ -24,6 +25,7 @@ import com.stillfocus.core.MINUTE_MS
 import com.stillfocus.core.ModeCatalog
 import com.stillfocus.core.ModeCategory
 import com.stillfocus.core.ModeConfig
+import com.stillfocus.core.PomodoroCompletionPolicy
 import com.stillfocus.core.STANDALONE_BREAK_ID
 import com.stillfocus.core.STANDALONE_FOCUS_ID
 import com.stillfocus.core.STANDALONE_STOPWATCH_ID
@@ -267,6 +269,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
     private var naturalFocusCounter = 0L
     private var lastNaturalFocusEventId = 0L
     private var lastNaturalFocusSubject: String? = null
+    private var reconcilingExpired = false
 
     init {
         setWriteAheadLoggingEnabled(true)
@@ -483,8 +486,9 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
 
     @Synchronized
     private fun emitSnapshot() {
-        val currentActive = active()
-        val currentActiveMode = activeModeState()
+        reconcileExpiredQuietLocked()
+        val currentActive = readOpenSessionRaw()
+        val currentActiveMode = readActiveModeStateRaw()
         val hist = history()
         evaluateAchievementsLocked(hist)
         val nowElapsed = SystemClock.elapsedRealtime()
@@ -525,7 +529,133 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
             revision = _snapshot.value.revision + 1
         )
         _snapshot.value = snap
+        syncExternalSurfacesLocked(snap)
+    }
+
+    private fun syncExternalSurfacesLocked(snap: StoreSnapshot) {
         runCatching { FocusWidgetProvider.updateAll(appContext) }
+        runCatching { FocusScheduler.syncOngoingSessionNotification(appContext, snap) }
+        runCatching {
+            TileService.requestListeningState(
+                appContext,
+                ComponentName(appContext, FocusQuickTileService::class.java)
+            )
+        }
+    }
+
+    private fun readOpenSessionRaw(): Session? =
+        readableDatabase.rawQuery("SELECT * FROM sessions WHERE finished IS NULL", null).use {
+            if (it.moveToFirst()) it.session() else null
+        }
+
+    @Synchronized
+    private fun reconcileExpiredQuietLocked(): Boolean {
+        if (reconcilingExpired) return false
+        reconcilingExpired = true
+        try {
+            val state = readActiveModeStateRaw()
+            val openSession = readOpenSessionRaw()
+            val nowWall = System.currentTimeMillis()
+            val nowElapsed = SystemClock.elapsedRealtime()
+            val boot = bootCount(appContext)
+
+            if (state != null) {
+                if (!state.clock.stopwatchMode && !state.clock.paused &&
+                    state.clock.remaining(nowWall, nowElapsed, boot) == 0L
+                ) {
+                    val finishedId = openSession?.id ?: state.clock.startWall
+                    val wasFocus = state.modeId != "kids" && state.modeId != STANDALONE_BREAK_ID
+                    val subj = state.subject
+                    closeActiveRowsLocked(complete = true)
+                    applyCompletionOutcomeLocked(finishedId, wasFocus, subj)
+                    return true
+                }
+                return false
+            }
+
+            if (openSession != null && openSession.remaining(appContext) == 0L) {
+                val finishedId = openSession.id
+                val wasFocus = openSession.kind == "focus"
+                val subj = openSession.subject
+                closeActiveRowsLocked(complete = true)
+                applyCompletionOutcomeLocked(finishedId, wasFocus, subj)
+                return true
+            }
+            return false
+        } finally {
+            reconcilingExpired = false
+        }
+    }
+
+    @Synchronized
+    private fun closeActiveRowsLocked(complete: Boolean) {
+        val state = readActiveModeStateRaw()
+        writableDatabase.delete("active_mode", null, null)
+        val openSession = readOpenSessionRaw()
+        if (openSession != null) {
+            val actual = if (state != null) {
+                if (complete && !state.clock.stopwatchMode) state.clock.durationMs
+                else state.clock.elapsed(System.currentTimeMillis(), SystemClock.elapsedRealtime(), bootCount(appContext))
+            } else if (complete) {
+                openSession.duration
+            } else {
+                (openSession.duration - openSession.remaining(appContext)).coerceIn(0L, openSession.duration)
+            }
+            val finishedAt = if (complete && state == null) minOf(System.currentTimeMillis(), openSession.start + openSession.duration)
+            else System.currentTimeMillis()
+            writableDatabase.update(
+                "sessions",
+                ContentValues().apply {
+                    put("finished", finishedAt)
+                    put("actual", actual.coerceAtLeast(0L))
+                },
+                "id=? AND finished IS NULL",
+                arrayOf(openSession.id.toString())
+            )
+        }
+        FocusScheduler.cancelCompletion(appContext)
+        if (prefs.getBoolean("dnd_auto", false)) {
+            DndHelper.applyFocusDnd(appContext, this, false)
+        }
+        if (state?.modeId != "kids") {
+            AmbientAudioBus.stop(appContext)
+        }
+    }
+
+    @Synchronized
+    private fun applyCompletionOutcomeLocked(sessionId: Long, wasFocusWork: Boolean, subject: String) {
+        val lastHandled = prefs.getLong("last_completed_session_id", 0L)
+        val pomodoroEnabled = prefs.getBoolean("pomodoro_cycle", false)
+        val outcome = PomodoroCompletionPolicy.evaluate(
+            sessionId = sessionId,
+            wasFocusWorkSession = wasFocusWork,
+            pomodoroEnabled = pomodoroEnabled,
+            lastHandledSessionId = lastHandled
+        )
+        if (outcome.nextHandledSessionId != lastHandled) {
+            prefs.edit { putLong("last_completed_session_id", outcome.nextHandledSessionId) }
+        }
+        val localized = LocaleHelper.wrapContext(appContext)
+        if (outcome.shouldNotify) {
+            FocusScheduler.postCompletionNotification(
+                appContext,
+                localized.getString(R.string.focus_complete_title),
+                localized.getString(R.string.focus_complete_desc_fmt, subject)
+            )
+        }
+        if (outcome.shouldAutoStartBreak) {
+            tryStartStandaloneTimerLocked(
+                minutes = 5,
+                subject = localized.getString(R.string.focus_break_label),
+                strict = false,
+                premium = false,
+                kind = "break"
+            )
+        }
+        if (outcome.shouldShowInAppBreakDialog) {
+            lastNaturalFocusEventId = ++naturalFocusCounter
+            lastNaturalFocusSubject = subject
+        }
     }
 
     private fun evaluateAchievementsLocked(hist: List<Session>) {
@@ -623,26 +753,10 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
 
     @Synchronized
     fun active(): Session? {
-        val s = readableDatabase.rawQuery("SELECT * FROM sessions WHERE finished IS NULL", null).use {
-            if (it.moveToFirst()) it.session() else null
-        } ?: return null
-
-        val amState = readActiveModeStateRaw()?.clock
-        if (amState != null) {
-            if (!amState.stopwatchMode && !amState.paused &&
-                amState.remaining(System.currentTimeMillis(), SystemClock.elapsedRealtime(), bootCount(appContext)) == 0L
-            ) {
-                finish(s, complete = true)
-                return null
-            }
-            return s
+        if (reconcileExpiredQuietLocked()) {
+            emitSnapshot()
         }
-
-        if (s.remaining(appContext) == 0L) {
-            finish(s, complete = true)
-            return null
-        }
-        return s
+        return readOpenSessionRaw()
     }
 
     private fun android.database.Cursor.session() = Session(
@@ -748,6 +862,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
             }
         }
         if (!inserted) return TransitionResult.ModeNotFound
+        AppRuntimeState.floatingPillHiddenSessionId = null
         if (!stopwatchMode) {
             FocusScheduler.scheduleCompletion(appContext, sessionDurMs)
         } else {
@@ -802,36 +917,9 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
             // Early termination of a strict session must pass a verified StrictExitProof
             return
         }
-        val amState = readActiveModeStateRaw()?.clock
-        val now = System.currentTimeMillis()
-        val nowElapsed = SystemClock.elapsedRealtime()
-        val boot = bootCount(appContext)
-        val actual = when {
-            amState != null -> {
-                if (complete && !amState.stopwatchMode) amState.durationMs
-                else amState.elapsed(now, nowElapsed, boot)
-            }
-            complete -> s.duration
-            else -> (s.duration - s.remaining(appContext)).coerceIn(0L, s.duration)
-        }
-        val finishedAt = if (complete && amState == null) minOf(now, s.start + s.duration) else now
-        writableDatabase.update(
-            "sessions",
-            ContentValues().apply {
-                put("finished", finishedAt)
-                put("actual", actual.coerceAtLeast(0L))
-            },
-            "id=? AND finished IS NULL",
-            arrayOf(s.id.toString())
-        )
-        writableDatabase.delete("active_mode", null, null)
-        FocusScheduler.cancelCompletion(appContext)
-        if (prefs.getBoolean("dnd_auto", false)) {
-            DndHelper.applyFocusDnd(appContext, this, false)
-        }
-        if (complete && s.kind == "focus") {
-            lastNaturalFocusEventId = ++naturalFocusCounter
-            lastNaturalFocusSubject = s.subject
+        closeActiveRowsLocked(complete)
+        if (complete) {
+            applyCompletionOutcomeLocked(s.id, s.kind == "focus", s.subject)
         }
         emitSnapshot()
     }
@@ -852,14 +940,10 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
 
     @Synchronized
     fun activeModeState(): ActiveModeState? {
-        val state = readActiveModeStateRaw() ?: return null
-        if (!state.clock.stopwatchMode &&
-            state.clock.remaining(System.currentTimeMillis(), SystemClock.elapsedRealtime(), bootCount(appContext)) == 0L
-        ) {
-            finishActiveModeLocked(complete = true)
-            return null
+        if (reconcileExpiredQuietLocked()) {
+            emitSnapshot()
         }
-        return state
+        return readActiveModeStateRaw()
     }
 
     fun startModeAsync(
@@ -925,6 +1009,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
             finishActiveModeLocked(complete = false)
         }
         AppRuntimeState.isShieldTemporarilyPaused = false
+        AppRuntimeState.floatingPillHiddenSessionId = null
         val minutes = (durationMinOverride ?: mode.durationMin).coerceIn(1, 720)
         val nowElapsed = SystemClock.elapsedRealtime()
         val boot = bootCount(appContext)
@@ -1062,102 +1147,33 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
 
     @Synchronized
     fun reconcileBackgroundLifecycleLocked(ctx: Context) {
+        reconcileExpiredQuietLocked()
         val curMode = readActiveModeStateRaw()
-        val openSession = readableDatabase.rawQuery("SELECT * FROM sessions WHERE finished IS NULL", null).use {
-            if (it.moveToFirst()) it.session() else null
-        }
-
+        val openSession = readOpenSessionRaw()
         val nowWall = System.currentTimeMillis()
         val nowElapsed = SystemClock.elapsedRealtime()
         val boot = bootCount(ctx)
 
-        if (curMode != null) {
-            if (curMode.clock.stopwatchMode || curMode.clock.paused) {
-                emitSnapshot()
-                return
-            }
+        if (curMode != null && !curMode.clock.stopwatchMode && !curMode.clock.paused) {
             val rem = curMode.clock.remaining(nowWall, nowElapsed, boot)
-            if (rem > 0L) {
-                FocusScheduler.scheduleCompletion(ctx, rem)
-                emitSnapshot()
-                return
-            }
-            val wasFocus = curMode.modeId != "kids" && curMode.modeId != STANDALONE_BREAK_ID
-            val subj = curMode.subject
-            finishActiveModeLocked(complete = true)
-            if (wasFocus) {
-                val localized = LocaleHelper.wrapContext(ctx)
-                FocusScheduler.postCompletionNotification(
-                    ctx,
-                    localized.getString(R.string.focus_complete_title),
-                    localized.getString(R.string.focus_complete_desc_fmt, subj)
-                )
-                if (prefs.getBoolean("pomodoro_cycle", false)) {
-                    tryStartStandaloneTimerLocked(5, localized.getString(R.string.focus_break_label), strict = false, premium = false, kind = "break")
-                }
-            }
-            return
-        }
-
-        if (openSession != null) {
+            if (rem > 0L) FocusScheduler.scheduleCompletion(ctx, rem)
+        } else if (curMode == null && openSession != null) {
             val rem = openSession.remaining(ctx)
-            if (rem > 0L) {
-                FocusScheduler.scheduleCompletion(ctx, rem)
-                emitSnapshot()
-                return
-            }
-            val wasFocus = openSession.kind == "focus"
-            val subj = openSession.subject
-            finish(openSession, complete = true)
-            if (wasFocus) {
-                val localized = LocaleHelper.wrapContext(ctx)
-                FocusScheduler.postCompletionNotification(
-                    ctx,
-                    localized.getString(R.string.focus_complete_title),
-                    localized.getString(R.string.focus_complete_desc_fmt, subj)
-                )
-                if (prefs.getBoolean("pomodoro_cycle", false)) {
-                    tryStartStandaloneTimerLocked(5, localized.getString(R.string.focus_break_label), strict = false, premium = false, kind = "break")
-                }
-            }
-        } else {
-            emitSnapshot()
+            if (rem > 0L) FocusScheduler.scheduleCompletion(ctx, rem)
         }
+        emitSnapshot()
     }
 
     @Synchronized
     private fun finishActiveModeLocked(complete: Boolean) {
         val state = readActiveModeStateRaw()
-        writableDatabase.delete("active_mode", null, null)
-        val openSession = readableDatabase.rawQuery("SELECT * FROM sessions WHERE finished IS NULL", null).use {
-            if (it.moveToFirst()) it.session() else null
-        }
-        if (openSession != null) {
-            val actual = if (state != null) {
-                if (complete && !state.clock.stopwatchMode) state.clock.durationMs
-                else state.clock.elapsed(System.currentTimeMillis(), SystemClock.elapsedRealtime(), bootCount(appContext))
-            } else if (complete) {
-                openSession.duration
-            } else {
-                (openSession.duration - openSession.remaining(appContext)).coerceIn(0L, openSession.duration)
-            }
-            writableDatabase.update(
-                "sessions",
-                ContentValues().apply {
-                    put("finished", System.currentTimeMillis())
-                    put("actual", actual.coerceAtLeast(0L))
-                },
-                "id=? AND finished IS NULL",
-                arrayOf(openSession.id.toString())
-            )
-        }
-        FocusScheduler.cancelCompletion(appContext)
-        if (prefs.getBoolean("dnd_auto", false)) {
-            DndHelper.applyFocusDnd(appContext, this, false)
-        }
-        if (complete && state?.modeId != "kids" && (openSession == null || openSession.kind == "focus")) {
-            lastNaturalFocusEventId = ++naturalFocusCounter
-            lastNaturalFocusSubject = state?.subject ?: openSession?.subject ?: "General"
+        val openSession = readOpenSessionRaw()
+        val sid = openSession?.id ?: state?.clock?.startWall ?: 0L
+        val wasFocus = state?.modeId != "kids" && (openSession == null || openSession.kind == "focus")
+        val subj = state?.subject ?: openSession?.subject ?: "General"
+        closeActiveRowsLocked(complete)
+        if (complete && sid > 0L) {
+            applyCompletionOutcomeLocked(sid, wasFocus, subj)
         }
         emitSnapshot()
     }

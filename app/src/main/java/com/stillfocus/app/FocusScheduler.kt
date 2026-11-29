@@ -14,11 +14,24 @@ import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import com.stillfocus.core.STANDALONE_BREAK_ID
+import com.stillfocus.core.isStandaloneSessionId
 
 object FocusScheduler {
     private const val CHANNEL_ID = "focus_sessions"
+    private const val CHANNEL_ONGOING_ID = "focus_ongoing"
     private const val NOTIF_COMPLETE_ID = 4102
+    private const val NOTIF_ONGOING_ID = 4103
     private const val ALARM_REQ_COMPLETE = 4101
+
+    fun hasNotificationPermission(context: Context): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+
+    fun isExactAlarmPermitted(context: Context): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            context.getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() == true
 
     fun ensureChannel(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
@@ -30,17 +43,26 @@ object FocusScheduler {
         ).apply {
             description = localized.getString(R.string.notif_channel_desc)
         }
+        val ongoingChannel = NotificationChannel(
+            CHANNEL_ONGOING_ID,
+            localized.getString(R.string.notif_ongoing_channel_name),
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = localized.getString(R.string.notif_ongoing_channel_desc)
+            setShowBadge(false)
+        }
         nm.createNotificationChannel(channel)
+        nm.createNotificationChannel(ongoingChannel)
     }
 
-    @SuppressLint("MissingPermission")
+    @SuppressLint("ScheduleExactAlarm")
     fun scheduleCompletion(context: Context, remainingMs: Long) {
         cancelCompletion(context)
         if (remainingMs <= 0L) return
         val am = context.getSystemService(AlarmManager::class.java) ?: return
         val triggerElapsed = SystemClock.elapsedRealtime() + remainingMs
         val pi = completionPendingIntent(context)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && am.canScheduleExactAlarms()) {
+        if (isExactAlarmPermitted(context)) {
             try {
                 am.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerElapsed, pi)
             } catch (_: SecurityException) {
@@ -58,7 +80,8 @@ object FocusScheduler {
 
     fun postCompletionNotification(context: Context, title: String, body: String) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
         ) {
             return
         }
@@ -79,8 +102,84 @@ object FocusScheduler {
             .setContentText(body)
             .setAutoCancel(true)
             .setContentIntent(contentPi)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
-        runCatching { NotificationManagerCompat.from(context).notify(NOTIF_COMPLETE_ID, notif) }
+        try {
+            NotificationManagerCompat.from(context).notify(NOTIF_COMPLETE_ID, notif)
+        } catch (_: SecurityException) {
+        }
+    }
+
+    fun syncOngoingSessionNotification(context: Context, snap: StoreSnapshot) {
+        if (!snap.isSessionActive() || snap.parentConfig.kidsModeActive) {
+            runCatching { NotificationManagerCompat.from(context).cancel(NOTIF_ONGOING_ID) }
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            runCatching { NotificationManagerCompat.from(context).cancel(NOTIF_ONGOING_ID) }
+            return
+        }
+        ensureChannel(context)
+        val localized = LocaleHelper.wrapContext(context.applicationContext)
+        val am = snap.activeMode
+        val legacy = snap.active
+        val titleLabel = when {
+            am != null -> {
+                val modeObj = if (isStandaloneSessionId(am.modeId)) null else snap.modes.firstOrNull { it.id == am.modeId }
+                when {
+                    modeObj != null -> LocaleHelper.localizedModeName(localized, modeObj)
+                    am.clock.stopwatchMode -> localized.getString(R.string.focus_stopwatch_title)
+                    am.modeId == STANDALONE_BREAK_ID -> localized.getString(R.string.focus_break_label)
+                    else -> am.subject.ifBlank { localized.getString(R.string.focus_session_label_default) }
+                }
+            }
+            legacy != null -> legacy.subject.ifBlank { localized.getString(R.string.focus_session_label_default) }
+            else -> localized.getString(R.string.focus_session_label_default)
+        }
+        val isPaused = snap.isPaused()
+        val isStopwatch = snap.isStopwatch()
+        val nowWall = System.currentTimeMillis()
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val ms = snap.effectiveRemainingMs(context, nowWall, nowElapsed)
+
+        val contentPi = PendingIntent.getActivity(
+            context,
+            1,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra("open_tab", 1)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val builder = NotificationCompat.Builder(context, CHANNEL_ONGOING_ID)
+            .setSmallIcon(R.drawable.ic_tile_focus)
+            .setContentTitle(
+                if (isPaused) localized.getString(R.string.notif_ongoing_paused_fmt, titleLabel)
+                else localized.getString(R.string.notif_ongoing_running_fmt, titleLabel)
+            )
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setContentIntent(contentPi)
+
+        if (isPaused) {
+            builder.setUsesChronometer(false)
+        } else {
+            val chronometerWhen = if (isStopwatch) nowWall - ms else nowWall + ms
+            builder.setWhen(chronometerWhen)
+                .setShowWhen(true)
+                .setUsesChronometer(true)
+                .setChronometerCountDown(!isStopwatch)
+        }
+
+        try {
+            NotificationManagerCompat.from(context).notify(NOTIF_ONGOING_ID, builder.build())
+        } catch (_: SecurityException) {
+        }
     }
 
     private fun completionPendingIntent(context: Context): PendingIntent {
