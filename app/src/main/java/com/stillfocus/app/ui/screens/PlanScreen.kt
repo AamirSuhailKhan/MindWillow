@@ -62,6 +62,9 @@ import com.stillfocus.app.Store
 import com.stillfocus.app.StoreSnapshot
 import com.stillfocus.app.ui.components.BotanicalCard
 import com.stillfocus.app.ui.components.ChoiceDropdownRow
+import com.stillfocus.core.TimetableBlock
+import com.stillfocus.core.TimetableInputSubject
+import com.stillfocus.core.generateStudyTimetable
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -80,6 +83,10 @@ fun PlanScreen(
     var taskInput by remember { mutableStateOf("") }
     var taskSubject by remember(snap.subjects) { mutableStateOf(snap.subjects.firstOrNull() ?: "General") }
     var taskPriority by remember { mutableIntStateOf(1) }
+
+    var chapterTitle by remember { mutableStateOf("") }
+    var chapterSubject by remember(snap.subjects) { mutableStateOf(snap.subjects.firstOrNull() ?: "General") }
+    var generatedTimetable by remember { mutableStateOf<List<TimetableBlock>>(emptyList()) }
 
     var subjectInput by remember { mutableStateOf("") }
 
@@ -256,6 +263,93 @@ fun PlanScreen(
                                 Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete))
                             }
                         }
+                    }
+                }
+            }
+        }
+
+        // Chapters & Auto Timetable
+        item {
+            BotanicalCard {
+                Text(stringResource(R.string.plan_chapters_title), style = MaterialTheme.typography.titleLarge)
+                OutlinedTextField(
+                    value = chapterTitle,
+                    onValueChange = { chapterTitle = it },
+                    label = { Text(stringResource(R.string.plan_new_chapter)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                ChoiceDropdownRow(
+                    label = stringResource(R.string.focus_subject_label),
+                    value = chapterSubject,
+                    options = snap.subjects.ifEmpty { listOf("General") },
+                    onSelect = { chapterSubject = it }
+                )
+                Button(
+                    enabled = chapterTitle.isNotBlank(),
+                    onClick = {
+                        store.addChapterAsync(chapterSubject, chapterTitle)
+                        chapterTitle = ""
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(stringResource(R.string.plan_add_subject)) }
+
+                snap.chapters.forEach { ch ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = ch.completed,
+                            onCheckedChange = { store.toggleChapterAsync(ch.id, it) }
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = ch.title,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    textDecoration = if (ch.completed) TextDecoration.LineThrough else TextDecoration.None
+                                )
+                            )
+                            Text(ch.subject, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        IconButton(onClick = { store.deleteChapterAsync(ch.id) }) {
+                            Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete))
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            BotanicalCard {
+                Text(stringResource(R.string.plan_timetable_title), style = MaterialTheme.typography.titleLarge)
+                Button(
+                    onClick = {
+                        val today = LocalDate.now()
+                        val goal = store.prefs.getInt("goal", 120)
+                        val inputs = snap.subjects.map { subj ->
+                            val nearestExam = snap.exams
+                                .filter { it.subject == subj }
+                                .mapNotNull { runCatching { LocalDate.parse(it.examDate) }.getOrNull() }
+                                .filter { !it.isBefore(today) }
+                                .minOrNull()
+                            TimetableInputSubject(
+                                name = subj,
+                                unfinishedTasks = snap.tasks.count { it.subject == subj && !it.done },
+                                unfinishedChapters = snap.chapters.count { it.subject == subj && !it.completed },
+                                nearestExamDate = nearestExam
+                            )
+                        }
+                        generatedTimetable = generateStudyTimetable(inputs, goal, today)
+                        onNotice("Generated local study timetable (${generatedTimetable.size} blocks)")
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(stringResource(R.string.plan_timetable_btn)) }
+
+                generatedTimetable.forEach { block ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(Modifier.weight(1f)) {
+                            Text(block.subject, fontWeight = FontWeight.SemiBold)
+                            Text(block.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text("${block.allocatedMinutes}m", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     }
                 }
             }

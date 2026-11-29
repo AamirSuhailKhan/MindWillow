@@ -70,8 +70,13 @@ import com.stillfocus.app.StoreSnapshot
 import com.stillfocus.app.ui.components.AccessibleSwitchRow
 import com.stillfocus.app.ui.components.BotanicalCard
 import com.stillfocus.app.ui.components.ChoiceDropdownRow
+import com.stillfocus.core.CURATED_STUDY_SHORTCUTS
+import com.stillfocus.core.DomainCategory
 import com.stillfocus.core.MINUTE_MS
+import com.stillfocus.core.YouTubeRuleKind
 import com.stillfocus.core.normalizeDomainRule
+import com.stillfocus.core.parseYouTubeTarget
+import com.stillfocus.core.supportedBrowserNames
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -84,12 +89,13 @@ fun BlockScreen(
     usageList: List<AppUsageInfo>,
     permitted: Boolean,
     usageAllowed: Boolean,
+    initialSubTab: Int = 0,
     onNotice: (String) -> Unit
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     var showDisclosure by remember { mutableStateOf(false) }
-    var subTab by remember { mutableIntStateOf(0) } // 0 = Apps, 1 = Shorts & Web
+    var subTab by remember(initialSubTab) { mutableIntStateOf(initialSubTab) } // 0 = Apps, 1 = Web & Safe, 2 = YT Study, 3 = Kids/Parent
     var search by remember { mutableStateOf("") }
     var appFilter by remember { mutableIntStateOf(0) } // 0 = All, 1 = Selected, 2 = Limits/Pause
     var allowlistMode by remember { mutableStateOf(store.prefs.getBoolean("allowlist_mode", false)) }
@@ -187,6 +193,16 @@ fun BlockScreen(
                     onClick = { subTab = 1 },
                     label = { Text(stringResource(R.string.block_tab_selective)) }
                 )
+                FilterChip(
+                    selected = subTab == 2,
+                    onClick = { subTab = 2 },
+                    label = { Text(stringResource(R.string.block_tab_yt)) }
+                )
+                FilterChip(
+                    selected = subTab == 3,
+                    onClick = { subTab = 3 },
+                    label = { Text(stringResource(R.string.block_tab_kids)) }
+                )
             }
         }
 
@@ -232,6 +248,139 @@ fun BlockScreen(
                         Text(stringResource(R.string.selective_save))
                     }
                 }
+            }
+            item {
+                BotanicalCard {
+                    Text(stringResource(R.string.safe_browsing_title), style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = stringResource(R.string.safe_browsing_unsupported),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    DomainCategory.entries.forEach { cat ->
+                        AccessibleSwitchRow(
+                            label = cat.label,
+                            checked = cat in snap.enabledBrowserCategories
+                        ) { enabled ->
+                            store.setBrowserCategoryAsync(cat, enabled)
+                        }
+                    }
+                    Text(
+                        text = "Supported browsers: ${supportedBrowserNames().joinToString(", ")}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        } else if (subTab == 2) {
+            item {
+                var ytInput by remember { mutableStateOf("") }
+                var blockHome by remember { mutableStateOf(store.prefs.getBoolean("yt_block_home", true)) }
+                var blockComments by remember { mutableStateOf(store.prefs.getBoolean("yt_block_comments", true)) }
+
+                BotanicalCard {
+                    Text(stringResource(R.string.yt_study_title), style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        text = stringResource(R.string.yt_study_disclaimer),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    AccessibleSwitchRow(
+                        label = stringResource(R.string.yt_study_home_toggle),
+                        checked = blockHome
+                    ) { v ->
+                        blockHome = v
+                        store.prefs.edit { putBoolean("yt_block_home", v) }
+                    }
+                    AccessibleSwitchRow(
+                        label = stringResource(R.string.yt_study_comments_toggle),
+                        checked = blockComments
+                    ) { v ->
+                        blockComments = v
+                        store.prefs.edit { putBoolean("yt_block_comments", v) }
+                    }
+                    OutlinedTextField(
+                        value = ytInput,
+                        onValueChange = { ytInput = it },
+                        label = { Text(stringResource(R.string.yt_study_hint)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Button(
+                        enabled = ytInput.isNotBlank(),
+                        onClick = {
+                            val parsed = parseYouTubeTarget(ytInput)
+                            if (parsed != null) {
+                                store.addYouTubeItemAsync(parsed)
+                                ytInput = ""
+                                onNotice("Added ${parsed.label}")
+                            } else {
+                                onNotice("Enter a valid YouTube channel, video, or playlist link")
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(stringResource(R.string.yt_study_add))
+                    }
+                    snap.youtubeItems.forEach { item ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(item.label, style = MaterialTheme.typography.bodyMedium)
+                                Text("${item.kind.name}: ${item.value}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            TextButton(
+                                onClick = {
+                                    val url = when (item.kind) {
+                                        YouTubeRuleKind.VIDEO -> "https://www.youtube.com/watch?v=${item.value}"
+                                        YouTubeRuleKind.PLAYLIST -> "https://www.youtube.com/playlist?list=${item.value}"
+                                        YouTubeRuleKind.CHANNEL -> if (item.value.startsWith("@") || item.value.startsWith("channel/")) {
+                                            "https://www.youtube.com/${item.value}"
+                                        } else {
+                                            "https://www.youtube.com/results?search_query=${item.value}"
+                                        }
+                                    }
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                    }
+                                }
+                            ) { Text("Open") }
+                            TextButton(onClick = { store.deleteYouTubeItemAsync(item.id) }) {
+                                Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                BotanicalCard {
+                    Text("Curated Study Shortcuts", style = MaterialTheme.typography.titleMedium)
+                    CURATED_STUDY_SHORTCUTS.forEach { sc ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(sc.title, style = MaterialTheme.typography.bodyMedium)
+                                Text(sc.channelOrTopic, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, sc.officialUrl.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                    }
+                                }
+                            ) { Text("Open") }
+                        }
+                    }
+                }
+            }
+        } else if (subTab == 3) {
+            item {
+                ParentAreaContent(
+                    store = store,
+                    snap = snap,
+                    apps = apps,
+                    permitted = permitted,
+                    usageAllowed = usageAllowed,
+                    onNotice = onNotice
+                )
             }
         } else {
             item {

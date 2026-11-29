@@ -10,12 +10,25 @@
     <string name="overlay_return_home">Return home</string>
     <string name="overlay_emergency">Emergency access · 60 seconds</string>
     <string name="overlay_open_settings">Open focus settings</string>
+    <string name="overlay_open_parent_area">Ask parent / unlock</string>
     <string name="overlay_remaining_fmt">%1$d min remaining</string>
     <string name="reason_focus">Focus boundary active</string>
     <string name="reason_schedule">Scheduled focus active</string>
     <string name="reason_daily_limit">Daily usage limit reached</string>
+    <string name="reason_launch_limit">Daily open limit reached</string>
     <string name="reason_shorts">Short-video feed blocked</string>
+    <string name="reason_reels">Reels feed blocked</string>
     <string name="reason_website">Blocked website detected</string>
+    <string name="reason_safe_browsing">Unsafe or adult site blocked</string>
+    <string name="reason_unsupported_browser">Unsupported browser · use a supported browser</string>
+    <string name="reason_yt_home">YouTube feed distraction paused</string>
+    <string name="reason_yt_comments">YouTube comments hidden in Study Mode</string>
+    <string name="reason_kids_mode">Protected by Kids Mode</string>
+    <string name="kids_yt_redirect_title">YouTube is paused in Kids Mode</string>
+    <string name="kids_yt_redirect_desc">Kids Mode keeps video watching inside official YouTube Kids with parent-chosen content.</string>
+    <string name="kids_yt_disclaimer_short">FocusUp guides you to YouTube Kids but cannot alter YouTube Kids\' internal recommendation system.</string>
+    <string name="kids_open_yt_kids">Open YouTube Kids</string>
+    <string name="kids_install_yt_kids">Get YouTube Kids on Play Store</string>
     <string name="pause_headline">Take one slow breath.</string>
     <string name="pause_subhead_fmt">Pausing before opening %1$s helps avoid mindless scrolling.</string>
     <string name="pause_countdown_fmt">Breathe in… %1$ds</string>
@@ -23,7 +36,6 @@
 
     <!-- Navigation -->
     <string name="nav_focus">Focus</string>
-    <string name="nav_block">Block</string>
     <string name="nav_plan">Plan</string>
     <string name="nav_stats">Stats</string>
     <string name="nav_more">More</string>
@@ -274,6 +286,67 @@
     <string name="widget_idle_fmt">%1$dm focused today · Goal %2$dm</string>
     <string name="widget_active_fmt">Focusing: %1$s</string>
     <string name="widget_cta">Open Focus</string>
+
+    <!-- V2 Navigation & Multi-Mode -->
+    <string name="nav_modes">Modes</string>
+    <string name="nav_shield">Shield</string>
+    <string name="nav_insights">Insights</string>
+    <string name="space_modes">FOCUS MODES</string>
+    <string name="modes_headline">Choose your mode.</string>
+    <string name="modes_search_hint">Search modes (Study, Kids, Sleep…)</string>
+    <string name="modes_active_title">Active Mode</string>
+    <string name="modes_pause">Pause</string>
+    <string name="modes_resume">Resume</string>
+    <string name="modes_finish">End mode</string>
+    <string name="modes_start">Activate</string>
+    <string name="modes_edit">Customize</string>
+    <string name="modes_new_custom">New custom mode</string>
+    <string name="modes_future_badge">Future networked scope</string>
+    <string name="modes_future_desc">Group Study Mode requires a dedicated backend server for live rooms and is scoped separately to preserve your ₹0 offline budget.</string>
+
+    <!-- Kids Mode & Parent Area -->
+    <string name="mode_kids_title">Kids Mode</string>
+    <string name="kids_headline">Safe space to learn &amp; play.</string>
+    <string name="kids_subhead">Only parent-approved apps appear here. No ads or purchases.</string>
+    <string name="kids_parent_unlock">Parent Settings / Exit</string>
+    <string name="kids_no_apps">No approved apps selected yet. Open Parent Area to approve safe apps.</string>
+    <string name="parent_area_title">Parent Configuration Area</string>
+    <string name="parent_pin_setup">Set Parent Caregiver PIN</string>
+    <string name="parent_pin_enter">Enter Parent PIN</string>
+    <string name="parent_pin_hint">4–8 numeric digits</string>
+    <string name="parent_pin_unlock">Unlock</string>
+    <string name="parent_pin_forgot">Recover with code</string>
+    <string name="parent_pin_biometric">Use device biometrics</string>
+    <string name="parent_pin_disclaimer">Local caregiver PIN locks on-device parent settings; it does not constitute legally verified parental consent under DPDP or Google Play Families.</string>
+    <string name="parent_age_title">User Age Profile</string>
+    <string name="parent_age_unknown">Unselected (Ad-Free)</string>
+    <string name="parent_age_under18">Under 18 / Child (Ad-Free)</string>
+    <string name="parent_age_adult">Adult 18+</string>
+    <string name="parent_yt_kids_guide_title">Official YouTube Kids &amp; Family Link Guide</string>
+    <string name="parent_yt_kids_guide_body">1. Install official YouTube Kids.\n2. Inside YouTube Kids Parent Settings, choose \"Approved Content Only\" so only channels/videos you approve appear.\n3. For OS-level device supervision and Play Store approval, set up Google Family Link.\nDisclaimer: FocusUp cannot alter third-party recommendation algorithms or guarantee 100 percent filtration.</string>
+
+    <!-- YouTube Study, Browser Safe, Productivity & Backup -->
+    <string name="block_tab_yt">YT Study</string>
+    <string name="block_tab_kids">Kids / Parent</string>
+    <string name="yt_study_title">YouTube Study Configuration</string>
+    <string name="yt_study_hint">Paste @channel, video link, or playlist URL</string>
+    <string name="yt_study_add">Approve link / channel</string>
+    <string name="yt_study_home_toggle">Hide Home/Explore tabs during YT Study (Experimental)</string>
+    <string name="yt_study_comments_toggle">Hide Comments drawer during YT Study (Experimental)</string>
+    <string name="yt_study_disclaimer">Experimental accessibility rules. Never scrapes private APIs or removes YouTube ads. Use curated links below for reliable distraction-free study.</string>
+    <string name="safe_browsing_title">Safe Browsing &amp; Browser Categories</string>
+    <string name="safe_browsing_unsupported">Works on Chrome, Firefox, Edge, Brave, Opera, Samsung Internet &amp; Vivaldi. Unsupported browsers are blocked when strict Safe Browsing or Study Allowlist is active. FocusUp never performs HTTPS MITM interception or collects browsing history.</string>
+    <string name="focus_stopwatch_toggle">Stopwatch mode (count up)</string>
+    <string name="plan_timetable_title">Deterministic Daily Timetable</string>
+    <string name="plan_timetable_btn">Generate study timetable</string>
+    <string name="plan_chapters_title">Subject Chapters</string>
+    <string name="plan_new_chapter">New chapter title</string>
+    <string name="stats_heatmap_title">28-Day Focus Heatmap</string>
+    <string name="pref_dnd_auto">Auto Do Not Disturb during focus</string>
+    <string name="pref_floating_timer">Floating focus timer pill</string>
+    <string name="pref_reduce_motion">Reduce visual motion</string>
+    <string name="pref_backup_export">Export local JSON backup</string>
+    <string name="pref_backup_import">Restore from local JSON</string>
 
     <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowActionModeOverlay">true</item>

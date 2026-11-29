@@ -26,6 +26,7 @@ import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
 import com.google.android.gms.ads.rewarded.ServerSideVerificationOptions
 import com.google.android.ump.ConsentRequestParameters
 import com.google.android.ump.UserMessagingPlatform
+import com.stillfocus.core.UserAgeContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -56,8 +57,13 @@ class Monetization(private val activity: MainActivity, private val store: Store)
         private set
 
     val premium: Boolean get() = until > System.currentTimeMillis()
+    val childSafeIsolated: Boolean
+        get() {
+            val pc = store.snapshot.value.parentConfig
+            return pc.kidsModeActive || pc.ageContext != UserAgeContext.ADULT_18_PLUS
+        }
     private val debugLocal = BuildConfig.DEBUG && BuildConfig.API_URL.isBlank()
-    private val vault = SecureVault(activity, store.prefs)
+    private val vault = store.vault
 
     @Volatile
     private var token: String = ""
@@ -83,7 +89,7 @@ class Monetization(private val activity: MainActivity, private val store: Store)
     private var details: ProductDetails? = null
     private var offer: ProductDetails.SubscriptionOfferDetails? = null
     private var adsInitialized = false
-    private val consent = UserMessagingPlatform.getConsentInformation(activity)
+    private val consent by lazy { UserMessagingPlatform.getConsentInformation(activity) }
 
     private val client: BillingClient = BillingClient.newBuilder(activity)
         .enablePendingPurchases(
@@ -146,6 +152,14 @@ class Monetization(private val activity: MainActivity, private val store: Store)
     }
 
     fun buy() {
+        if (store.snapshot.value.parentConfig.kidsModeActive) {
+            message = "Purchases are disabled inside Kids Mode. Exit to Parent Area first."
+            return
+        }
+        if (store.snapshot.value.parentConfig.ageContext != UserAgeContext.ADULT_18_PLUS) {
+            message = "Adult 18+ or parent caregiver setup is required before purchases."
+            return
+        }
         if (BuildConfig.API_URL.isBlank()) {
             message = "Configure verification backend before accepting payments."
             return
@@ -182,6 +196,10 @@ class Monetization(private val activity: MainActivity, private val store: Store)
     }
 
     fun restore(explicit: Boolean = true) {
+        if (store.snapshot.value.parentConfig.kidsModeActive) {
+            if (explicit) message = "Purchases are disabled inside Kids Mode."
+            return
+        }
         if (!client.isReady) {
             connect(silentRestore = true)
             return
@@ -440,7 +458,11 @@ class Monetization(private val activity: MainActivity, private val store: Store)
 
     fun ad() {
         if (busy) return
-        if (store.snapshot.value.active != null) {
+        if (childSafeIsolated) {
+            message = "Child and unknown-age FocusUp modes are strictly ad-free."
+            return
+        }
+        if (store.snapshot.value.active != null || store.snapshot.value.activeMode != null) {
             message = "Ads are never shown during an active focus session."
             return
         }
@@ -577,6 +599,10 @@ class Monetization(private val activity: MainActivity, private val store: Store)
     }
 
     fun privacy() {
+        if (childSafeIsolated) {
+            message = "Child and unknown-age FocusUp modes are strictly ad-free."
+            return
+        }
         UserMessagingPlatform.showPrivacyOptionsForm(activity) { e ->
             message = e?.message ?: "Privacy choices updated"
         }

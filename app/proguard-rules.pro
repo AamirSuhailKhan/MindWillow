@@ -5,6 +5,7 @@
 -keep class com.stillfocus.app.MainActivity { *; }
 -keep class com.stillfocus.app.FocusAccessibility { *; }
 -keep class com.stillfocus.app.FocusWidgetProvider { *; }
+-keep class com.stillfocus.app.FocusQuickTileService { *; }
 
 # Keep Google Play Billing & AdMob / UMP reflection classes cleanly
 -keep class com.android.billingclient.api.** { *; }

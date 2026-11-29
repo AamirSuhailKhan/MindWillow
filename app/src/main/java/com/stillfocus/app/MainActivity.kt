@@ -1,8 +1,10 @@
 package com.stillfocus.app
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -31,10 +33,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -63,11 +66,14 @@ import androidx.core.content.edit
 import androidx.lifecycle.lifecycleScope
 import com.stillfocus.app.ui.screens.BlockScreen
 import com.stillfocus.app.ui.screens.FocusScreen
+import com.stillfocus.app.ui.screens.KidsModeScreen
+import com.stillfocus.app.ui.screens.ModesScreen
 import com.stillfocus.app.ui.screens.MoreScreen
 import com.stillfocus.app.ui.screens.OnboardingScreen
 import com.stillfocus.app.ui.screens.PlanScreen
 import com.stillfocus.app.ui.screens.StatsScreen
 import com.stillfocus.app.ui.theme.StillFocusTheme
+import com.stillfocus.core.UserAgeContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -78,6 +84,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var money: Monetization
     private lateinit var audio: AmbientAudio
     private var resumeTick by mutableIntStateOf(0)
+    private var externalTabRequest by mutableIntStateOf(-1)
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(LocaleHelper.wrapContext(newBase))
@@ -88,8 +95,14 @@ class MainActivity : ComponentActivity() {
         store = Store.get(this)
         money = Monetization(this, store)
         audio = AmbientAudio(this)
-        money.connect()
+        externalTabRequest = intent?.getIntExtra("open_tab", -1) ?: -1
         setContent { StillFocusAppRoot() }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val requested = intent.getIntExtra("open_tab", -1)
+        if (requested >= 0) externalTabRequest = requested
     }
 
     override fun onResume() {
@@ -99,7 +112,7 @@ class MainActivity : ComponentActivity() {
             store.refreshSnapshotAsync()
             store.refreshAppsAndUsageAsync()
         }
-        if (::money.isInitialized) {
+        if (::money.isInitialized && !money.childSafeIsolated) {
             money.refresh()
         }
     }
@@ -118,9 +131,12 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun StillFocusAppRoot() {
         var dark by remember { mutableStateOf(store.prefs.getBoolean("dark", false)) }
+        var reduceMotion by remember { mutableStateOf(store.prefs.getBoolean("reduce_motion", false)) }
         var intro by remember { mutableStateOf(!store.prefs.getBoolean("intro", false)) }
         var goalMinutes by remember { mutableIntStateOf(store.prefs.getInt("goal", 120)) }
-        var tab by rememberSaveable { mutableIntStateOf(0) }
+        var tab by rememberSaveable { mutableIntStateOf(0) } // 0=Modes, 1=Focus, 2=Shield, 3=Plan, 4=Insights
+        var shieldSubTab by rememberSaveable { mutableIntStateOf(0) }
+        var insightsSubTab by rememberSaveable { mutableIntStateOf(0) }
         var notice by remember { mutableStateOf("") }
 
         // Hoisted focus setup state so tab switches never wipe selections
@@ -129,6 +145,7 @@ class MainActivity : ComponentActivity() {
         var strictMode by rememberSaveable { mutableStateOf(false) }
         var advancedMode by rememberSaveable { mutableStateOf(false) }
         var pomodoroCycle by rememberSaveable { mutableStateOf(false) }
+        var stopwatchMode by rememberSaveable { mutableStateOf(false) }
         var starting by remember { mutableStateOf(false) }
         var activeSound by remember { mutableStateOf(SoundMode.OFF) }
         var prevActiveSession by remember { mutableStateOf<Session?>(null) }
@@ -140,6 +157,20 @@ class MainActivity : ComponentActivity() {
             while (true) {
                 tick = System.currentTimeMillis()
                 delay(1000L)
+            }
+        }
+
+        LaunchedEffect(externalTabRequest) {
+            when (externalTabRequest) {
+                4 -> {
+                    tab = 2
+                    shieldSubTab = 3
+                    externalTabRequest = -1
+                }
+                1 -> {
+                    tab = 1
+                    externalTabRequest = -1
+                }
             }
         }
 
@@ -157,6 +188,13 @@ class MainActivity : ComponentActivity() {
         val apps by store.installedApps.collectAsState()
         val usageList by store.todayUsage.collectAsState()
         val session = snap.active
+        val kidsLocked = snap.parentConfig.kidsModeActive
+        val systemReduced = remember(resumeTick) {
+            runCatching {
+                Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) <= 0f
+            }.getOrDefault(false)
+        }
+        val effectiveReduceMotion = reduceMotion || systemReduced
 
         LaunchedEffect(snap.subjects) {
             if (selectedSubject !in snap.subjects) {
@@ -195,13 +233,13 @@ class MainActivity : ComponentActivity() {
             Scaffold(
                 containerColor = MaterialTheme.colorScheme.background,
                 bottomBar = {
-                    if (!intro) {
+                    if (!intro && !kidsLocked) {
                         val navItems = listOf(
+                            stringResource(R.string.nav_modes) to Icons.Default.GridView,
                             stringResource(R.string.nav_focus) to Icons.Default.Timer,
-                            stringResource(R.string.nav_block) to Icons.Default.Shield,
+                            stringResource(R.string.nav_shield) to Icons.Default.Shield,
                             stringResource(R.string.nav_plan) to Icons.Default.CheckCircle,
-                            stringResource(R.string.nav_stats) to Icons.Default.BarChart,
-                            stringResource(R.string.nav_more) to Icons.Default.Settings
+                            stringResource(R.string.nav_insights) to Icons.Default.BarChart
                         )
                         NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                             navItems.forEachIndexed { idx, (label, icon) ->
@@ -209,7 +247,9 @@ class MainActivity : ComponentActivity() {
                                     selected = tab == idx,
                                     onClick = {
                                         tab = idx
-                                        if (idx == 4) money.connect()
+                                        if (idx == 4 && snap.parentConfig.ageContext == UserAgeContext.ADULT_18_PLUS) {
+                                            money.connect()
+                                        }
                                     },
                                     icon = { Icon(icon, contentDescription = label) },
                                     label = { Text(label) }
@@ -225,7 +265,7 @@ class MainActivity : ComponentActivity() {
                         .padding(innerPadding)
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                 ) {
-                    if (intro) {
+                    if (intro && !kidsLocked) {
                         OnboardingScreen(
                             onComplete = {
                                 store.prefs.edit { putBoolean("intro", true) }
@@ -233,38 +273,6 @@ class MainActivity : ComponentActivity() {
                             }
                         )
                         return@Scaffold
-                    }
-
-                    // Active session mini-strip when browsing other tabs
-                    AnimatedVisibility(visible = session != null && tab != 0) {
-                        session?.let { s ->
-                            val secs = ((s.remaining(this@MainActivity) + 999L) / 1000L).coerceAtLeast(0L)
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 20.dp, vertical = 6.dp),
-                                shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                onClick = { tab = 0 }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "${s.subject} · %02d:%02d".format(secs / 60, secs % 60),
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.nav_focus),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            }
-                        }
                     }
 
                     AnimatedVisibility(visible = notice.isNotBlank()) {
@@ -287,6 +295,49 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
+                    if (kidsLocked) {
+                        KidsModeScreen(
+                            store = store,
+                            snap = snap,
+                            apps = apps,
+                            usageList = usageList,
+                            onNotice = { notice = it }
+                        )
+                        return@Scaffold
+                    }
+
+                    // Active session mini-strip when browsing other tabs
+                    AnimatedVisibility(visible = session != null && tab != 1) {
+                        session?.let { s ->
+                            val secs = ((s.remaining(this@MainActivity) + 999L) / 1000L).coerceAtLeast(0L)
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 20.dp, vertical = 6.dp),
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                onClick = { tab = 1 }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "${s.subject} · %02d:%02d".format(secs / 60, secs % 60),
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.nav_focus),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     AnimatedContent(
                         targetState = tab,
                         modifier = Modifier.weight(1f),
@@ -294,7 +345,23 @@ class MainActivity : ComponentActivity() {
                         label = "mainTabContent"
                     ) { currentTab ->
                         when (currentTab) {
-                            0 -> Column(
+                            0 -> ModesScreen(
+                                store = store,
+                                snap = snap,
+                                apps = apps,
+                                nowTickMs = tick,
+                                onActivateMode = { mode ->
+                                    store.startModeAsync(mode.id, subject = selectedSubject)
+                                    notice = "${mode.name} activated (${mode.durationMin}m)"
+                                },
+                                onOpenKidsParent = {
+                                    shieldSubTab = 3
+                                    tab = 2
+                                },
+                                onNotice = { notice = it }
+                            )
+
+                            1 -> Column(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .verticalScroll(rememberScrollState())
@@ -319,6 +386,8 @@ class MainActivity : ComponentActivity() {
                                     strictMode = strictMode,
                                     advancedMode = advancedMode,
                                     pomodoroCycle = pomodoroCycle,
+                                    stopwatchMode = stopwatchMode,
+                                    reduceMotion = effectiveReduceMotion,
                                     starting = starting,
                                     activeSound = activeSound,
                                     money = money,
@@ -328,15 +397,18 @@ class MainActivity : ComponentActivity() {
                                     onStrictChange = { strictMode = it },
                                     onAdvancedChange = { advancedMode = it },
                                     onPomodoroCycleChange = { pomodoroCycle = it },
+                                    onStopwatchChange = { stopwatchMode = it },
                                     onStartFocus = {
                                         starting = true
                                         lifecycleScope.launch {
-                                            val ok = if (!advancedMode) {
-                                                withContext(Dispatchers.IO) {
+                                            val ok = when {
+                                                stopwatchMode && !advancedMode -> withContext(Dispatchers.IO) {
+                                                    store.startModeLocked("study", selectedSubject, 180, stopwatchMode = true)
+                                                }
+                                                !advancedMode -> withContext(Dispatchers.IO) {
                                                     store.start(selectedMinutes, selectedSubject, strictMode, premium = false)
                                                 }
-                                            } else {
-                                                money.authorizeAndStart(selectedMinutes, selectedSubject, strictMode)
+                                                else -> money.authorizeAndStart(selectedMinutes, selectedSubject, strictMode)
                                             }
                                             notice = when {
                                                 ok -> startedMsg
@@ -361,59 +433,102 @@ class MainActivity : ComponentActivity() {
                                         audio.setMode(mode)
                                         activeSound = audio.activeMode
                                     },
-                                    onSetupBlocking = { tab = 1 },
-                                    onOpenMore = { tab = 4; money.connect() },
+                                    onSetupBlocking = { shieldSubTab = 0; tab = 2 },
+                                    onOpenMore = {
+                                        insightsSubTab = 1
+                                        tab = 4
+                                        if (snap.parentConfig.ageContext == UserAgeContext.ADULT_18_PLUS) {
+                                            money.connect()
+                                        }
+                                    },
                                     onResumeRecovery = { money.resumeRecoveredSession() },
                                     onRefundRecovery = { money.refundRecoveredSpend() }
                                 )
                                 Spacer(Modifier.height(12.dp))
                             }
 
-                            1 -> BlockScreen(
+                            2 -> BlockScreen(
                                 store = store,
                                 snap = snap,
                                 apps = apps,
                                 usageList = usageList,
                                 permitted = permitted,
                                 usageAllowed = usageAllowed,
+                                initialSubTab = shieldSubTab,
                                 onNotice = { notice = it }
                             )
 
-                            2 -> PlanScreen(
+                            3 -> PlanScreen(
                                 store = store,
                                 snap = snap,
                                 onNotice = { notice = it }
                             )
 
-                            3 -> StatsScreen(
-                                store = store,
-                                snap = snap,
-                                apps = apps,
-                                todayUsage = usageList,
-                                usageAllowed = usageAllowed
-                            )
-
-                            else -> MoreScreen(
-                                store = store,
-                                money = money,
-                                dark = dark,
-                                goalMinutes = goalMinutes,
-                                onDarkChange = {
-                                    dark = it
-                                    store.prefs.edit { putBoolean("dark", it) }
-                                },
-                                onGoalChange = {
-                                    goalMinutes = it
-                                    store.prefs.edit { putInt("goal", it) }
-                                    store.refreshSnapshotAsync()
-                                },
-                                onLanguageChange = { langCode ->
-                                    store.prefs.edit { putString("lang", langCode) }
-                                    recreate()
-                                },
-                                onNotice = { notice = it },
-                                onRestartActivity = { recreate() }
-                            )
+                            else -> Column(Modifier.fillMaxSize()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 20.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    FilterChip(
+                                        selected = insightsSubTab == 0,
+                                        onClick = { insightsSubTab = 0 },
+                                        label = { Text(stringResource(R.string.nav_stats)) }
+                                    )
+                                    FilterChip(
+                                        selected = insightsSubTab == 1,
+                                        onClick = {
+                                            insightsSubTab = 1
+                                            if (snap.parentConfig.ageContext == UserAgeContext.ADULT_18_PLUS) {
+                                                money.connect()
+                                            }
+                                        },
+                                        label = { Text(stringResource(R.string.nav_more)) }
+                                    )
+                                }
+                                if (insightsSubTab == 0) {
+                                    StatsScreen(
+                                        store = store,
+                                        snap = snap,
+                                        apps = apps,
+                                        todayUsage = usageList,
+                                        usageAllowed = usageAllowed
+                                    )
+                                } else {
+                                    MoreScreen(
+                                        store = store,
+                                        snap = snap,
+                                        money = money,
+                                        dark = dark,
+                                        reduceMotion = reduceMotion,
+                                        goalMinutes = goalMinutes,
+                                        onDarkChange = {
+                                            dark = it
+                                            store.prefs.edit { putBoolean("dark", it) }
+                                        },
+                                        onReduceMotionChange = {
+                                            reduceMotion = it
+                                            store.prefs.edit { putBoolean("reduce_motion", it) }
+                                        },
+                                        onGoalChange = {
+                                            goalMinutes = it
+                                            store.prefs.edit { putInt("goal", it) }
+                                            store.refreshSnapshotAsync()
+                                        },
+                                        onLanguageChange = { langCode ->
+                                            store.prefs.edit { putString("lang", langCode) }
+                                            recreate()
+                                        },
+                                        onOpenParentArea = {
+                                            shieldSubTab = 3
+                                            tab = 2
+                                        },
+                                        onNotice = { notice = it },
+                                        onRestartActivity = { recreate() }
+                                    )
+                                }
+                            }
                         }
                     }
                 }

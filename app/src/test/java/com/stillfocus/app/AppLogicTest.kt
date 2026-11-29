@@ -1,5 +1,7 @@
 package com.stillfocus.app
 
+import com.stillfocus.core.UserAgeContext
+import com.stillfocus.core.YOUTUBE_KIDS_PKG
 import com.stillfocus.core.blockReason
 import com.stillfocus.core.normalizeDomainRule
 import com.stillfocus.core.shouldTriggerMindfulPause
@@ -9,6 +11,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.DayOfWeek
 import java.time.LocalDateTime
 
 class AppLogicTest {
@@ -60,5 +63,43 @@ class AppLogicTest {
         assertEquals("youtube.com", normalizeDomainRule("https://www.youtube.com/shorts/123"))
         assertEquals("reddit.com", normalizeDomainRule("m.reddit.com")?.removePrefix("m."))
         assertNull(normalizeDomainRule("invalid query"))
+    }
+
+    @Test
+    fun parentConfigConversionAndDayMaskRoundtrip() {
+        val days = setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY)
+        val mask = maskFromDays(days)
+        assertEquals(days, daysFromMask(mask))
+
+        val pc = ParentConfig(
+            ageContext = UserAgeContext.ADULT_18_PLUS,
+            kidsModeActive = true,
+            bedtimeStartMin = 21 * 60,
+            bedtimeEndMin = 7 * 60,
+            bedtimeDaysMask = 127,
+            bedtimeEnabled = true
+        )
+        val kids = pc.toKidsPolicyConfig()
+        assertTrue(kids.kidsModeActive)
+        assertTrue(kids.bedtimeSchedule?.active(LocalDateTime.parse("2026-11-29T23:30")) == true)
+        assertFalse(kids.bedtimeSchedule?.active(LocalDateTime.parse("2026-11-29T12:00")) == true)
+    }
+
+    @Test
+    fun childSafetyDefaultsStayNonAdultAndAdFree() {
+        val defaults = ParentConfig()
+        assertEquals(UserAgeContext.UNKNOWN, defaults.ageContext)
+        assertFalse(defaults.kidsModeActive)
+        assertTrue(YOUTUBE_KIDS_PKG in defaults.approvedApps)
+        assertTrue(defaults.safeBrowsing)
+        assertTrue(defaults.restrictBrowser)
+    }
+
+    @Test
+    fun storeSnapshotIncludesAllDefaultModesWithoutDummyHistory() {
+        val snap = StoreSnapshot()
+        assertEquals(25, snap.modes.size)
+        assertTrue(snap.history.isEmpty())
+        assertTrue(snap.unlockedAchievements.isEmpty())
     }
 }

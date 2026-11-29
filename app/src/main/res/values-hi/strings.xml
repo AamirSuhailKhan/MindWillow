@@ -10,12 +10,25 @@
     <string name="overlay_return_home">होम पर लौटें</string>
     <string name="overlay_emergency">आपातकालीन पहुँच · 60 सेकंड</string>
     <string name="overlay_open_settings">फ़ोकस सेटिंग्स खोलें</string>
+    <string name="overlay_open_parent_area">अभिभावक अनुमति / अनलॉक</string>
     <string name="overlay_remaining_fmt">%1$d मिनट शेष</string>
     <string name="reason_focus">फ़ोकस सीमा सक्रिय है</string>
     <string name="reason_schedule">निर्धारित फ़ोकस सक्रिय है</string>
     <string name="reason_daily_limit">दैनिक उपयोग सीमा पूरी हो गई</string>
+    <string name="reason_launch_limit">दैनिक ऐप खोलने की सीमा पूरी हो गई</string>
     <string name="reason_shorts">शॉर्ट-वीडियो फ़ीड अवरुद्ध है</string>
+    <string name="reason_reels">Reels फ़ीड अवरुद्ध है</string>
     <string name="reason_website">अवरुद्ध वेबसाइट खोली गई</string>
+    <string name="reason_safe_browsing">असुरक्षित या वयस्क साइट अवरुद्ध</string>
+    <string name="reason_unsupported_browser">असमर्थित ब्राउज़र · समर्थित ब्राउज़र का उपयोग करें</string>
+    <string name="reason_yt_home">YouTube फ़ीड अध्ययन मोड में रोका गया</string>
+    <string name="reason_yt_comments">अध्ययन मोड में YouTube टिप्पणियाँ छिपी हैं</string>
+    <string name="reason_kids_mode">किड्स मोड द्वारा सुरक्षित</string>
+    <string name="kids_yt_redirect_title">किड्स मोड में YouTube रुका है</string>
+    <string name="kids_yt_redirect_desc">किड्स मोड वीडियो देखने को आधिकारिक YouTube Kids में सुरक्षित रखता है।</string>
+    <string name="kids_yt_disclaimer_short">FocusUp आपको YouTube Kids पर ले जाता है लेकिन YouTube Kids के आंतरिक एल्गोरिदम को नहीं बदल सकता।</string>
+    <string name="kids_open_yt_kids">YouTube Kids खोलें</string>
+    <string name="kids_install_yt_kids">Play Store से YouTube Kids पाएँ</string>
     <string name="pause_headline">एक धीमी साँस लें।</string>
     <string name="pause_subhead_fmt">%1$s खोलने से पहले रुकना बिना सोचे स्क्रॉल से बचाता है।</string>
     <string name="pause_countdown_fmt">साँस लें… %1$d सेकंड</string>
@@ -23,7 +36,6 @@
 
     <!-- Navigation -->
     <string name="nav_focus">फ़ोकस</string>
-    <string name="nav_block">ब्लॉक</string>
     <string name="nav_plan">योजना</string>
     <string name="nav_stats">आँकड़े</string>
     <string name="nav_more">अधिक</string>
@@ -274,4 +286,65 @@
     <string name="widget_idle_fmt">आज %1$dमि फ़ोकस · लक्ष्य %2$dमि</string>
     <string name="widget_active_fmt">फ़ोकस सक्रिय: %1$s</string>
     <string name="widget_cta">फ़ोकस खोलें</string>
+
+    <!-- V2 Navigation & Multi-Mode -->
+    <string name="nav_modes">मोड्स</string>
+    <string name="nav_shield">सुरक्षा</string>
+    <string name="nav_insights">प्रगति</string>
+    <string name="space_modes">फ़ोकस मोड्स</string>
+    <string name="modes_headline">अपना मोड चुनें।</string>
+    <string name="modes_search_hint">मोड खोजें (Study, Kids, Sleep…)</string>
+    <string name="modes_active_title">सक्रिय मोड</string>
+    <string name="modes_pause">रोकें</string>
+    <string name="modes_resume">जारी रखें</string>
+    <string name="modes_finish">समाप्त करें</string>
+    <string name="modes_start">शुरू करें</string>
+    <string name="modes_edit">कस्टमाइज़ करें</string>
+    <string name="modes_new_custom">नया कस्टम मोड</string>
+    <string name="modes_future_badge">भविष्य नेटवर्क सुविधा</string>
+    <string name="modes_future_desc">ग्रुप स्टडी मोड के लिए अलग सर्वर आवश्यक है; ₹0 ऑफ़लाइन बजट सुरक्षित रखने हेतु इसे अलग रखा गया है।</string>
+
+    <!-- Kids Mode & Parent Area -->
+    <string name="mode_kids_title">किड्स मोड</string>
+    <string name="kids_headline">सीखने और खेलने की सुरक्षित जगह।</string>
+    <string name="kids_subhead">यहाँ केवल अभिभावक द्वारा स्वीकृत ऐप्स दिखते हैं। कोई विज्ञापन या खरीदारी नहीं।</string>
+    <string name="kids_parent_unlock">अभिभावक सेटिंग्स / बाहर निकलें</string>
+    <string name="kids_no_apps">अभी कोई स्वीकृत ऐप नहीं चुना गया है। अभिभावक क्षेत्र से ऐप जोड़ें।</string>
+    <string name="parent_area_title">अभिभावक नियंत्रण क्षेत्र</string>
+    <string name="parent_pin_setup">अभिभावक PIN सेट करें</string>
+    <string name="parent_pin_enter">अभिभावक PIN दर्ज करें</string>
+    <string name="parent_pin_hint">4–8 अंकों का PIN</string>
+    <string name="parent_pin_unlock">अनलॉक करें</string>
+    <string name="parent_pin_forgot">रिकवरी कोड से रीसेट करें</string>
+    <string name="parent_pin_biometric">बायोमेट्रिक अनलॉक का उपयोग करें</string>
+    <string name="parent_pin_disclaimer">स्थानीय PIN केवल डिवाइस पर अभिभावक सेटिंग्स लॉक करता है; यह कानूनी सहमति नहीं है।</string>
+    <string name="parent_age_title">आयु प्रोफ़ाइल</string>
+    <string name="parent_age_unknown">चयनित नहीं (विज्ञापन-मुक्त)</string>
+    <string name="parent_age_under18">18 से कम / बच्चा (विज्ञापन-मुक्त)</string>
+    <string name="parent_age_adult">वयस्क 18+</string>
+    <string name="parent_yt_kids_guide_title">आधिकारिक YouTube Kids व Family Link गाइड</string>
+    <string name="parent_yt_kids_guide_body">1. आधिकारिक YouTube Kids इंस्टॉल करें।\n2. YouTube Kids सेटिंग्स में \"Approved Content Only\" चुनें।\n3. सिस्टम-स्तर नियंत्रण के लिए Google Family Link सेट करें।\nFocusUp तृतीय-पक्ष एल्गोरिदम को बदल नहीं सकता।</string>
+
+    <!-- YouTube Study, Browser Safe, Productivity & Backup -->
+    <string name="block_tab_yt">YT अध्ययन</string>
+    <string name="block_tab_kids">किड्स / अभिभावक</string>
+    <string name="yt_study_title">YouTube अध्ययन नियंत्रण</string>
+    <string name="yt_study_hint">@channel, वीडियो लिंक या प्लेलिस्ट पेस्ट करें</string>
+    <string name="yt_study_add">लिंक / चैनल जोड़ें</string>
+    <string name="yt_study_home_toggle">YT अध्ययन में Home/Explore छिपाएँ (प्रयोगात्मक)</string>
+    <string name="yt_study_comments_toggle">YT अध्ययन में Comments छिपाएँ (प्रयोगात्मक)</string>
+    <string name="yt_study_disclaimer">प्रयोगात्मक नियम। कोई निजी API स्क्रैपिंग या विज्ञापन हटाना नहीं।</string>
+    <string name="safe_browsing_title">सुरक्षित ब्राउज़िंग व वेबसाइट श्रेणियाँ</string>
+    <string name="safe_browsing_unsupported">Chrome, Firefox, Edge, Brave, Opera, Samsung Internet और Vivaldi समर्थित हैं। ब्राउज़िंग इतिहास संग्रहीत नहीं होता।</string>
+    <string name="focus_stopwatch_toggle">स्टॉपवॉच मोड (बढ़ता समय)</string>
+    <string name="plan_timetable_title">दैनिक अध्ययन समय-सारिणी</string>
+    <string name="plan_timetable_btn">समय-सारिणी बनाएँ</string>
+    <string name="plan_chapters_title">विषय अध्याय</string>
+    <string name="plan_new_chapter">नया अध्याय शीर्षक</string>
+    <string name="stats_heatmap_title">28-दिन फ़ोकस हीटमैप</string>
+    <string name="pref_dnd_auto">फ़ोकस में स्वतः DND (परेशान न करें)</string>
+    <string name="pref_floating_timer">फ़्लोटिंग फ़ोकस टाइमर पिल</string>
+    <string name="pref_reduce_motion">एनिमेशन कम करें</string>
+    <string name="pref_backup_export">स्थानीय JSON बैकअप निर्यात करें</string>
+    <string name="pref_backup_import">स्थानीय JSON से पुनर्स्थापित करें</string>
 </resources>

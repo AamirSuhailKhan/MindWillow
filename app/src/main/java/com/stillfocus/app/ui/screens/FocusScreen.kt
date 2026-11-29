@@ -45,6 +45,7 @@ import com.stillfocus.app.PendingSpend
 import com.stillfocus.app.R
 import com.stillfocus.app.SoundMode
 import com.stillfocus.app.StoreSnapshot
+import com.stillfocus.app.bootCount
 import com.stillfocus.app.ui.components.AccessibleSwitchRow
 import com.stillfocus.app.ui.components.BotanicalCard
 import com.stillfocus.app.ui.components.ChoiceDropdownRow
@@ -72,6 +73,8 @@ fun FocusScreen(
     strictMode: Boolean,
     advancedMode: Boolean,
     pomodoroCycle: Boolean,
+    stopwatchMode: Boolean = false,
+    reduceMotion: Boolean = false,
     starting: Boolean,
     activeSound: SoundMode,
     money: Monetization,
@@ -81,6 +84,7 @@ fun FocusScreen(
     onStrictChange: (Boolean) -> Unit,
     onAdvancedChange: (Boolean) -> Unit,
     onPomodoroCycleChange: (Boolean) -> Unit,
+    onStopwatchChange: (Boolean) -> Unit = {},
     onStartFocus: () -> Unit,
     onStartBreak: () -> Unit,
     onEndSession: () -> Unit,
@@ -141,9 +145,23 @@ fun FocusScreen(
         }
     }
 
-    val leftMs = session?.remaining(context) ?: (selectedMinutes * MINUTE_MS)
-    val seconds = ((leftMs + 999L) / 1000L).coerceAtLeast(0L)
-    val ringProgress = if (session == null) 1f else leftMs.toFloat() / session.duration.coerceAtLeast(1L)
+    val activeStopwatch = snap.activeMode?.clock?.takeIf { it.stopwatchMode }
+    val displayMs = when {
+        activeStopwatch != null -> activeStopwatch.elapsed(
+            nowTickMs,
+            android.os.SystemClock.elapsedRealtime(),
+            bootCount(context)
+        )
+        session != null -> session.remaining(context)
+        stopwatchMode -> 0L
+        else -> selectedMinutes * MINUTE_MS
+    }
+    val seconds = ((displayMs + if (activeStopwatch != null || stopwatchMode) 0L else 999L) / 1000L).coerceAtLeast(0L)
+    val ringProgress = when {
+        activeStopwatch != null || (session == null && stopwatchMode) -> 1f
+        session == null -> 1f
+        else -> displayMs.toFloat() / session.duration.coerceAtLeast(1L)
+    }
 
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val wide = maxWidth >= 600.dp
@@ -153,6 +171,7 @@ fun FocusScreen(
                     TimerRingBlock(
                         isRunning = session != null,
                         isBreak = session?.kind == "break",
+                        reduceMotion = reduceMotion,
                         subjectLabel = session?.subject ?: stringResource(R.string.focus_ready),
                         kindLabel = if (session == null) stringResource(R.string.focus_deep_work)
                         else if (session.kind == "break") stringResource(R.string.focus_break_label)
@@ -170,6 +189,7 @@ fun FocusScreen(
                         strictMode = strictMode,
                         advancedMode = advancedMode,
                         pomodoroCycle = pomodoroCycle,
+                        stopwatchMode = stopwatchMode,
                         starting = starting,
                         activeSound = activeSound,
                         money = money,
@@ -178,6 +198,7 @@ fun FocusScreen(
                         onStrictChange = onStrictChange,
                         onAdvancedChange = onAdvancedChange,
                         onPomodoroCycleChange = onPomodoroCycleChange,
+                        onStopwatchChange = onStopwatchChange,
                         onStartFocus = onStartFocus,
                         onStartBreak = onStartBreak,
                         onRequestEnd = {
@@ -194,6 +215,7 @@ fun FocusScreen(
                 TimerRingBlock(
                     isRunning = session != null,
                     isBreak = session?.kind == "break",
+                    reduceMotion = reduceMotion,
                     subjectLabel = session?.subject ?: stringResource(R.string.focus_ready),
                     kindLabel = if (session == null) stringResource(R.string.focus_deep_work)
                     else if (session.kind == "break") stringResource(R.string.focus_break_label)
@@ -210,6 +232,7 @@ fun FocusScreen(
                     strictMode = strictMode,
                     advancedMode = advancedMode,
                     pomodoroCycle = pomodoroCycle,
+                    stopwatchMode = stopwatchMode,
                     starting = starting,
                     activeSound = activeSound,
                     money = money,
@@ -218,6 +241,7 @@ fun FocusScreen(
                     onStrictChange = onStrictChange,
                     onAdvancedChange = onAdvancedChange,
                     onPomodoroCycleChange = onPomodoroCycleChange,
+                    onStopwatchChange = onStopwatchChange,
                     onStartFocus = onStartFocus,
                     onStartBreak = onStartBreak,
                     onRequestEnd = {
@@ -297,6 +321,7 @@ fun FocusScreen(
 private fun TimerRingBlock(
     isRunning: Boolean,
     isBreak: Boolean,
+    reduceMotion: Boolean,
     subjectLabel: String,
     kindLabel: String,
     seconds: Long,
@@ -307,7 +332,7 @@ private fun TimerRingBlock(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        FocusRing(progress = progress, isRunning = isRunning, isBreak = isBreak) {
+        FocusRing(progress = progress, isRunning = isRunning, isBreak = isBreak, reduceMotion = reduceMotion) {
             Text(
                 text = kindLabel,
                 style = MaterialTheme.typography.labelMedium,
@@ -344,6 +369,7 @@ private fun FocusControlsBlock(
     strictMode: Boolean,
     advancedMode: Boolean,
     pomodoroCycle: Boolean,
+    stopwatchMode: Boolean,
     starting: Boolean,
     activeSound: SoundMode,
     money: Monetization,
@@ -352,6 +378,7 @@ private fun FocusControlsBlock(
     onStrictChange: (Boolean) -> Unit,
     onAdvancedChange: (Boolean) -> Unit,
     onPomodoroCycleChange: (Boolean) -> Unit,
+    onStopwatchChange: (Boolean) -> Unit,
     onStartFocus: () -> Unit,
     onStartBreak: () -> Unit,
     onRequestEnd: () -> Unit,
@@ -360,32 +387,43 @@ private fun FocusControlsBlock(
 ) {
     val haptics = LocalHapticFeedback.current
     if (session == null) {
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            listOf(15, 25, 50, 90).forEach { preset ->
-                FilterChip(
-                    selected = selectedMinutes == preset,
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onMinutesChange(preset)
-                    },
-                    label = { Text(stringResource(R.string.focus_min_short_fmt, preset)) }
-                )
+        AccessibleSwitchRow(
+            label = stringResource(R.string.focus_stopwatch_toggle),
+            checked = stopwatchMode,
+            onCheckedChange = { enabled ->
+                onStopwatchChange(enabled)
+                if (enabled) onPomodoroCycleChange(false)
             }
-        }
+        )
 
-        Text(
-            text = pluralStringResource(R.plurals.focus_duration_fmt, selectedMinutes, selectedMinutes),
-            style = MaterialTheme.typography.bodyMedium
-        )
-        Slider(
-            value = selectedMinutes.toFloat(),
-            onValueChange = { onMinutesChange(it.roundToInt().coerceIn(5, 180)) },
-            valueRange = 5f..180f
-        )
+        if (!stopwatchMode) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf(15, 25, 50, 90).forEach { preset ->
+                    FilterChip(
+                        selected = selectedMinutes == preset,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onMinutesChange(preset)
+                        },
+                        label = { Text(stringResource(R.string.focus_min_short_fmt, preset)) }
+                    )
+                }
+            }
+
+            Text(
+                text = pluralStringResource(R.plurals.focus_duration_fmt, selectedMinutes, selectedMinutes),
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Slider(
+                value = selectedMinutes.toFloat(),
+                onValueChange = { onMinutesChange(it.roundToInt().coerceIn(5, 180)) },
+                valueRange = 5f..180f
+            )
+        }
 
         ChoiceDropdownRow(
             label = stringResource(R.string.focus_subject_label),

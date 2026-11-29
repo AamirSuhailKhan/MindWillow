@@ -58,6 +58,7 @@ import com.stillfocus.app.ui.components.BotanicalCard
 import com.stillfocus.app.ui.components.GardenIllustration
 import com.stillfocus.app.ui.components.StatTile
 import com.stillfocus.core.MINUTE_MS
+import com.stillfocus.core.UserAgeContext
 import com.stillfocus.core.calculateStreak
 import com.stillfocus.core.gardenSummary
 import kotlinx.coroutines.Dispatchers
@@ -273,6 +274,65 @@ fun StatsScreen(
                             Spacer(Modifier.height(4.dp))
                             Text(label, style = MaterialTheme.typography.labelSmall)
                         }
+                    }
+                }
+            }
+        }
+
+        // 28-Day Focus Heatmap (real SQLite focus history only)
+        item {
+            val dayMinutesMap = remember(focusSessions) {
+                focusSessions.groupBy { Instant.ofEpochMilli(it.start).atZone(zone).toLocalDate() }
+                    .mapValues { (_, list) -> (list.sumOf { it.actual } / MINUTE_MS).toInt() }
+            }
+            val heatDays = remember(today) { (27L downTo 0L).map { today.minusDays(it) } }
+            BotanicalCard {
+                Text(stringResource(R.string.stats_heatmap_title), style = MaterialTheme.typography.titleLarge)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    heatDays.chunked(7).forEach { weekRow ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            weekRow.forEach { d ->
+                                val mins = dayMinutesMap[d] ?: 0
+                                val alpha = when {
+                                    mins >= 90 -> 1.0f
+                                    mins >= 45 -> 0.7f
+                                    mins > 0 -> 0.35f
+                                    else -> 0.1f
+                                }
+                                Surface(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(26.dp)
+                                        .semantics { contentDescription = "$d: $mins min" },
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = MaterialTheme.colorScheme.primary.copy(alpha = alpha)
+                                ) {}
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Adult-only distraction & launch insights (strictly hidden in child/unknown-age contexts)
+        if (snap.parentConfig.ageContext == UserAgeContext.ADULT_18_PLUS && !snap.parentConfig.kidsModeActive) {
+            item {
+                val topOpened = todayUsage.maxByOrNull { it.launches }
+                val totalCompleted = focusSessions.count { it.actual >= it.duration }
+                val completionRate = if (focusSessions.isEmpty()) 0 else (totalCompleted * 100) / focusSessions.size
+                BotanicalCard {
+                    Text("Adult Study & Distraction Insights", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        text = "Strict & planned completion rate: $completionRate% (${focusSessions.size} sessions)",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    if (topOpened != null && topOpened.launches > 0) {
+                        val topName = apps.firstOrNull { it.pkg == topOpened.pkg }?.label ?: topOpened.pkg
+                        Text(
+                            text = "Most frequently opened today: $topName (${topOpened.launches} opens)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }

@@ -215,18 +215,19 @@ fun FocusRing(
     progress: Float,
     isRunning: Boolean,
     isBreak: Boolean,
+    reduceMotion: Boolean = false,
     size: Dp = 236.dp,
     content: @Composable () -> Unit
 ) {
     val animatedProgress by animateFloatAsState(
         targetValue = progress.coerceIn(0f, 1f),
-        animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = if (reduceMotion) 0 else 450, easing = FastOutSlowInEasing),
         label = "timerProgress"
     )
     val transition = rememberInfiniteTransition(label = "ringAura")
     val auraScale by transition.animateFloat(
         initialValue = 0.96f,
-        targetValue = 1.03f,
+        targetValue = if (reduceMotion) 0.96f else 1.03f,
         animationSpec = infiniteRepeatable(
             animation = tween(2600, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
@@ -246,7 +247,7 @@ fun FocusRing(
             val strokePx = 12.dp.toPx()
             val radius = (this.size.minDimension / 2f) - strokePx * 1.4f
 
-            if (isRunning) {
+            if (isRunning && !reduceMotion) {
                 drawCircle(
                     color = primary.copy(alpha = 0.08f),
                     radius = (radius + strokePx) * auraScale,
