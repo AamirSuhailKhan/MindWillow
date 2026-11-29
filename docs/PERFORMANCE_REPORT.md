@@ -4,7 +4,7 @@
 
 | Build Artifact / Configuration | Measured Size | Verification Status | Notes |
 |---|---|---|---|
-| **Debug APK** (`app/build/outputs/apk/debug/app-debug.apk`) | **23,820,781 bytes** (~22.72 MiB) | Verified (`2026-11-29 11:41:53`) | Clean build with FocusUp branding, v1+v2 signing, adaptive + raster launcher icons |
+| **Debug APK** (`app/build/outputs/apk/debug/app-debug.apk`) | **24,136,077 bytes** (~23.02 MiB) | Verified (`2026-11-29 12:37:49`) | Clean V2 build with 25-mode engine, Kids/Parent PIN, YT/Browser Study, adaptive + raster icons, v1+v2 signing |
 | **Release R8 Dry-Run APK** (`minifyReleaseWithR8` + `shrinkResources`) | **4,282,690 bytes** (~4.08 MiB) | Verified in Milestone 8 (`RELEASE_CHECK_EXIT=0`, temporary unsigned APK deleted) | Uses `app/proguard-rules.pro`; release bundle remains blocked by `checkProductionConfig` until live Play/AdMob/HTTPS config |
 
 ---

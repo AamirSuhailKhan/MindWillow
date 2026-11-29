@@ -1,55 +1,43 @@
-# Competitor Feature Comparison & Gap Analysis
+# FocusUp V2 — Competitor Research & Feature Comparison Matrix
 
-Verified against publicly available Android features, Play Store descriptions, and public user feedback (compiled 2026-11-28) for **Regain Study Focus**, **Stay Focused**, **AppBlock**, **one sec**, **Forest**, **Freedom**, and **Android Digital Wellbeing**.
-
----
-
-## 1. Feature Comparison Matrix
-
-| Capability | FocusUp (Current Build) | Regain | Stay Focused | AppBlock | one sec | Forest | Freedom | Digital Wellbeing |
-|---|---|---|---|---|---|---|---|---|
-| **Offline Focus Timer + Strict Exit Delay** | Yes (10s strict delay + monotonic clock) | Yes (lockout) | Yes (Strict Mode) | Yes (Strict Mode) | Yes (Focus Times) | Yes (Tree withering) | Yes (Locked Mode) | Basic Focus Mode |
-| **Pomodoro Cycling (25m/5m)** | Yes (auto-cycle toggle + completion prompt) | Yes | Yes | Manual schedules | No | Yes | Schedules | No |
-| **App Blocking (Blocklist + Study Allowlist)** | Yes (both Blocklist & Allowlist) | Yes | Yes | Yes ("Dumbphone" allowlist) | Yes | Allowlist | Yes | Pause apps only |
-| **5s Mindful Breathing Pause** | Yes (`buildMindfulPause` breathing circle) | No | No | No | Core product | No | No | No |
-| **Daily Usage Limits & App Open Counts** | Yes (`UsageEvents` duration + launch count) | Usage limits | Time + open count | Time + open count | No out-of-box daily cap | Duration stats | Schedules | App Timers (time only) |
-| **Reels / Shorts / Feed Filtering** | Experimental (view-ID heuristics) | Yes | Yes | Keyword/URL | Yes | No | Website only | No |
-| **Website Blocking** | Experimental (browser URL-bar heuristic) | Yes | Yes (VPN/Accessibility) | Yes | Yes | No | Yes (VPN) | No |
-| **Recurring & Overnight Schedules** | Yes (Material 3 TimePicker) | Yes | Yes + Location | Yes + Location/Wi-Fi | Yes | No | Yes | Bedtime Mode |
-| **Study Planner (Tasks, Subjects, Multi-Exam, 7d Strip)** | Yes (local SQLite) | Partial (tags/schedule) | No | No | No | Tags only | No | No |
-| **Virtual Garden & Achievements** | Yes (`GardenIllustration` + 7 DB badges) | Visual/streaks | Streaks | Streaks | Streaks | Multi-species trees | No | No |
-| **Offline Ambient Sounds** | Yes (3 offline soundscapes) | Yes | No | No | No | Yes | No | No |
-| **Hindi + English In-App Switching** | Yes (`values-hi` + `LocaleHelper`) | Partial/OS | Limited | Multi-lang | Multi-lang | Multi-lang | English-first | System OS |
-| **Home-Screen Widget** | Yes (`FocusWidgetProvider`) | Yes | Yes | Yes | Yes | Yes | No | Yes |
-| **Zero-Cost Offline Core / No Forced Ads** | Yes (`₹0` core; `₹15/mo` proposed Plus; optional 18+ rewarded ad) | Freemium (`Pro`) | Freemium | Freemium | Freemium (`~$20/yr`) | Paid/Plus | Paid sub | Free (OS) |
-| **Multiplayer Study Rooms / Cross-Device Sync** | Deferred (budget/infrastructure scope) | Yes | No | Cross-device (pro) | Cross-device | Plant Together | Cross-device VPN | No |
+Source-backed research compiled on `2026-11-29` covering **11 Android productivity, wellbeing, and parental-control products** plus **Google Play Families**, **Android Accessibility / VPN policies**, and **India DPDP Act, 2023** constraints. FocusUp is built purely in original Kotlin/Jetpack Compose with zero copied code, branding, or proprietary assets.
 
 ---
 
-## 2. Common Public User Complaints & How FocusUp Addresses Them
+## 1. Productivity, Wellbeing & Parental Control Comparison Matrix
 
-1. **Aggressive OEM Battery Killing (Regain, Stay Focused, AppBlock, Forest):**
-   - *Complaint:* Xiaomi/Samsung/Realme/OnePlus kill AccessibilityService in background so blocks silently fail.
-   - *FocusUp action:* Zero-polling idle service (`0%` background ticks when idle or screen off) + proactive `PowerManager.isIgnoringBatteryOptimizations` warning card in `BlockScreen` with manufacturer-specific Battery settings shortcut.
-2. **Over-Strict Lockouts & Emergency Access Risks (Regain, Stay Focused, AppBlock):**
-   - *Complaint:* Users accidentally lock themselves out of banking, OTPs, calls, or settings during urgent moments.
-   - *FocusUp action:* Always-free 60-second per-package emergency bypass, protected system/dialer/settings/launcher/IME/SafetyHub packages, and non-trapping 10-second voluntary strict delay.
-3. **"Open Anyway" Bypass Fatigue vs Hard Blocking (one sec):**
-   - *Complaint:* Pure breathing delays are easy to tap through late at night; hard blockers feel punitive when not studying.
-   - *FocusUp action:* Combines **both**—a gentle 5-second breathing pause outside study sessions AND firm Focus/Schedule/Daily-limit boundaries during study sessions.
-4. **Restore & Purchase Friction (Stay Focused, AppBlock):**
-   - *Complaint:* Paid access lost across reinstalls or unclear subscription states.
-   - *FocusUp action:* Keystore-encrypted bearer recovery code (`SecureVault`) + cross-reinstall Google Play ownership transfer (`restore = true`) + crash-safe `pending_spends` recovery & idempotent `/refund`.
+| Product | Primary Audience | Core Strengths (Verified Features) | Public User Complaints & Gaps | Privacy / Cost / Policy Notes |
+|---|---|---|---|---|
+| **1. Regain / Rewise** | Students & exam aspirants | Targeted Instagram Reels & YouTube Shorts blocking without blocking full app; Timer / Stopwatch / Pomodoro; ambient audio; floating live timer bubble; Strict Mode; exam-focused focus rooms & leagues; website blocker; screen-time widgets. | Heavy reliance on **Rewise/Regain PRO** subscription for strict mode, YouTube study mode, and website filters; users express anxiety granting Accessibility permissions; tech-savvy users mention safe-mode/force-stop bypasses. | Uses local Accessibility events; requires paid tier for advanced study modes; multiplayer rooms require cloud backend. |
+| **2. Stay Focused** | Heavy phone-addiction blockers | Custom app & site blocklists; Strict Mode lock; location-based blocks; Pomodoro & ambient sounds; Reels/Shorts & keyword filtering. | Complex settings UI; aggressive OEM background task killers (Xiaomi/Samsung/Vivo) break scheduled blocks; determined users disable admin/safe mode unless locked tightly. | Freemium / subscription for unlimited profiles & strict locks. |
+| **3. AppBlock** | General productivity & routines | Condition triggers (time, Wi-Fi network, GPS location); Strict Mode; Dumbphone-style allowlists; usage tracking & quick stats. | Without Strict Mode, rules are too easy to turn off; Android OEM battery savers terminate background services causing missed schedules; steep pro pricing vs built-in Android tools. | Freemium + paid Pro subscription. |
+| **4. Freedom** | Cross-device workers & students | Multi-device synced blocklists (Android + iOS + Mac + Windows); Locked Mode; recurring schedules; website & app blocking. | Expensive annual/recurring subscription relative to native OS timers; background service kills on Android; occasional bypasses via alternative browsers. | Cross-platform cloud sync increases ongoing server cost and subscription fee. |
+| **5. Forest** | Students wanting light motivation | Gamified focus timer + virtual trees that wither on exit; allowlist during sessions; session tags; partnered real tree planting. | Novelty fades for severe doomscrolling because there is no hard app/feed lockout; dead trees alone don't stop late-night Reels/Shorts habits. | Paid / Plus model; minimal system intervention (low permission friction). |
+| **6. one sec** | Behavioral habit-breakers | Science-backed (Max Planck Institute) breathing pause before impulsive app opens; prompts *"Why open this?"*; selective Shorts/Reels pauses. | Repeated breathing delays frustrate users during urgent work/communication; hard-blocking missing unless paired with focus schedules; requires paid plan for multiple apps. | Lightweight cognitive friction; ~$20/yr Pro pricing. |
+| **7. Android Digital Wellbeing** | All Android users (OS built-in) | Zero-cost OS dashboard (screen time, unlocks, notifications); App Timers; Bedtime Mode (grayscale + DND); Focus Mode; Heads Up. | Built for self-regulation only — standard users can pause/delete timers instantly; lacks Reels/Shorts granular blocking, YouTube study filters, or study planners; needs Family Link for child enforcement. | Free on Android; deeply trusted OS permissions. |
+| **8. Google Family Link** | Parents supervising children (<13 / OS-supervised) | System-level daily screen limits, downtime/bedtime device lock, Play Store app download approval, per-app limits, Chrome SafeSearch filtering, GPS location & geofencing. | Children can graduate and turn off supervision upon reaching local digital consent age (e.g. 13 globally); cannot monitor third-party app internals/social DMs; requires separate Google child account setup. | Free Google ecosystem tool; cannot be replicated cleanly by third-party non-DPC apps without supervised accounts. |
+| **9. YouTube Kids** | Parents of children ages ≤12 | Preschool (≤4), Younger (5–7), Older (8–12) tiers; **Approved Content Only** curated mode; Search Off toggle; built-in sleep timer & watch history. | Automated recommendations occasionally surface odd videos unless **Approved Content Only** is enabled; pre-teens outgrow its UI and move to main YouTube. | Free official Google app; third-party apps cannot inspect or alter its private recommendation APIs. |
+| **10. Qustodio** | Cross-platform families | Cross-OS web/app category filtering (adult, gambling, violence); SMS/call & social keyword monitoring; SOS Panic button; parent dashboard. | High annual cost for full features; continuous background local VPN + inspection drains battery on mid/low-end phones; tech-savvy teens can use unsupported browsers/proxies. | Uses `VpnService` + `AccessibilityService` on Android; expensive commercial SaaS pricing; high privacy scrutiny for message logging. |
+| **11. Kids Place** | Parents of toddlers / young kids | Locked child launcher sandbox with approved apps only; blocks settings, Play Store, browsers, and optionally incoming calls; simple local PIN exit. | Must be configured on-device (not remote); completely unsuitable for older students needing browsers/school tools; feels restrictive as a permanent launcher replacement. | Free + paid Pro; pure local device kiosk/launcher approach. |
 
 ---
 
-## 3. Features Implemented From This Audit (Zero Added Infrastructure Cost)
+## 2. Regulatory, Privacy & Platform Constraints (India + Google Play)
 
-- Added **5-Second Mindful Breathing Pause** (`BlockingOverlay.buildMindfulPause` + `shouldTriggerMindfulPause`).
-- Added **Study Allowlist Mode** (`allowlist_mode` in `BlockScreen` + `blockReason(..., allowlistMode)`).
-- Added **Daily App Launch Count Tracking** (`aggregateUsageDetails` in `Rules.kt`, shown in `BlockScreen` and `StatsScreen`).
-- Added **Pomodoro Auto-Cycle (25m → 5m)** & **Session Complete Reflection Dialog**.
-- Added **OEM Battery Optimization Diagnostic Card** in `BlockScreen`.
-- Added **Tactile Haptic Feedback** and **Offline Study Summary Sharing** (`Intent.ACTION_SEND`).
+1. **India Digital Personal Data Protection (DPDP) Act, 2023:**
+   - Defines a **child as under 18 years of age** (Section 2(f)).
+   - Requires **verifiable parental/guardian consent** before processing personal data of a child and **strictly prohibits tracking, behavioral profiling, or targeted advertising toward children (Section 9)**.
+   - *Design impact on FocusUp V2:* Local Parent PINs protect on-device caregiver settings, **never** constitute legally verified consent, and FocusUp keeps all child/Kids Mode data strictly local (`0` child telemetry, `0` ad SDK initialization or requests in Kids/unknown-age contexts, `0` hidden monitoring/keylogging/screenshots).
+2. **Google Play `AccessibilityService` & Families Policies:**
+   - FocusUp explicitly discloses Accessibility usage on-device (foreground package + optional user-enabled study filters), provides immediate opt-out/emergency access, and isolates child modes from ad SDKs (`MobileAds` only runs after adult confirmation).
+   - Because Play Console restricts hybrid apps using `AccessibilityService` with child-directed marketing unless certified under Families parental-control rules, FocusUp keeps transparent documentation, disclosure videos, and strict ad-free child isolation before any Play Families or Teen submission.
+3. **Google Play `VpnService` Policy:**
+   - FocusUp does **not** run a background `VpnService` in v2.0 (preserving battery life and avoiding rootless HTTPS interception), instead using local supported-browser domain inspection + clear unsupported-browser disclosure warnings. An optional local DNS `VpnService` evaluation is documented honestly in `docs/PRIVACY_SAFETY_ASSESSMENT.md`.
 
-*(Note: Live app-blocking reliability and YouTube/Instagram/Facebook heuristic coverage remain pending physical phone testing in Phase 6.)*
+---
+
+## 3. Strategic Differentiation Within Our ₹2,500 Budget
+
+- **Unified 24-Mode Engine + Family Safety (No Paid Cloud/AI Needed):** Combines Rewise-style Shorts/Reels/Study modes, "one sec"-style 5s breathing friction, Study Planner + Exam Timetable + Focus Garden, and a safe **PIN + Biometric Parent Area + YouTube Kids boundary mode** inside a single zero-polling engine.
+- **Unbeatable Transparent Pricing:** Entire core wellbeing, planner, blocking, and Kids Mode stays **₹0 offline forever**; optional adult **₹15/month FocusUp Plus** (or 1 optional 18+ rewarded ad = 60 advanced minutes) keeps server cost near ₹0 via Cloudflare Worker free tier.
+- **Radical Privacy:** No keystroke logging, no screenshot capture, no social DM surveillance, no child ad SDK initialization, and OEM battery-kill self-diagnostics built directly into the app.

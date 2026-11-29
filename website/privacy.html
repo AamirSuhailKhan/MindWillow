@@ -1,5 +1,6 @@
 <!doctype html>
 <html lang="en">
+
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,6 +8,7 @@
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="style.css">
 </head>
+
 <body>
   <header>
     <a class="brand" href="index.html">focusup.</a>
@@ -14,24 +16,45 @@
   </header>
   <main class="legal">
     <h1>Privacy Policy</h1>
-    <div class="notice">DRAFT — Operator action required before launch: replace [OPERATOR_NAME], [SUPPORT_EMAIL], and [EFFECTIVE_DATE], verify regional legal requirements, and ensure live Play/AdMob Data Safety declarations match.</div>
+    <div class="notice">DRAFT — Operator action required before launch: replace [OPERATOR_NAME], [SUPPORT_EMAIL], and
+      [EFFECTIVE_DATE], verify regional legal requirements, and ensure live Play/AdMob Data Safety declarations match.
+    </div>
     <p>Operator: [OPERATOR_NAME] · Effective: [EFFECTIVE_DATE] · Support: [SUPPORT_EMAIL]</p>
 
-    <h2>1. Local On-Device Study &amp; Blocking Data</h2>
-    <p>Focus sessions, study tasks, subjects, exam countdowns, recurring schedules, selected apps, daily usage limits, and garden progress are stored locally on your device in SQLite. Usage Access lets the app calculate screen-time statistics locally. Optional Accessibility permission lets FocusUp detect the foreground package name and, only during advanced sessions with those rules enabled, supported short-video view identifiers or browser address fields. Screen content, keystrokes, and browsing history are never uploaded to any server or shared for advertising.</p>
+    <h2>1. Local On-Device Study, Kids Mode &amp; Blocking Data</h2>
+    <p>Focus sessions, mode profiles, study tasks, chapters, subjects, exam countdowns, recurring schedules, Parent Area
+      settings, approved apps, daily usage limits, and garden progress stay locally on your device in SQLite. Usage
+      Access lets the app calculate screen-time statistics locally. Optional Accessibility permission lets FocusUp
+      detect the foreground package name and, only when those user-enabled modes are active, supported short-video view
+      identifiers or supported browser address bars. FocusUp never intercepts HTTPS traffic, never installs MITM
+      certificates, never logs keystrokes or screenshots, and never collects or transmits browsing history or child
+      data.</p>
 
     <h2>2. Security &amp; Private Access Identity</h2>
-    <p>When using optional online reward credits or subscriptions, the app generates a random 32-byte installation access secret encrypted at rest via Android Keystore (AES-256-GCM) with cloud/device backup disabled. The backend stores only a SHA-256 hash of this secret alongside Play purchase verification tokens, reward claim/transaction IDs, spend/refund records, and short-lived hashed rate-limit keys (no raw IP addresses are persisted).</p>
+    <p>When using optional online adult reward credits or subscriptions, the app generates a random 32-byte installation
+      access secret encrypted at rest via Android Keystore (AES-256-GCM) with cloud/device backup disabled. Local Parent
+      caregiver PIN hashes (salted PBKDF2WithHmacSHA256) and recovery codes are likewise protected inside Android
+      Keystore and never leave your device. Note: a local caregiver PIN locks on-device settings and does not represent
+      verifiable statutory parental consent under DPDP rules.</p>
 
-    <h2>3. Optional Purchases &amp; Rewarded Ads (18+)</h2>
-    <p>Basic app features work completely offline without ads or payments. Optional Google Play subscriptions and optional rewarded ads (strictly gated behind an adult 18+ confirmation and Google User Messaging Platform consent) transmit necessary identifiers to Google Play, Google AdMob, and our Cloudflare Worker verification service.</p>
+    <h2>3. Strict Ad-Free Child Isolation &amp; Optional Adult Features (18+)</h2>
+    <p>Basic focus modes, study planning, and Kids Mode work completely offline with zero ads and zero purchases. In
+      Kids Mode, under-18 profiles, or unselected age profiles, FocusUp does not initialize ad requests or display
+      advertisements. Optional Google Play subscriptions and optional rewarded ads (strictly gated behind adult 18+
+      confirmation and Google User Messaging Platform consent) transmit necessary identifiers only to Google Play,
+      Google AdMob, and our Cloudflare Worker verification service.</p>
 
     <h2>4. User Control &amp; Data Deletion</h2>
-    <p>You can revoke Usage Access or Accessibility permissions anytime in Android Settings or uninstall the app. Use <em>More &gt; Delete local and remote data</em> to erase local SQLite/Keystore data and delete associated backend reward/verification records (internet required for remote deletion). Deleting app data does not cancel a Google Play subscription; cancel subscriptions directly in Google Play.</p>
+    <p>You can revoke Usage Access or Accessibility permissions anytime in Android Settings or uninstall the app. Use
+      <em>More &gt; Delete local and remote data</em> to erase local SQLite/Keystore data and delete associated backend
+      reward/verification records (internet required for remote deletion). Deleting app data does not cancel a Google
+      Play subscription; cancel subscriptions directly in Google Play.</p>
 
     <h2>5. Third-Party Processors</h2>
-    <p>Google Play, Google AdMob / UMP, and Cloudflare Workers &amp; D1 process billing, consent/ads, and verification requests under their respective privacy policies. Contact [SUPPORT_EMAIL] for privacy or deletion questions.</p>
+    <p>Google Play, Google AdMob / UMP, and Cloudflare Workers &amp; D1 process billing, consent/ads, and verification
+      requests under their respective privacy policies. Contact [SUPPORT_EMAIL] for privacy or deletion questions.</p>
   </main>
   <footer><a href="index.html">Home</a><a href="terms.html">Terms</a></footer>
 </body>
+
 </html>

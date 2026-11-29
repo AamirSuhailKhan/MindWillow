@@ -1,27 +1,25 @@
-# Final Release Readiness Checklist
+# FocusUp V2 — Final Release Readiness Checklist
 
 **OVERALL LAUNCH STATUS: NOT LAUNCH-READY YET**
-Automated builds, unit tests, R8 shrinker dry-run, and backend SQLite tests pass locally. Physical-device gates and external production setup gates remain open.
+Automated compilation, `:core:test`, `:app:testDebugUnitTest`, `:app:lintDebug`, `apksigner`, `zipalign`, and `backend` tests verify locally, while physical phone installation/testing (`adb`), Play Console Families/Accessibility review, and live external backend/Play/AdMob setup remain open.
 
-## Gate 1 — Local Build, Tests & Static Security (Passed Locally)
+## Gate 1 — Local Build, Security & Offline Logic
 - [x] JDK `17.0.21.1`, Android SDK `API 36`, Build Tools `36.0.0`, Gradle `8.13` wrapper verified.
-- [x] `:core:test` passed (`RulesTest`).
-- [x] `:app:testDebugUnitTest` passed (`AppLogicTest`).
-- [x] `:app:assembleDebug` and `:app:lintDebug` passed with `0` errors.
-- [x] Release R8/ProGuard + `shrinkResources` + `:app:lintRelease` dry-run passed (`0` errors; `checkProductionConfig` actively blocks placeholder config).
-- [x] `backend/test/*.test.mjs` passed (`node:sqlite` + mocked Play/SSV responses).
+- [x] `:core:test` (`RulesTest` + `ModeAndSafetyTest`) and `:app:testDebugUnitTest` (`AppLogicTest`) pass locally.
+- [x] `:app:assembleDebug` (`v1+v2` signing, `zipalign`, `FocusUp` labels/icons) and `:app:lintDebug` (`0` errors) pass.
+- [x] `backend/test/*.test.mjs` (`7/7`) pass via `node:sqlite` + mocked Play/SSV responses.
 - [x] Secrets, keystores, `local.properties`, and `backend/wrangler.toml` excluded from Git.
 
-## Gate 2 — Physical Android Device Verification (Blocked — Phone Needed)
-- [ ] Connect physical Android device (`adb devices -l`) and install debug APK.
-- [ ] Verify all blocking, safety, emergency access, process-death, reboot, lock-screen, and permission-revocation scenarios in `docs/TEST_PLAN.md`.
-- [ ] Test Reels/Shorts & browser domain blocking on current Play Store app versions; disable/hide experimental toggles if unreliable.
-- [ ] Capture screenshots and Logcat / Profiler metrics (`DEVICE_TEST_REPORT.md`, `UI_UX_AUDIT.md`, `PERFORMANCE_REPORT.md`).
+## Gate 2 — Physical Android Device Installation & Testing (Blocked — Phone Connection Required)
+- [ ] Connect Android phone via Wireless ADB or USB (`adb devices -l`), install `app-debug.apk` cleanly (without Play Protect bypasses or silent data deletion).
+- [ ] Verify DB migration `v1/v3 -> v4` preserves existing user data.
+- [ ] Verify Multi-Mode activation, conflict resolution, pause/resume, process-death recovery, reboot recovery, and Quick Settings Tile.
+- [ ] Verify Kids Mode UI, PIN rate-limiting/recovery, optional Biometrics, Bedtime/School schedules, and YouTube Kids redirect on live `com.google.android.youtube` + browsers.
+- [ ] Test YouTube Study, Shorts/Reels, and Browser Safe Browsing on real Play Store app versions; disable/hide unreliable experimental rules.
+- [ ] Capture actual screenshots (`UI_UX_AUDIT.md`), Logcat clean pass, and profiler metrics (`PERFORMANCE_REPORT.md`).
 
-## Gate 3 — Live Infrastructure & Store Compliance (Blocked — External Accounts & Owner Consent Needed)
-- [ ] Deploy Cloudflare Worker + D1 migrations (`0001_init.sql` & `0002_hardening.sql`) and test real Worker HTTPS runtime + rate limits.
-- [ ] Register Google Play Developer account (USD 25 one-time fee — requires explicit user approval against INR 2,500 budget).
-- [ ] Create `stillfocus_monthly` subscription in Play Console, check INR 15 price availability, and test active/pending/grace/cancel/refund/reinstall restore with License Testers.
-- [ ] Configure AdMob rewarded ad unit (`60` `focus_minutes`), SSV URL, UMP consent forms, and test with official AdMob test device IDs.
-- [ ] Fill `[OPERATOR_NAME]`, `[SUPPORT_EMAIL]`, and `[EFFECTIVE_DATE]` in `website/` and host static site + `app-ads.txt`.
-- [ ] Generate private upload keystore, build signed `:app:bundleRelease` with live properties, record Play Console accessibility disclosure video, complete closed testing (12 testers / 14 days if required), and obtain Play approval.
+## Gate 3 — Live Infrastructure, DPDP & Google Play Release Gates (Blocked — Owner Accounts Required)
+- [ ] Deploy Cloudflare Worker + D1 (`0001_init.sql` & `0002_hardening.sql`) and verify HTTPS `/health`, `/ssv`, `/spend/status`, `/refund`.
+- [ ] Register Play Developer account (USD 25 — requires explicit user approval against INR 2,500 budget), verify `stillfocus_monthly` INR 15 tier availability, and complete License Tester checks.
+- [ ] Complete Play Families Policy / Target Audience & Accessibility declaration videos + India DPDP legal counsel review of age/consent text in `website/`.
+- [ ] Configure AdMob rewarded unit, SSV, UMP consent (strictly Adult 18+ gated), fill owner placeholders in `website/`, generate private upload keystore, and build signed `:app:bundleRelease` after passing all Gate 2 & 3 checks.

@@ -1,55 +1,41 @@
-# Feature Status & Launch Matrix
+# FocusUp V2 — Feature Status & Launch Matrix
 
 **Statuses:**
-- **Implemented / Locally Tested:** Source compiled cleanly (`assembleDebug` + `lintDebug` 0 errors) and unit/backend logic passed on JVM / Node.
-- **Experimental / Device Unverified:** Authored and compiled, relies on third-party app/browser UI heuristics or device hardware APIs; must pass physical phone verification.
-- **Deferred (Out of Initial Scope):** Intentionally excluded from v0.1.0 launch scope to maintain budget and reliability.
-- **Blocked (External Setup Required):** Requires user/operator account credentials, live Play/AdMob configuration, or physical Android phone testing.
+- **Implemented / Core Tested:** Authored, compiled cleanly (`assembleDebug` + `lintDebug` 0 errors), and deterministic logic verified in `:core:test` / `:app:testDebugUnitTest` / backend `node --test`.
+- **Implemented / Compiled:** UI, services, Android APIs, and local DB schema v4 authored and compiled; awaits physical phone runtime check.
+- **Experimental / Device Unverified:** Relies on third-party YouTube/Instagram/Facebook/browser accessibility view IDs; must be verified on real Play Store app versions before release.
+- **Future Scoped:** Group Study Mode (`group_study`) intentionally scoped for future server-backed collaboration outside the ₹0 offline budget.
+- **Blocked (External Setup / Phone Required):** Requires physical Android phone connection, Cloudflare deployment, Play Console, or AdMob accounts.
 
 ---
 
-## 1. Core & UI Features
+## 1. Centralized Multi-Mode & Core Features
 
 | Feature | Status | Evidence & Notes | Production Blocker? |
 |---|---|---|---|
-| Native Jetpack Compose UI & Botanical Design System | Implemented / Compiled | `Theme.kt`, `FocusComponents.kt`, custom `Canvas` focus ring, edge-to-edge light/dark system bars | Physical phone layout/TalkBack/120Hz verification |
-| 3-Slide Onboarding (`HorizontalPager`) | Implemented / Compiled | `OnboardingScreen.kt`; discloses local storage, accessibility control, and emergency access | Physical device verification |
-| Focus Timer (5–180 min), Strict 10s Delay, Pomodoro Auto-Cycle & Completion Prompt | Implemented / Core Tested | `FocusClock` monotonic + reboot fallback (`RulesTest.kt`), `pomodoroCycle` auto-break switch, and session completion dialog with haptics | Physical lock-screen/reboot/process-death verification |
-| App Picker, Study Allowlist Mode, 5s Mindful Pause & OEM Battery Alert | Implemented / Core Tested | `BlockScreen.kt` + `AppIconCache` + `FocusAccessibility.kt` + `BlockingOverlay.buildMindfulPause`; `allowlist_mode` & `PowerManager.isIgnoringBatteryOptimizations` check (`RulesTest.kt` & `AppLogicTest.kt`) | Physical device overlay, scroll & OEM battery test |
-| Full-App Blocking Overlay & Safety Protections | Implemented / Core Tested | `FocusAccessibility.kt` + `BlockingOverlay.kt`; zero idle polling, screen-off pause, per-pkg 60s emergency bypass, `RoleManager` + IME + dialer + settings protection | Must pass all Phase 6 safety tests on physical phone |
-| Daily App Usage Limits, Open Counts & Analytics (`Today` / `7d` / `30d`) | Implemented / Core Tested | `UsageTracker.kt` (`aggregateUsageDetails` duration + open counts) + `usage_daily` table + offline `ACTION_SEND` study summary share | Real device UsageStats accuracy verification |
-| Recurring Focus Schedules (Daytime & Overnight) | Implemented / Core Tested | Material 3 `TimePicker` UI + `Schedule` overnight boundary tests in `RulesTest.kt` | Device background/midnight/OEM verification |
-| Study Tasks (Priority & Subject), Subjects, Multi-Exam Countdown & 7-Day Strip | Implemented / Core Tested | SQLite v3 schema (`onUpgrade` 1->2->3 migration), Material 3 `DatePickerDialog`, 7-day calendar strip | Physical device persistence verification |
-| Virtual Focus Garden & Real DB Achievements | Implemented / Core Tested | `gardenSummary` & `calculateStreak` tested in `RulesTest.kt`; 7 real DB-earned achievements | Physical device visual verification |
-| 3 Offline Ambient Sounds (`Soft Rain`, `Forest Wind`, `Warm Hum`) | Implemented / Compiled | `AmbientAudio.kt` (WAV + lightweight `AudioTrack` synthesis); stops when backgrounded | Real audio playback & interruption verification |
-| English & Hindi (`values-hi`) Localization + In-App Switcher | Implemented / Compiled | `LocaleHelper.kt` + `bundle.language.enableSplit = false` + localized `FocusAccessibility` overlay + `<plurals>` (`0` lint warnings) | Manual UI inspection in Hindi on phone |
-| Home-Screen Widget (`AppWidgetProvider`) | Implemented / Compiled | `FocusWidgetProvider.kt`; updates on session start/finish | Launcher placement & tap test on phone |
+| Centralized Multi-Mode Engine (24 Local + Group Study Future) | Implemented / Core Tested | `ModeCatalog` & `ModePolicyEngine` in `core/ModeEngine.kt`; single `FocusAccessibility` evaluator (`ModeAndSafetyTest.kt` passes) | Physical phone multi-mode & conflict tests |
+| Custom Modes (Name, Icon, Duration, App/Domain Lists, Strictness, DND) | Implemented / Compiled | `ModesScreen.kt` + SQLite v4 `modes` table (`Store.kt`) | Physical UI customization check |
+| Kids Mode (Dedicated Ad-Free UI, Allowlist, Bedtime & School Schedules) | Implemented / Core Tested | `KidsModeScreen.kt` + `KidsPolicyConfig` (`Kids` safety cannot be overridden by adult modes or expired credits) | Physical device Kids lock & reboot test |
+| Parent Area (PBKDF2 PIN, Lockout Rate-Limit, Recovery Key, Biometrics) | Implemented / Compiled | `SecureVault.kt` (`PBKDF2WithHmacSHA256` + Keystore AES-GCM + exponential cooldown) + API 28+ `BiometricPrompt` + Family Link guide | Device Keystore & BiometricPrompt test |
+| Official YouTube Kids Redirect & Guided Setup | Implemented / Core Tested | `BlockingOverlay.buildKidsYouTubeRedirect` + `YOUTUBE_KIDS_PKG` detection + `KIDS_YOUTUBE_REDIRECT` core test | Live YouTube Kids launch & web fallback test |
+| Focus Timer, Stopwatch, Auto-Pomodoro & Ambient Audio | Implemented / Core Tested | `ActiveModeClock` pause/resume + stopwatch + reboot fallback (`ModeAndSafetyTest.kt`) + 3 offline sounds | Physical stopwatch/reboot/audio check |
+| Quick Settings Tile, Floating Timer Pill, DND & Reduced Motion | Implemented / Compiled | `FocusQuickTileService.kt`, `BlockingOverlay.buildFloatingPill`, `DndHelper.kt`, `reduce_motion` support | Live Quick Settings tile & DND permission check |
+| Planner (Calendar, Chapters, Auto Timetable, Tasks, Exams, Schedules) | Implemented / Core Tested | `generateStudyTimetable` (`ModeAndSafetyTest.kt`), `chapters` table, M3 Date/Time pickers | Device persistence & midnight checks |
+| Insights (28-Day Heatmap, Adult Distraction Insights, Garden, Share) | Implemented / Core Tested | `StatsScreen.kt`, real SQLite queries only, adult-gated distraction card, `Intent.ACTION_SEND` | Real device usage-count check |
+| Local JSON Backup & Restore + EN/HI Localization + Home Widget | Implemented / Compiled | SAF JSON export/import in `MoreScreen.kt` (excludes secrets), `values-hi` full coverage, `FocusWidgetProvider` | Phone SAF backup & Hindi layout review |
 
-## 2. Experimental Features (Must Verify on Physical Phone Before Selling)
+## 2. Experimental Content & Web Filters (Must Verify on Physical Phone)
 
 | Feature | Status | Caveat / Risk |
 |---|---|---|
-| Instagram Reels, YouTube Shorts & Facebook Reels Blocking | Experimental / Core Tested | Resource-ID heuristics (`shortVideo`); disable or hide before release if broken on current Play Store app versions |
-| Browser Website Domain Blocking | Experimental / Core Tested | Address-bar view-ID heuristic (`extractBrowserHost` tested in `RulesTest.kt`); not a VPN; incognito/private tabs or hidden toolbars may bypass |
+| YouTube Study Mode (Approved Channels/Videos/Playlists + Experimental Feed/Comments Filters) | Experimental / Core Tested | `YouTubeAndBrowser.kt` URL parsing & curated links verified; Home/Explore/Comments view-ID hiding depends on Play Store YouTube versions |
+| Browser Study Allowlist & Safe Browsing Categories | Experimental / Core Tested | URL-bar matching across 9 supported browsers + unsupported browser warning; performs **no** HTTPS MITM interception |
+| Instagram Reels, YouTube Shorts & Facebook Reels Blocking | Experimental / Core Tested | Resource-ID heuristics (`shortVideo`); hide or refine if broken on live app versions |
 
-## 3. Monetization, Security & Infrastructure
+## 3. Monetization, Child Safety & Infrastructure
 
 | Feature | Status | Evidence & Notes | Production Blocker? |
 |---|---|---|---|
-| Keystore AES-256-GCM Protected Installation Secret | Implemented / Compiled | `SecureVault.kt` encrypts 64-hex token in `stillfocus_vault` + migrates legacy prefs | Device Keystore verification |
-| Durable Crash-Safe Spend Recovery & Idempotent `/refund` | Implemented / Backend Tested | `pending_spends` SQLite state machine + `/spend/status` + `/refund` tested in `routes.test.mjs` & `db.test.mjs` | Live Worker + device kill-between-debit-and-start test |
-| Google Play Monthly Subscription (`stillfocus_monthly`, proposed ₹15/mo) | Implemented / Backend Tested | Billing `8.3.0` (`enablePrepaidPlans`); live Play price display; backend `subscriptionsv2` verification & 5m cache | Play Console account, INR 15 price availability check, license testing |
-| Cross-Reinstall Subscription Ownership Transfer | Implemented / Backend Tested | `/purchase` (`restore: true`) transfers ownership with 3-rebind/30d limit; tested in `routes.test.mjs` | End-to-end Play license testing |
-| Optional Rewarded Ad (+60 planned min, 18+ gate, UMP, SSV) | Implemented / Backend Tested | AdMob `24.7.0` + UMP `3.2.0`; waits for `MobileAds.initialize`; blocked during active sessions; SSV ECDSA raw/encoded tested | AdMob account, UMP live geography test, live SSV callback test |
-| Cloudflare Worker + D1 Schema (`0001_init.sql` + `0002_hardening.sql`) | Implemented / Locally Tested | Privacy-preserving IP/install rate limits, ghost-write avoidance on `/state`; 7/7 Node tests pass | Cloudflare account deployment & live Wrangler runtime check |
-| Local + Remote Data Deletion | Implemented / Backend Tested | Wipes local SQLite + Keystore vault + remote D1 `installs` cascade | Live device + Worker test |
-| Website (`index.html`, `privacy.html`, `terms.html`) & GitHub CI | Authored / Updated | Responsive light/dark site; legal drafts contain `[OPERATOR_NAME]`/`[SUPPORT_EMAIL]` placeholders | Owner legal details + Cloudflare/GitHub Pages hosting |
-| Release ProGuard/R8 & Signed AAB Configuration | Configured / Guarded | `isMinifyEnabled = true`, `proguard-rules.pro`; intentionally blocked by `checkProductionConfig` until live IDs set | Upload keystore + live config + Play App Signing |
-
-## 4. Intentionally Deferred Features (Out of v0.1.0 Scope)
-
-- Cloud cross-device study history sync
-- Multiplayer study rooms / leaderboards
-- YouTube channel-level allowlist
-- AI chat / runtime LLM tutor (avoids paid API costs)
-- iOS version, custom admin web panel, Firebase Crashlytics, referral codes
+| Ad-Free Child / Unknown-Age SDK Isolation & Neutral Age Profile | Implemented / Core Tested | `UserAgeContext` defaults to `UNKNOWN`; `Monetization.childSafeIsolated` blocks `MobileAds.initialize`, UMP, rewarded ads, and billing in child/Kids contexts | Physical Play & AdMob gate test; Families Policy review |
+| Keystore Vault, Play Monthly Sub (₹15/mo proposed) & 18+ Rewarded Ad (+60m) | Implemented / Backend Tested | Billing `8.3.0`, crash recovery `pending_spends`, SSV ECDSA verification (`7/7` backend Node tests pass) | Cloudflare deploy, Play Console & AdMob setup |
+| Release ProGuard/R8 & Signed AAB Configuration | Configured / Guarded | `FocusQuickTileService` + manifest classes kept in `proguard-rules.pro`; guarded by `checkProductionConfig` | Live API/AdMob IDs + upload keystore |

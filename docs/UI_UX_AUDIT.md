@@ -1,20 +1,16 @@
-# UI/UX & Accessibility Audit
+# FocusUp V2 — UI/UX & Accessibility Audit
 
-## Implemented Visual & Interaction Improvements
+## 1. Implemented V2 Experience & Visual Architecture
+- **Calm Botanical Design System (`Theme.kt`, `FocusComponents.kt`):** Preserves FocusUp's light warm-paper (`#F5F6F0`, `#1E5641`) and dark night-canopy (`#0C1713`, `#AEE0AD`) tokens with edge-to-edge system bar contrast.
+- **Modes Dashboard (`ModesScreen.kt`):** Clean 25-mode gallery with search bar, category chips (`All`, `Favorites`, `Study`, `Detox`, `Wellbeing`, `Work`, `Family`, `Safety`, `Custom`), custom mode builder, favorite stars, one-tap activation, customize modal, active mode pause/resume banner, and clear `Group Study Mode (Future)` disclosure.
+- **Dedicated Child-Friendly Kids Mode (`KidsAndParentScreen.kt`):** Replaces the bottom bar cleanly when Kids Mode is active; shows parent-approved app cards with launcher icons, YouTube Kids guided launch card, daily limit meters, zero ads, and PIN/biometric parent unlock.
+- **Professional Parent Caregiver Area (`KidsAndParentScreen.kt`):** Rate-limited salted PIN setup/unlock, offline recovery code, optional API 28+ BiometricPrompt, neutral Age Profile selector, YouTube Kids + Family Link guided setup, temporary 15m app exceptions, School-Time & Bedtime TimePickers, and permission health indicators.
+- **Shield & Focus Upgrades (`BlockScreen.kt`, `FocusScreen.kt`, `PlanScreen.kt`, `StatsScreen.kt`, `MoreScreen.kt`):**
+  - 4-subtab Shield (`Apps`, `Shorts & Web / Safe Browsing`, `YT Study`, `Kids / Parent`)
+  - Stopwatch toggle + `reduceMotion` aura control + tabular numerals (`tnum`)
+  - Subject Chapters + Deterministic Study Timetable generator + 7-day calendar strip
+  - 28-Day Focus Heatmap + adult-only distraction insights + local JSON backup/restore via Android SAF
 
-- **Color & Theme System (`ui/theme/Theme.kt`):** Original calm botanical palette (Light: `#F5F6F0` warm paper, `#1E5641` forest primary, `#B47B38` amber accent; Dark: `#0C1713` night canopy, `#AEE0AD` mint, `#E6B87A` lantern gold) with dynamic `enableEdgeToEdge()` status/navigation bar contrast.
-- **Typography & Timer Readability (`FocusScreen.kt`):** Tabular numerals (`fontFeatureSettings = "tnum"`) prevent digit jitter every second during countdowns.
-- **Custom Canvas Visualizations (`FocusComponents.kt`):**
-  - `FocusRing`: animated progress sweep arc, breathing halo during active sessions, and 60 radial minute ticks.
-  - `GardenIllustration`: multi-stage seed → sprout → sapling → tree → grove artwork driven by real completed study minutes.
-- **Responsive & Large-Font Safe Layouts:**
-  - `BoxWithConstraints` switches `FocusScreen` into a two-pane landscape layout on screens `>= 600.dp`.
-  - `FlowRow` wraps duration chips, weekday chips, filter chips, and achievement badges cleanly on narrow `< 360dp` screens and large accessibility font scaling.
-  - `BlockingOverlay` wraps its content in a `ScrollView` so all 3 safety/return buttons stay reachable in landscape or 200% font scale.
-- **Micro-Interactions & Haptics:** `AnimatedContent` tab transitions, `AnimatedVisibility` expandable app controls & notices, breathing halo animations, and `LocalHapticFeedback` on presets, switches, and focus start.
-- **TalkBack & Semantics:** Merged row semantics (`Role.Switch`, minimum `48.dp` touch targets), `LiveRegionMode.Polite` on active timer display, chart bar `contentDescription`, and garden summary descriptions.
-
-## Visual Inspection Status (Before / After Screenshots)
-
-- **Code-level Compose & Lint audit:** Complete (`0` lint errors, `0` accessibility/resource/SmallSp/UnusedAttribute warnings).
-- **Actual phone screenshot capture & visual review:** **PENDING** — no physical Android device is connected via ADB yet. Once connected in Phase 6, capture and inspect screenshots of Onboarding, Focus (idle + active + landscape), Block (Apps + Mindful Pause + Shorts/Web), Plan (Calendar + Date/Time pickers), Stats (Garden + Chart + Screen Time), More (Dark + Hindi), Blocking Overlay, and Home Widget.
+## 2. Visual Screenshot & TalkBack Review Status
+- **Code/Compose/Resource Lint Check:** Verified cleanly locally (see `docs/VERIFICATION.md`).
+- **Real Phone Screenshots & Visual Inspection:** **PENDING PHYSICAL DEVICE** (`adb devices -l` empty; screenshots will be captured across all V2 screens, Kids Mode, Parent Area, Dark Mode, Hindi UI, and overlays immediately after connecting phone).
