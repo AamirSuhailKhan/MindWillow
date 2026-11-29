@@ -39,12 +39,7 @@
     <!-- Navigation -->
     <string name="nav_focus">फ़ोकस</string>
     <string name="nav_plan">योजना</string>
-    <string name="nav_stats">आँकड़े</string>
-    <string name="nav_more">अधिक</string>
     <string name="space_focus">आपका स्थान</string>
-    <string name="space_block">सीमाएँ</string>
-    <string name="space_plan">अध्ययन योजना</string>
-    <string name="space_stats">आपकी प्रगति</string>
     <string name="space_more">प्राथमिकताएँ</string>
 
     <!-- Onboarding -->
@@ -68,7 +63,6 @@
     <string name="focus_setup_blocking_cta">ब्लॉकिंग सेट करें</string>
     <string name="focus_deep_work">गहन अध्ययन</string>
     <string name="focus_break_label">विश्राम</string>
-    <string name="focus_ready">जब आप तैयार हों</string>
     <plurals name="focus_duration_fmt">
         <item quantity="one">अवधि: %1$d मिनट</item>
         <item quantity="other">अवधि: %1$d मिनट</item>
@@ -105,19 +99,11 @@
     <string name="sound_rain">हल्की बारिश</string>
     <string name="sound_wind">जंगल की हवा</string>
     <string name="sound_brown">शांत अध्ययन ध्वनि</string>
-    <string name="stat_focus_today">आज का फ़ोकस</string>
-    <string name="stat_boundaries">ऐप सीमाएँ</string>
-    <string name="daily_goal_fmt">दैनिक लक्ष्य · %1$d / %2$d मि</string>
-    <plurals name="leaves_today_fmt">
-        <item quantity="one">आज %1$d पत्ती उगी · प्रति 25 मि 1 पत्ती</item>
-        <item quantity="other">आज %1$d पत्तियाँ उगीं · प्रति 25 मि 1 पत्ती</item>
-    </plurals>
     <string name="notice_session_started">सत्र शुरू हो गया</string>
     <string name="notice_insufficient_credits">पर्याप्त प्रीमियम मिनट नहीं हैं। अनलॉक करने के लिए अधिक टैब खोलें।</string>
     <string name="notice_session_failed">सत्र शुरू नहीं हो सका</string>
     <string name="notice_invalid_schedule">अमान्य समय सीमा</string>
     <string name="notice_invalid_code">अमान्य 64-अक्षर एक्सेस कोड</string>
-    <string name="notice_remote_delete_failed">रिमोट डेटा हटाना विफल; ऑनलाइन पुनः प्रयास करें।</string>
     <string name="block_today_fmt">आज %1$dमि</string>
     <plurals name="block_today_opens_fmt">
         <item quantity="one">आज %1$dमि · %2$d बार खुला</item>
@@ -144,12 +130,7 @@
     <string name="recovery_refund">क्रेडिट वापस लें</string>
 
     <!-- Block -->
-    <string name="block_headline">अपने ध्यान की रक्षा करें।</string>
-    <string name="block_service_on">ब्लॉकिंग सेवा सक्रिय है</string>
     <string name="block_service_off">ब्लॉकिंग सेवा बंद है</string>
-    <string name="block_service_cta">एक्सेसिबिलिटी अनुमति प्रबंधित करें</string>
-    <string name="block_usage_on">उपयोग पहुँच सक्रिय है</string>
-    <string name="block_usage_off">दैनिक सीमाओं के लिए उपयोग पहुँच वैकल्पिक है</string>
     <string name="block_usage_cta">उपयोग पहुँच प्रबंधित करें</string>
     <string name="disclosure_title">एक्सेसिबिलिटी प्रकटीकरण</string>
     <string name="disclosure_body">FocusUp आपके डिवाइस पर खुले ऐप्स की पहचान करने और केवल उन्नत सत्रों के दौरान चुने गए शॉर्ट-वीडियो या ब्राउज़र पता बार की पहचान करने के लिए Android एक्सेसिबिलिटी का उपयोग करता है। स्क्रीन डेटा कभी अपलोड नहीं होता। आप इसे कभी भी बंद कर सकते हैं।</string>
@@ -172,10 +153,6 @@
     <string name="selective_save">डोमेन सहेजें</string>
 
     <!-- Plan -->
-    <string name="plan_headline">बेहतर दिन की योजना बनाएँ।</string>
-    <string name="plan_week_title">इस सप्ताह का अध्ययन कैलेंडर</string>
-    <string name="plan_week_no_items">इस दिन कोई शेड्यूल या परीक्षा नहीं है।</string>
-    <string name="plan_tasks">आज के अध्ययन कार्य</string>
     <string name="plan_new_task">नया कार्य</string>
     <string name="plan_add_task">कार्य जोड़ें</string>
     <string name="plan_tasks_empty">अभी कोई कार्य नहीं है। नीचे "+ कार्य जोड़ें" दबाकर अपना पहला लक्ष्य जोड़ें।</string>
@@ -197,8 +174,6 @@
     <string name="plan_exam_passed">समाप्त</string>
     <string name="plan_schedules">नियमित फ़ोकस समय-सारिणी</string>
     <string name="plan_schedules_desc">ब्लॉकिंग सेवा चालू होने पर चुने गए ऐप्स को स्वचालित रूप से रोकता है।</string>
-    <string name="plan_start_time">प्रारंभ समय</string>
-    <string name="plan_end_time">समाप्ति समय</string>
     <string name="plan_add_schedule">शेड्यूल जोड़ें</string>
     <string name="plan_no_schedules">अभी कोई नियमित शेड्यूल नहीं है।</string>
     <string name="ok">ठीक है</string>
@@ -206,16 +181,13 @@
     <string name="delete">हटाएँ</string>
 
     <!-- Stats & Garden -->
-    <string name="stats_headline">प्रगति, पूर्णता नहीं।</string>
     <string name="range_daily">आज</string>
     <string name="range_weekly">7 दिन</string>
     <string name="range_monthly">30 दिन</string>
-    <string name="stat_streak">वर्तमान सिलसिला</string>
     <plurals name="stat_days_fmt">
         <item quantity="one">%1$d दिन</item>
         <item quantity="other">%1$d दिन</item>
     </plurals>
-    <string name="stat_total_focus">कुल फ़ोकस</string>
     <string name="garden_title">फ़ोकस उद्यान</string>
     <string name="garden_stage_seed">सुप्त बीज</string>
     <string name="garden_stage_sprout">नन्हा अंकुर</string>
@@ -234,7 +206,6 @@
     <string name="ach_hours_10">10 घंटे अध्ययन</string>
     <string name="ach_strict_5">5 कठोर जीत</string>
     <string name="ach_tasks_5">5 कार्य पूर्ण</string>
-    <string name="stats_chart_title">फ़ोकस चार्ट</string>
     <string name="stats_subjects_title">विषयवार समय</string>
     <string name="stats_subjects_empty">प्रगति देखने के लिए पहला सत्र पूरा करें।</string>
     <string name="stats_screentime_title">डिवाइस स्क्रीन समय</string>
@@ -292,8 +263,6 @@
     <string name="nav_modes">मोड्स</string>
     <string name="nav_shield">सुरक्षा</string>
     <string name="nav_insights">प्रगति</string>
-    <string name="space_modes">फ़ोकस मोड्स</string>
-    <string name="modes_headline">अपना मोड चुनें।</string>
     <string name="modes_search_hint">मोड खोजें (Study, Kids, Sleep…)</string>
     <string name="modes_active_title">सक्रिय मोड</string>
     <string name="modes_pause">रोकें</string>
@@ -337,7 +306,6 @@
     <string name="yt_study_disclaimer">स्क्रीन पर दिखने वाले YouTube शीर्षक के आधार पर फ़िल्टरिंग। यह निजी खाता डेटा नहीं पढ़ता या विज्ञापन नहीं बदलता। स्थिर अध्ययन के लिए नीचे दिए शॉर्टकट उपयोग करें।</string>
     <string name="safe_browsing_title">सुरक्षित ब्राउज़िंग व वेबसाइट श्रेणियाँ</string>
     <string name="safe_browsing_unsupported">Chrome, Firefox, Edge, Brave, Opera, Samsung Internet और Vivaldi समर्थित हैं। सुरक्षित ब्राउज़िंग सक्रिय होने पर असमर्थित ब्राउज़र रोके जाते हैं। FocusUp पूरी तरह निजी और ऑफ़लाइन रहता है।</string>
-    <string name="focus_stopwatch_toggle">स्टॉपवॉच मोड (बढ़ता समय)</string>
     <string name="plan_timetable_title">स्मार्ट अध्ययन समय-सारिणी</string>
     <string name="plan_timetable_btn">समय-सारिणी बनाएँ</string>
     <string name="plan_chapters_title">विषय अध्याय</string>
@@ -348,7 +316,6 @@
     <string name="pref_reduce_motion">एनिमेशन कम करें</string>
     <string name="pref_backup_export">स्थानीय JSON बैकअप निर्यात करें</string>
     <string name="pref_backup_import">स्थानीय JSON से पुनर्स्थापित करें</string>
-    <string name="block_manage_short">प्रबंधित करें</string>
     <string name="stats_chart_empty">दैनिक रुझान देखने के लिए एक फ़ोकस सत्र पूरा करें।</string>
     <string name="pref_age_adfree_summary">बच्चों और अज्ञात-आयु प्रोफ़ाइल में विज्ञापन व बिलिंग पूरी तरह बंद रहते हैं। मुख्य फ़ोकस, अध्ययन और सुरक्षा उपकरण ऑफ़लाइन मुफ़्त हैं।</string>
     <string name="pref_floating_timer_desc">एक्सेसिबिलिटी सेवा चालू होने पर सक्रिय टाइमर चिप दिखाता है</string>
@@ -632,14 +599,12 @@
     <string name="plan_sanctuary_sub">अपनी पढ़ाई और लक्ष्यों को व्यवस्थित करें।</string>
     <string name="plan_today_label">आज</string>
     <string name="plan_upcoming_exam">आगामी परीक्षा</string>
-    <string name="plan_organize_btn">विषय व शेड्यूल</string>
     <string name="insights_title">मेरी प्रगति</string>
     <string name="insights_sub">अपनी प्रगति समझें और आगे बढ़ें।</string>
     <string name="insights_focus_time">फ़ोकस समय</string>
     <string name="insights_screen_time">स्क्रीन समय</string>
     <string name="insights_weekly_chart">फ़ोकस समय (इस सप्ताह)</string>
     <string name="insights_goals_row">लक्ष्य व फ़ोकस उद्यान</string>
-    <string name="insights_plus_row">सेटिंग्स व FocusUp Plus</string>
     <string name="insights_history_row">सत्र इतिहास</string>
     <string name="insights_settings_cta">सेटिंग्स व Plus</string>
     <string name="insights_back_overview">प्रगति पर लौटें</string>

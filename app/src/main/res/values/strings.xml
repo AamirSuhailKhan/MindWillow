@@ -39,12 +39,7 @@
     <!-- Navigation -->
     <string name="nav_focus">Focus</string>
     <string name="nav_plan">Plan</string>
-    <string name="nav_stats">Stats</string>
-    <string name="nav_more">More</string>
     <string name="space_focus">YOUR SPACE</string>
-    <string name="space_block">BOUNDARIES</string>
-    <string name="space_plan">STUDY PLAN</string>
-    <string name="space_stats">YOUR PROGRESS</string>
     <string name="space_more">PREFERENCES</string>
 
     <!-- Onboarding -->
@@ -68,7 +63,6 @@
     <string name="focus_setup_blocking_cta">Set up blocking</string>
     <string name="focus_deep_work">DEEP WORK</string>
     <string name="focus_break_label">BREAK</string>
-    <string name="focus_ready">Ready when you are</string>
     <plurals name="focus_duration_fmt">
         <item quantity="one">Duration: %1$d minute</item>
         <item quantity="other">Duration: %1$d minutes</item>
@@ -105,19 +99,11 @@
     <string name="sound_rain">Soft Rain</string>
     <string name="sound_wind">Forest Wind</string>
     <string name="sound_brown">Warm Study Hum</string>
-    <string name="stat_focus_today">Focus today</string>
-    <string name="stat_boundaries">App boundaries</string>
-    <string name="daily_goal_fmt">Daily goal · %1$d / %2$d min</string>
-    <plurals name="leaves_today_fmt">
-        <item quantity="one">%1$d leaf grown today · 1 leaf per 25 min</item>
-        <item quantity="other">%1$d leaves grown today · 1 leaf per 25 min</item>
-    </plurals>
     <string name="notice_session_started">Session started</string>
     <string name="notice_insufficient_credits">Not enough premium minutes. Open More to unlock.</string>
     <string name="notice_session_failed">Could not start session</string>
     <string name="notice_invalid_schedule">Invalid schedule range</string>
     <string name="notice_invalid_code">Invalid 64-character access code</string>
-    <string name="notice_remote_delete_failed">Remote deletion failed; retry online.</string>
     <string name="block_today_fmt">%1$dm today</string>
     <plurals name="block_today_opens_fmt">
         <item quantity="one">%1$dm today · %2$d open</item>
@@ -144,12 +130,7 @@
     <string name="recovery_refund">Refund credits</string>
 
     <!-- Block -->
-    <string name="block_headline">Protect your attention.</string>
-    <string name="block_service_on">Blocking service active</string>
     <string name="block_service_off">Blocking service off</string>
-    <string name="block_service_cta">Manage accessibility permission</string>
-    <string name="block_usage_on">Usage access active</string>
-    <string name="block_usage_off">Usage access optional for daily limits</string>
     <string name="block_usage_cta">Manage usage access</string>
     <string name="disclosure_title">Accessibility disclosure</string>
     <string name="disclosure_body">FocusUp uses Android accessibility events on your device to identify foreground apps and, only during advanced sessions, supported short-video screen IDs or browser address fields. Screen content is never uploaded or used for ads. You can decline, revoke permission, or uninstall anytime.</string>
@@ -172,10 +153,6 @@
     <string name="selective_save">Save domains</string>
 
     <!-- Plan -->
-    <string name="plan_headline">Plan a better day.</string>
-    <string name="plan_week_title">This week\'s study calendar</string>
-    <string name="plan_week_no_items">No scheduled blocks or exams on this day.</string>
-    <string name="plan_tasks">Today\'s study tasks</string>
     <string name="plan_new_task">New task</string>
     <string name="plan_add_task">Add task</string>
     <string name="plan_tasks_empty">No tasks yet. Tap + Add task below to plan your day.</string>
@@ -197,8 +174,6 @@
     <string name="plan_exam_passed">Passed</string>
     <string name="plan_schedules">Recurring focus schedules</string>
     <string name="plan_schedules_desc">Enforces your selected app boundaries automatically when blocking service is on.</string>
-    <string name="plan_start_time">Start time</string>
-    <string name="plan_end_time">End time</string>
     <string name="plan_add_schedule">Add schedule</string>
     <string name="plan_no_schedules">No recurring schedules yet.</string>
     <string name="ok">OK</string>
@@ -206,16 +181,13 @@
     <string name="delete">Delete</string>
 
     <!-- Stats & Garden -->
-    <string name="stats_headline">Progress, not perfection.</string>
     <string name="range_daily">Today</string>
     <string name="range_weekly">7 Days</string>
     <string name="range_monthly">30 Days</string>
-    <string name="stat_streak">Current streak</string>
     <plurals name="stat_days_fmt">
         <item quantity="one">%1$d day</item>
         <item quantity="other">%1$d days</item>
     </plurals>
-    <string name="stat_total_focus">Focused time</string>
     <string name="garden_title">Focus Garden</string>
     <string name="garden_stage_seed">Dormant Seed</string>
     <string name="garden_stage_sprout">Fresh Sprout</string>
@@ -234,7 +206,6 @@
     <string name="ach_hours_10">10 Study Hours</string>
     <string name="ach_strict_5">5 Strict Wins</string>
     <string name="ach_tasks_5">5 Tasks Done</string>
-    <string name="stats_chart_title">Focus chart</string>
     <string name="stats_subjects_title">Subject totals</string>
     <string name="stats_subjects_empty">Finish your first session to see subject totals.</string>
     <string name="stats_screentime_title">Device screen time</string>
@@ -292,8 +263,6 @@
     <string name="nav_modes">Modes</string>
     <string name="nav_shield">Shield</string>
     <string name="nav_insights">Insights</string>
-    <string name="space_modes">FOCUS MODES</string>
-    <string name="modes_headline">Choose your mode.</string>
     <string name="modes_search_hint">Search modes (Study, Kids, Sleep…)</string>
     <string name="modes_active_title">Active Mode</string>
     <string name="modes_pause">Pause</string>
@@ -337,7 +306,6 @@
     <string name="yt_study_disclaimer">Best-effort filtering based on visible YouTube titles and screen layout. Never reads private account data or alters ads. Use curated shortcuts below for reliable study.</string>
     <string name="safe_browsing_title">Safe Browsing &amp; Browser Categories</string>
     <string name="safe_browsing_unsupported">Works on Chrome, Firefox, Edge, Brave, Opera, Samsung Internet &amp; Vivaldi. Unsupported browsers are paused when Safe Browsing or Study Allowlist is active. FocusUp stays completely private on your device.</string>
-    <string name="focus_stopwatch_toggle">Stopwatch mode (count up)</string>
     <string name="plan_timetable_title">Smart Study Timetable</string>
     <string name="plan_timetable_btn">Generate study timetable</string>
     <string name="plan_chapters_title">Subject Chapters</string>
@@ -348,7 +316,6 @@
     <string name="pref_reduce_motion">Reduce visual motion</string>
     <string name="pref_backup_export">Export local JSON backup</string>
     <string name="pref_backup_import">Restore from local JSON</string>
-    <string name="block_manage_short">Manage</string>
     <string name="stats_chart_empty">Complete a focus session to see your daily trend.</string>
     <string name="pref_age_adfree_summary">Child and unknown-age profiles stay strictly ad-free with billing hidden. Essential focus, study planner, and child safety tools remain free offline.</string>
     <string name="pref_floating_timer_desc">Displays active countdown chip when accessibility service is enabled</string>
@@ -632,14 +599,12 @@
     <string name="plan_sanctuary_sub">Organise your study and goals.</string>
     <string name="plan_today_label">Today</string>
     <string name="plan_upcoming_exam">Upcoming exam</string>
-    <string name="plan_organize_btn">Subjects &amp; schedules</string>
     <string name="insights_title">My Insights</string>
     <string name="insights_sub">Understand your progress and grow.</string>
     <string name="insights_focus_time">Focus time</string>
     <string name="insights_screen_time">Screen time</string>
     <string name="insights_weekly_chart">Focus time (this week)</string>
     <string name="insights_goals_row">Goals &amp; Focus Garden</string>
-    <string name="insights_plus_row">Settings &amp; FocusUp Plus</string>
     <string name="insights_history_row">Session history</string>
     <string name="insights_settings_cta">Settings &amp; Plus</string>
     <string name="insights_back_overview">Back to Insights</string>

@@ -12,7 +12,9 @@ import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Process
+import android.util.LruCache
 import androidx.core.graphics.createBitmap
+import androidx.core.graphics.scale
 import com.stillfocus.core.AppPickCategory
 import com.stillfocus.core.ModeCatalog
 import com.stillfocus.core.RawUsageEvent
@@ -20,7 +22,6 @@ import com.stillfocus.core.aggregateUsageDetails
 import com.stillfocus.core.safePackage
 import java.time.LocalDate
 import java.time.ZoneId
-import java.util.concurrent.ConcurrentHashMap
 
 data class InstalledAppInfo(
     val pkg: String,
@@ -34,27 +35,61 @@ data class AppUsageInfo(
     val launches: Int = 0
 )
 
+/**
+ * Bounded, density-aware LRU cache for app launcher icons so heavy multi-hundred-app scrolling
+ * cannot retain unbounded uncompressed bitmaps on heap.
+ */
 object AppIconCache {
-    private val cache = ConcurrentHashMap<String, Bitmap?>()
+    private const val MAX_CACHE_KB = 6 * 1024 // 6 MB cap across cached scaled icons
 
-    fun getBitmap(context: Context, pkg: String, sizePx: Int = 96): Bitmap? {
-        cache[pkg]?.let { return it }
+    private val cache = object : LruCache<String, Bitmap>(MAX_CACHE_KB) {
+        override fun sizeOf(key: String, value: Bitmap): Int =
+            (value.allocationByteCount / 1024).coerceAtLeast(1)
+    }
+
+    fun getBitmap(context: Context, pkg: String, sizePx: Int = 0): Bitmap? {
+        cache.get(pkg)?.let { return it }
         val drawable: Drawable = runCatching {
             context.packageManager.getApplicationIcon(pkg)
         }.getOrNull() ?: return null
-        val bmp = drawableToBitmap(drawable, sizePx)
-        cache[pkg] = bmp
+        val targetPx = if (sizePx > 0) sizePx else {
+            (44f * context.resources.displayMetrics.density).toInt().coerceIn(64, 144)
+        }
+        val bmp = drawableToBitmap(drawable, targetPx)
+        cache.put(pkg, bmp)
         return bmp
+    }
+
+    fun trim(targetFractionPercent: Int = 50) {
+        if (targetFractionPercent <= 0) {
+            cache.evictAll()
+        } else {
+            val targetKb = (cache.maxSize() * targetFractionPercent.coerceIn(1, 100)) / 100
+            cache.trimToSize(targetKb)
+        }
+    }
+
+    fun clear() {
+        cache.evictAll()
+    }
+
+    internal fun scaleDimensions(width: Int, height: Int, maxSizePx: Int): Pair<Int, Int> {
+        val safeMax = maxSizePx.coerceAtLeast(16)
+        val w = width.takeIf { it > 0 } ?: safeMax
+        val h = height.takeIf { it > 0 } ?: safeMax
+        if (w <= safeMax && h <= safeMax) return w to h
+        val ratio = minOf(safeMax.toFloat() / w, safeMax.toFloat() / h)
+        return (w * ratio).toInt().coerceAtLeast(1) to (h * ratio).toInt().coerceAtLeast(1)
     }
 
     private fun drawableToBitmap(drawable: Drawable, sizePx: Int): Bitmap {
         if (drawable is BitmapDrawable && drawable.bitmap != null) {
-            return drawable.bitmap
+            val src = drawable.bitmap
+            val (scaledW, scaledH) = scaleDimensions(src.width, src.height, sizePx)
+            return if (src.width == scaledW && src.height == scaledH) src
+            else src.scale(scaledW, scaledH)
         }
-        val width = drawable.intrinsicWidth.takeIf { it > 0 } ?: sizePx
-        val height = drawable.intrinsicHeight.takeIf { it > 0 } ?: sizePx
-        val scaledW = minOf(width, sizePx)
-        val scaledH = minOf(height, sizePx)
+        val (scaledW, scaledH) = scaleDimensions(drawable.intrinsicWidth, drawable.intrinsicHeight, sizePx)
         val bitmap = createBitmap(scaledW, scaledH)
         val canvas = Canvas(bitmap)
         drawable.setBounds(0, 0, scaledW, scaledH)
@@ -83,11 +118,7 @@ object UsageTracker {
         return resolved
             .map {
                 val pkg = it.activityInfo.packageName
-                val androidCat = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    it.activityInfo.applicationInfo.category
-                } else {
-                    -1
-                }
+                val androidCat = it.activityInfo.applicationInfo.category
                 InstalledAppInfo(
                     pkg = pkg,
                     label = it.loadLabel(pm).toString().trim(),

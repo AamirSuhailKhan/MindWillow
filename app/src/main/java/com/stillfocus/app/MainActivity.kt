@@ -133,8 +133,8 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         resumeTick++
         if (::store.isInitialized) {
-            store.refreshSnapshotAsync()
-            store.refreshAppsAndUsageAsync()
+            store.refreshSnapshotAsync(force = false)
+            store.refreshAppsAndUsageAsync(force = false)
         }
         if (::money.isInitialized && !money.childSafeIsolated) {
             money.refresh()
@@ -281,8 +281,15 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        val permitted = remember(resumeTick, tick / 3000L) { hasBlocking(this) }
-        val usageAllowed = remember(resumeTick, tick / 3000L) { hasUsage(this) }
+        var permPollTick by remember { mutableIntStateOf(0) }
+        val permitted = remember(resumeTick, permPollTick) { hasBlocking(this) }
+        val usageAllowed = remember(resumeTick, permPollTick) { hasUsage(this) }
+        LaunchedEffect(permitted, usageAllowed, permPollTick) {
+            if (!permitted || !usageAllowed) {
+                delay(5000L)
+                permPollTick++
+            }
+        }
         val density = LocalDensity.current
         @OptIn(ExperimentalLayoutApi::class)
         val imeVisible = WindowInsets.isImeVisible

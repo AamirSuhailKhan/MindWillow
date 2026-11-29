@@ -270,10 +270,14 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
     private var lastNaturalFocusEventId = 0L
     private var lastNaturalFocusSubject: String? = null
     private var reconcilingExpired = false
+    @Volatile private var lastAppsRefreshElapsed = 0L
+    @Volatile private var lastSnapshotElapsed = 0L
+    @Volatile private var usageHistoryBackfilled = false
 
     init {
         setWriteAheadLoggingEnabled(true)
-        refreshSnapshotAsync()
+        lastSnapshotElapsed = SystemClock.elapsedRealtime()
+        refreshSnapshotAsync(force = true)
     }
 
     override fun onConfigure(db: SQLiteDatabase) {
@@ -425,11 +429,20 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         db.execSQL("INSERT OR IGNORE INTO parent_config(id) VALUES (1)")
     }
 
-    fun refreshSnapshotAsync() {
+    fun refreshSnapshotAsync(force: Boolean = true) {
+        val now = SystemClock.elapsedRealtime()
+        if (!force && now - lastSnapshotElapsed < 1_500L) return
+        lastSnapshotElapsed = now
         ioScope.launch { emitSnapshot() }
     }
 
-    fun refreshAppsAndUsageAsync() {
+    fun refreshAppsAndUsageAsync(force: Boolean = false) {
+        val now = SystemClock.elapsedRealtime()
+        if (!force && _installedApps.value.isNotEmpty() && now - lastAppsRefreshElapsed < 30_000L) {
+            ioScope.launch { refreshUsageNow() }
+            return
+        }
+        lastAppsRefreshElapsed = now
         ioScope.launch {
             val safe = protectedPackages(appContext)
             _installedApps.value = UsageTracker.loadInstalledApps(appContext, safe)
@@ -445,7 +458,8 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         if (list.isNotEmpty()) {
             persistDailyUsageSnapshot(today.toString(), list)
         }
-        if (UsageTracker.hasUsageAccess(appContext)) {
+        if (!usageHistoryBackfilled && UsageTracker.hasUsageAccess(appContext)) {
+            usageHistoryBackfilled = true
             for (daysAgo in 1L..6L) {
                 val day = today.minusDays(daysAgo)
                 val dayStr = day.toString()
