@@ -1,18 +1,14 @@
-PASS timer monotonic
-PASS timer expires
-PASS reboot wall fallback
-PASS negative wall shift bounded
-PASS overnight Monday
-PASS overnight Tuesday
-PASS end exclusive
-PASS wrong day
-PASS domain subdomain
-PASS domain suffix attack
-PASS phone protected
-PASS settings protected
-PASS selected block
-PASS not selected allowed
-PASS limit only
-PASS shorts matching
-PASS normal player not matched
-17 checks passed
+﻿> Task :core:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :core:processResources NO-SOURCE
+> Task :core:processTestResources NO-SOURCE
+> Task :core:compileKotlin
+> Task :core:compileJava NO-SOURCE
+> Task :core:classes UP-TO-DATE
+> Task :core:jar
+> Task :core:compileTestKotlin
+> Task :core:compileTestJava NO-SOURCE
+> Task :core:testClasses UP-TO-DATE
+> Task :core:test
+
+BUILD SUCCESSFUL in 13s
+4 actionable tasks: 4 executed

@@ -11,7 +11,7 @@ npm test
 npx wrangler login
 npx wrangler d1 create stillfocus
 ```
-Copy `wrangler.toml.example` to `wrangler.toml` (git-ignored) and fill your D1 `database_id`, `PACKAGE_NAME`, `PRODUCT_ID`, and production `ADMOB_REWARDED_ID`. Apply **both** migrations (`0001_init.sql` and `0002_hardening.sql`):
+Copy `wrangler.toml.example` to `wrangler.toml` (git-ignored) and fill your D1 `database_id`, `PACKAGE_NAME`, `PRODUCT_ID`, and production `ADMOB_REWARDED_ID`. Apply **all three** migrations (`0001_init.sql`, `0002_hardening.sql`, and `0003_duration_contract.sql`):
 ```powershell
 npx wrangler d1 migrations apply stillfocus --local
 npx wrangler dev
@@ -43,7 +43,7 @@ ADMOB_APP_ID=ca-app-pub-YOUR_PUBLISHER~YOUR_APP
 ADMOB_REWARDED_ID=ca-app-pub-YOUR_PUBLISHER/YOUR_UNIT
 PLAY_PRODUCT_ID=stillfocus_monthly
 ```
-`preReleaseBuild` (`checkProductionConfig`) blocks release builds until HTTPS `API_URL` and non-sample AdMob IDs are set. Then build the signed release AAB via Android Studio (**Build > Generate Signed Bundle / APK > Android App Bundle**), enable Play App Signing, back up your upload keystore offline, and run `.\gradlew.bat :app:lintRelease`.
+`preMonetizedReleaseBuild` (`checkProductionConfig`) blocks public monetized release builds until HTTPS `API_URL` and non-sample AdMob IDs are set. Choose `adfreeRelease` (zero advertising/UMP SDKs) or `monetizedRelease` (adult-gated AdMob + Play Billing) via Android Studio (**Build > Generate Signed Bundle / APK > Android App Bundle**), enable Play App Signing, back up your upload keystore offline, and run `.\gradlew.bat :app:lintAdfreeDebug :app:lintMonetizedDebug`.
 
 ## 6. Website, Policy & Closed Testing
 Update `[OPERATOR_NAME]`, `[SUPPORT_EMAIL]`, and `[EFFECTIVE_DATE]` in `website/` and host static files on Cloudflare Pages or GitHub Pages (free tier). Add `app-ads.txt` if required by AdMob. Complete Play Console Accessibility declaration video (showing explicit disclosure and user control; never represent FocusUp as a disability tool), Data Safety, and closed testing (12 testers for 14 days if required on personal accounts).

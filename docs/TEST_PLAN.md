@@ -1,11 +1,11 @@
-# Acceptance and Launch Gate Checklist
+# FocusUp V2.2 — Acceptance and Launch Gate Checklist
 
-Record device model, Android version, app version, permission state, steps, expected/actual output, and pass/fail for every item. Never mark unexecuted tests as passed.
+Record device model, Android version, app version (`2.2.0` / `versionCode=3`), permission state, steps, expected/actual output, and pass/fail for every item. Never mark unexecuted tests as passed.
 
-## 1. Build and Installation
-- [x] JDK 17 + Android SDK API 36 + Gradle 8.13 wrapper verified locally (`798f656`).
-- [x] `:core:test` (`RulesTest` 7/7 + `ModeAndSafetyTest` 6/6 = 13/13 JUnit 5 tests), `:app:testDebugUnitTest` (`AppLogicTest` 8/8 JUnit 4 tests), `:app:assembleDebug`, `:app:lintDebug` (0 errors, 8 optional dependency warnings), and `backend/test/*.test.mjs` (7/7 tests) pass locally.
-- [ ] Install debug APK on physical Android phone via `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
+## 1. Build, Unit Suites, Flavor Isolation & Localization (Stage C Verified)
+- [x] JDK `17.0.21.1` + Android SDK `API 36` + Gradle `8.13` wrapper verified locally.
+- [x] `:core:test` (`29/29`), `:app:testAdfreeDebugUnitTest` (`14/14`), `:app:testMonetizedDebugUnitTest` (`14/14`), `:app:lintAdfreeDebug` (`0` errors, `0` resource/plural/code warnings), `adfreeRelease` R8 check, and `backend/test/*.test.mjs` (`10/10`) pass locally (`590` EN/HI strings & `24` plurals in 100% parity).
+- [ ] Reconnect physical Android phone (`Infinix NOTE 50X 5G`, Android 16) via Wireless ADB and install `app/build/outputs/apk/adfree/debug/app-adfree-debug.apk`.
 - [ ] Test across Android versions where available (target Android 8–16; Samsung/Xiaomi/Realme/Pixel).
 - [ ] Verify portrait, landscape two-pane Focus view, narrow screens (`<= 360dp`), large font scaling (`1.3x–2.0x`), dark mode status-bar contrast, TalkBack navigation, and 120Hz scrolling in `Block` app list.
 - [ ] Verify Hindi (`हिन्दी`) and English switching across all 5 tabs, dialogs, overlay, and home-screen widget.

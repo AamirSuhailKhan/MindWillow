@@ -1,36 +1,34 @@
-# FocusUp (formerly StillFocus) • Android focus and study productivity
+# FocusUp • Android focus, study & family digital wellbeing
 
-**Version 0.1.0 — source-code release candidate, not a certified or published app.** Keeps technical package identity `com.stillfocus.app` cleanly; verify trademark and choose the final Play Store application ID before first Play publication. Designed around an INR 2,500 budget. No paid AI API or backend is required for basic offline usage.
+**Version 2.2.0 (`versionCode=3`) — Stage C release candidate (pre-publication, not yet Play-certified).** Preserves technical package identity `com.stillfocus.app`, debug signing identity, SQLite v6 schema, and INR 2,500 budget constraints (`INR 0` additional spend). Core timer, 24 local focus modes, app blocking, study planner, Focus Garden, Kids Mode, and EN/HI localization operate **100% offline with zero ads**.
 
 ## Read this first (Windows beginner)
 
-1. Open the `FocusUp` workspace folder (`C:\Users\aamir\FocusUp`, containing `settings.gradle.kts`) in Android Studio or Windows PowerShell. Require Android 16/API 36 SDK, Build Tools 36, Platform Tools, and JDK 17 (`JAVA_HOME` + `ANDROID_HOME`).
-2. `local.properties` is machine-specific and git-ignored; it is generated locally when setting up the SDK path.
-3. The archive does not contain the Gradle wrapper JAR or downloaded dependencies. Generate the official wrapper in PowerShell at the project root:
+1. Open `C:\Users\aamir\FocusUp` in Android Studio or Windows PowerShell (`JDK 17`, `Android SDK API 36`, `Build Tools 36`, `Platform Tools`).
+2. Generate the Gradle wrapper once if `.gradle/wrapper` is missing:
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\scripts\setup-gradle.ps1
-   .\gradlew.bat :core:test :app:assembleDebug :app:lintDebug
    ```
-   The script downloads Gradle over HTTPS, checks its published SHA-256, and generates the wrapper. Alternatively install Gradle 8.13 and run `gradle wrapper --gradle-version 8.13`. Do not run untrusted scripts or disable the system execution policy globally. Linux/macOS: use `bash scripts/setup-gradle.sh` (requires curl, unzip, sha256sum), then `./gradlew :app:assembleDebug`.
-4. Enable Developer Options and USB debugging on a physical Android phone, connect via USB, approve your computer's fingerprint, and press Run in Android Studio. Or install `app/build/outputs/apk/debug/app-debug.apk`. If Android restricts accessibility on a sideloaded APK, use the OS's legitimate App Info restricted-settings flow only for your own trusted build, or install via Play internal testing. Never bypass OS security controls.
-5. Open the app, go to **Block**, read the disclosure, enable its accessibility service and optionally Usage Access. Select a nonessential app, go to Focus, and start a short session. Confirm the selected app shows the boundary overlay. Try emergency access, ending the session, lock/unlock, changing permissions, and reopening after process death. Do not use the app as the only way to enforce safety-critical limits.
-6. Under More, an adult test user may select the 18+ toggle and load Google's official test rewarded ad. With no backend configured, **debug-only** credits allow advanced-session testing. The debug app does not grant real subscriptions. Internet and Google Play Services are required for test ads. Never click live ads on your own account.
-7. Before spending INR 2,500, follow `docs/TEST_PLAN.md`, `docs/PRODUCTION_SETUP.md` and `docs/FEATURE_STATUS.md`. The Android build was not executed in the authoring environment (SDK/Gradle/network unavailable). Fix any build/device failures in Antigravity before publishing. `docs/VERIFICATION.md` lists actual executed checks.
+3. Verify offline core logic, `adfree` (default) & `monetized` product flavors, APK builds, and Android Lint:
+   ```powershell
+   .\gradlew.bat :core:test :app:testAdfreeDebugUnitTest :app:testMonetizedDebugUnitTest :app:assembleAdfreeDebug :app:lintAdfreeDebug
+   node --test backend\test\*.test.mjs
+   ```
+4. **Flavor architecture (`adfree` default vs `monetized`):**
+   - `adfree` (`isDefault = true`, `ADS_ENABLED = false`): excludes Google Play Services Ads, Ad ID (`AD_ID`), AdServices, UMP, and WorkManager from merged manifests.
+   - `monetized` (`ADS_ENABLED = true`): includes Play Services Ads & UMP consent strictly gated behind Adult `18+` confirmation (`UserAgeContext.ADULT_18_PLUS` + `!kidsModeActive`), resetting and tearing down whenever switched to Child/Unknown profiles.
+5. **Physical phone installation (Infinix NOTE 50X 5G / Android 16 via Wireless ADB):**
+   - Connect via `adb pair` / `adb connect <ip>:<port>` and install `app\build\outputs\apk\adfree\debug\app-adfree-debug.apk`.
+   - If Android 13–16 displays **Restricted setting** when enabling Accessibility on a direct APK install, open FocusUp **App Info > 3-dot menu > Allow restricted settings** (normal Android OS user control) before toggling Accessibility on.
+6. Check `docs/VERIFICATION.md`, `docs/TEST_PLAN.md`, `docs/PRODUCTION_SETUP.md`, and `artifacts/stage-c-release-candidate/reports/` for exact executed checks, deferred Play Console / Cloudflare external gates, and supervised hardware steps.
 
 ## Source map
-- `app/` native Kotlin/Jetpack Compose application, SQLite database, permissions, accessibility overlay and monetization clients.
-- `core/` dependency-free Kotlin focus clock, scheduling and rules + JUnit tests.
-- `backend/` Cloudflare Worker (JavaScript ES modules) and D1 SQL schema, reward verification, purchase verification, private access code recovery and tests. No paid dependency at runtime.
-- `website/` responsive static marketing site, privacy and terms drafts. Not deployed.
-- `scripts/` Windows/Linux Gradle bootstrap, standalone Kotlin checks.
-- `.github/workflows/ci.yml` GitHub CI definition to build/test Android with actual SDK (not run here).
-- `docs/` architecture, release instructions, product status, test plan, developer handoff.
+- `app/`: Native Kotlin + Jetpack Compose (`ui/` Organic Sanctuary theme, `Store.kt` SQLite v6 WAL, `FocusAccessibility.kt`, `AmbientAudioService.kt`, `FocusScheduler.kt`, `FocusQuickTileService.kt`, `FocusWidgetProvider.kt`, `SecureVault.kt` Keystore PBKDF2/AES-GCM).
+- `core/`: Dependency-free Kotlin policy, clock, overlay lifecycle, transition policy, YouTube/Browser filters & JUnit 5 test suite.
+- `backend/`: Cloudflare Worker + D1 schema (`0001_init.sql`, `0002_hardening.sql`, `0003_duration_contract.sql` supporting 1..720m), rate-limited `/spend/status`, SSV/Play verification, and Node `node:test` suite.
+- `website/`: Static preview & legal templates (`[OPERATOR_NAME]`, `[SUPPORT_EMAIL]`, `[EFFECTIVE_DATE]` placeholders for owner completion).
+- `docs/` & `artifacts/stage-c-release-candidate/reports/`: Architecture docs, checklists, baseline artifacts, and all 15 Stage C verification reports.
 
-## Cost and product decisions
-- Android first, offline-first. Native SQLiteOpenHelper and SharedPreferences instead of Room/DataStore/Hilt to minimize initial dependencies; keep a single repository. No runtime Gemini API.
-- Basic app blocking, timer, study planner, schedules and analytics remain free. Premium sessions add experimental selective content rules. One verified optional ad grants 60 **planned session minutes**; credits are debited at session start, not refunded when a session ends early. Current sessions run offline once authorized. New live premium sessions need a network verification.
-- INR 15/month is a proposed price; the app displays the actual Google Play product price. Confirm the price range in Console. Ads are optional, only available after the adult gate and consent flow. Initial target intended 18+; targeting minors requires separate review and policy implementation.
-- Budget: free local tools, GitHub and free-tier Cloudflare; Google Play's one-time USD 25 registration plus local conversion/fees may exceed INR 2,500. Don't buy a domain, hosting, or premium builder now. No guarantee that free quotas or exact prices remain available.
-
-## What this is not
-Not a clone of Regain, not a signed AAB, not a Play-approved launch, and not verified feature parity. Android UI and service integration are authored but uncompiled here. The website and legal text require the owner's details. Live backend, ads, purchase, policy, signing, physical-device and closed-test gates remain. See feature status for deliberately deferred features.
+## Cost & product guardrails
+- INR 2,500 total budget (`INR 0` extra spend); zero paid AI APIs.
+- Proposed INR 15/month adult `stillfocus_monthly` Play subscription + optional adult 18+ rewarded ad (+60 planned advanced minutes) remain guarded by `checkProductionConfig` until live external setup and Play Console validation complete.
