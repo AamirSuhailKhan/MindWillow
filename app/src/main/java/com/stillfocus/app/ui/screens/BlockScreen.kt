@@ -20,11 +20,11 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -96,6 +96,9 @@ import com.stillfocus.core.parseYouTubeTarget
 import com.stillfocus.core.supportedBrowserNames
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.time.DayOfWeek
+import java.time.format.TextStyle
+import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -109,6 +112,7 @@ fun BlockScreen(
     parentAuth: ParentAuthController,
     initialSubTab: Int = 0,
     resumeTick: Int = 0,
+    onOpenPlan: () -> Unit = {},
     onNotice: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -117,6 +121,7 @@ fun BlockScreen(
 
     var showDisclosure by remember { mutableStateOf(false) }
     var showManageShield by remember { mutableStateOf(false) }
+    var showSchedulesDialog by remember { mutableStateOf(false) }
     var shieldPauseTrigger by remember { mutableIntStateOf(0) }
     var subTab by remember(initialSubTab) { mutableIntStateOf(initialSubTab) }
     var search by remember { mutableStateOf("") }
@@ -158,7 +163,9 @@ fun BlockScreen(
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .imePadding(),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -257,7 +264,7 @@ fun BlockScreen(
                                         color = extras.statusActiveInk
                                     )
                                     Text(
-                                        text = stringResource(R.string.shield_summary_fmt, blockedCount),
+                                        text = pluralStringResource(R.plurals.shield_summary_fmt, blockedCount, blockedCount),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = extras.statusActiveInk.copy(alpha = 0.85f)
                                     )
@@ -393,7 +400,7 @@ fun BlockScreen(
             }
         }
 
-        // Sub-Tab Pill Strip
+        // Sub-Tab Pill Strip (FlowRow wraps cleanly at 1.0x..2.0x font scales with no edge clipping)
         item {
             val shieldTabs = listOf(
                 0 to stringResource(R.string.block_tab_apps),
@@ -401,8 +408,12 @@ fun BlockScreen(
                 2 to stringResource(R.string.block_tab_yt),
                 3 to stringResource(R.string.block_tab_kids)
             )
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(shieldTabs, key = { it.first }) { (idx, label) ->
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                shieldTabs.forEach { (idx, label) ->
                     FilterChip(
                         selected = subTab == idx,
                         onClick = { subTab = idx },
@@ -495,8 +506,15 @@ fun BlockScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     DomainCategory.entries.forEach { cat ->
+                        val catLabel = when (cat) {
+                            DomainCategory.ADULT_UNSAFE -> stringResource(R.string.domain_cat_unsafe)
+                            DomainCategory.SOCIAL -> stringResource(R.string.domain_cat_social)
+                            DomainCategory.VIDEO_ENTERTAINMENT -> stringResource(R.string.domain_cat_video)
+                            DomainCategory.GAMING -> stringResource(R.string.domain_cat_gaming)
+                            DomainCategory.SHOPPING -> stringResource(R.string.domain_cat_shopping)
+                        }
                         AccessibleSwitchRow(
-                            label = cat.label,
+                            label = catLabel,
                             checked = cat in snap.enabledBrowserCategories
                         ) { enabled ->
                             store.setBrowserCategoryAsync(cat, enabled)
@@ -657,14 +675,14 @@ fun BlockScreen(
                 SanctuaryDividerListCard {
                     SanctuarySettingsRow(
                         title = stringResource(R.string.shield_row_blocked_apps),
-                        valueOrSubtitle = stringResource(R.string.shield_apps_count_fmt, blockedCount),
+                        valueOrSubtitle = pluralStringResource(R.plurals.shield_apps_count_fmt, blockedCount, blockedCount),
                         leadingIcon = Icons.Default.Apps,
                         showDividerAfter = true,
                         onClick = { appFilter = 1 }
                     )
                     SanctuarySettingsRow(
                         title = stringResource(R.string.shield_row_daily_limits),
-                        valueOrSubtitle = stringResource(R.string.shield_limits_count_fmt, limitsCount),
+                        valueOrSubtitle = pluralStringResource(R.plurals.shield_limits_count_fmt, limitsCount, limitsCount),
                         leadingIcon = Icons.Default.HourglassTop,
                         showDividerAfter = true,
                         onClick = { appFilter = 2 }
@@ -678,9 +696,10 @@ fun BlockScreen(
                     )
                     SanctuarySettingsRow(
                         title = stringResource(R.string.shield_row_schedule),
-                        valueOrSubtitle = stringResource(R.string.shield_schedule_count_fmt, snap.plans.size),
+                        valueOrSubtitle = pluralStringResource(R.plurals.shield_schedule_count_fmt, snap.plans.size, snap.plans.size),
                         leadingIcon = Icons.Default.Schedule,
-                        showDividerAfter = false
+                        showDividerAfter = false,
+                        onClick = { showSchedulesDialog = true }
                     )
                 }
             }
@@ -856,6 +875,51 @@ fun BlockScreen(
                     TextButton(onClick = { showManageShield = false }) {
                         Text(stringResource(R.string.cancel))
                     }
+                }
+            }
+        )
+    }
+
+    if (showSchedulesDialog) {
+        AlertDialog(
+            onDismissRequest = { showSchedulesDialog = false },
+            title = { Text(stringResource(R.string.shield_schedule_sheet_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (snap.plans.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.shield_schedule_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        snap.plans.forEach { pl ->
+                            val dayNames = DayOfWeek.entries
+                                .filterIndexed { i, _ -> (pl.days and (1 shl i)) != 0 }
+                                .joinToString(", ") { it.getDisplayName(TextStyle.SHORT, Locale.getDefault()) }
+                            val startText = "%02d:%02d".format(pl.start / 60, pl.start % 60)
+                            val endText = "%02d:%02d".format(pl.end / 60, pl.end % 60)
+                            Text(
+                                text = "$startText – $endText · $dayNames",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showSchedulesDialog = false
+                        onOpenPlan()
+                    }
+                ) {
+                    Text(stringResource(R.string.shield_schedule_open_plan))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSchedulesDialog = false }) {
+                    Text(stringResource(R.string.ok))
                 }
             }
         )

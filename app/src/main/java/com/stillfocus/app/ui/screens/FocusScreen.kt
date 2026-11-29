@@ -32,7 +32,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -70,6 +69,7 @@ import com.stillfocus.app.ui.components.BotanicalCard
 import com.stillfocus.app.ui.components.FocusRing
 import com.stillfocus.app.ui.components.RecoveryBanner
 import com.stillfocus.app.ui.components.SanctuaryDividerListCard
+import com.stillfocus.app.ui.components.SanctuaryDurationSlider
 import com.stillfocus.app.ui.components.SanctuaryPrimaryButton
 import com.stillfocus.app.ui.components.SanctuarySettingsRow
 import com.stillfocus.app.ui.components.formatClockDuration
@@ -168,28 +168,6 @@ fun FocusScreen(
             )
         }
 
-        if (!permitted) {
-            BotanicalCard(containerColor = extras.honeyTint) {
-                Text(
-                    text = stringResource(R.string.focus_setup_blocking_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = extras.honeyInk
-                )
-                Text(
-                    text = stringResource(R.string.focus_setup_blocking_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = extras.honeyInk.copy(alpha = 0.85f)
-                )
-                OutlinedButton(
-                    onClick = onSetupBlocking,
-                    shape = RoundedCornerShape(24.dp),
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                ) {
-                    Text(stringResource(R.string.focus_setup_blocking_cta))
-                }
-            }
-        }
-
         // Top Segmented Selector (Focus | Stopwatch | Pomodoro) when idle
         if (!isRunningSession) {
             val selectedKind = when {
@@ -269,12 +247,17 @@ fun FocusScreen(
             !isRunningSession -> 1f
             else -> displayMs.toFloat() / totalTargetMs
         }
-        val ringSubjectLabel = when {
+        val rawSubjectLabel = when {
             activeModeObj != null -> localizedModeName(activeModeObj)
             isRunningSession && isBreakSession -> stringResource(R.string.focus_break_label)
             isRunningSession && activeModeState != null -> activeModeState.subject
             session != null -> session.subject
             else -> selectedSubject
+        }
+        val ringSubjectLabel = if (rawSubjectLabel == "General") {
+            stringResource(R.string.subject_general)
+        } else {
+            rawSubjectLabel
         }
         val ringKindLabel = when {
             isPaused -> stringResource(R.string.mode_paused_badge)
@@ -392,6 +375,28 @@ fun FocusScreen(
                 }
             }
         }
+
+        if (!permitted) {
+            BotanicalCard(containerColor = extras.honeyTint) {
+                Text(
+                    text = stringResource(R.string.focus_setup_blocking_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = extras.honeyInk
+                )
+                Text(
+                    text = stringResource(R.string.focus_setup_blocking_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = extras.honeyInk.copy(alpha = 0.85f)
+                )
+                OutlinedButton(
+                    onClick = onSetupBlocking,
+                    shape = RoundedCornerShape(24.dp),
+                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Text(stringResource(R.string.focus_setup_blocking_cta))
+                }
+            }
+        }
     }
 
     if (showSubjectDialog) {
@@ -402,6 +407,7 @@ fun FocusScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     options.forEach { subj ->
+                        val displaySubj = if (subj == "General") stringResource(R.string.subject_general) else subj
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -420,7 +426,7 @@ fun FocusScreen(
                                     showSubjectDialog = false
                                 }
                             )
-                            Text(subj, style = MaterialTheme.typography.bodyLarge)
+                            Text(displaySubj, style = MaterialTheme.typography.bodyLarge)
                         }
                     }
                 }
@@ -603,27 +609,36 @@ private fun FocusControlsSection(
         SoundMode.BROWN_NOISE -> stringResource(R.string.sound_brown)
     }
 
+    val displaySubject = if (selectedSubject == "General") stringResource(R.string.subject_general) else selectedSubject
+
     if (!isRunningSession) {
         if (!stopwatchMode) {
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                listOf(15, 25, 50, 90, 180, 360).forEach { preset ->
-                    FilterChip(
-                        selected = selectedMinutes == preset,
-                        onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onMinutesChange(preset)
-                        },
-                        label = {
-                            Text(
-                                text = stringResource(R.string.focus_min_short_fmt, preset),
-                                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(15, 25, 50, 90, 180, 360).chunked(3).forEach { rowPresets ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        rowPresets.forEach { preset ->
+                            FilterChip(
+                                selected = selectedMinutes == preset,
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onMinutesChange(preset)
+                                },
+                                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                                label = {
+                                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = stringResource(R.string.focus_min_short_fmt, preset),
+                                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
                             )
                         }
-                    )
+                    }
                 }
             }
         }
@@ -632,7 +647,7 @@ private fun FocusControlsSection(
         SanctuaryDividerListCard {
             SanctuarySettingsRow(
                 title = stringResource(R.string.focus_subject_label),
-                valueOrSubtitle = selectedSubject,
+                valueOrSubtitle = displaySubject,
                 leadingIcon = Icons.AutoMirrored.Filled.MenuBook,
                 showDividerAfter = true,
                 onClick = onOpenSubjectDialog
@@ -646,6 +661,7 @@ private fun FocusControlsSection(
             )
             SanctuarySettingsRow(
                 title = stringResource(R.string.focus_strict_label),
+                valueOrSubtitle = stringResource(R.string.focus_strict_desc),
                 leadingIcon = Icons.Default.Lock,
                 showDividerAfter = !stopwatchMode || snap.parentConfig.ageContext == UserAgeContext.ADULT_18_PLUS,
                 trailing = {
@@ -673,7 +689,7 @@ private fun FocusControlsSection(
                         text = pluralStringResource(R.plurals.focus_duration_fmt, selectedMinutes, selectedMinutes),
                         style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
                     )
-                    Slider(
+                    SanctuaryDurationSlider(
                         value = selectedMinutes.toFloat(),
                         onValueChange = { onMinutesChange(it.roundToInt().coerceIn(5, 720)) },
                         valueRange = 5f..720f

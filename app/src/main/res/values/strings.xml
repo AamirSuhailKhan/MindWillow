@@ -178,7 +178,7 @@
     <string name="plan_tasks">Today\'s study tasks</string>
     <string name="plan_new_task">New task</string>
     <string name="plan_add_task">Add task</string>
-    <string name="plan_tasks_empty">No tasks yet. Add your first study goal above.</string>
+    <string name="plan_tasks_empty">No tasks yet. Tap + Add task below to plan your day.</string>
     <string name="priority_low">Low</string>
     <string name="priority_normal">Normal</string>
     <string name="priority_high">High</string>
@@ -334,11 +334,11 @@
     <string name="yt_study_add">Approve link / channel</string>
     <string name="yt_study_home_toggle">Hide Home/Explore tabs during YT Study (Experimental)</string>
     <string name="yt_study_comments_toggle">Hide Comments drawer during YT Study (Experimental)</string>
-    <string name="yt_study_disclaimer">Experimental accessibility rules. Never scrapes private APIs or removes YouTube ads. Use curated links below for reliable distraction-free study.</string>
+    <string name="yt_study_disclaimer">Best-effort filtering based on visible YouTube titles and screen layout. Never reads private account data or alters ads. Use curated shortcuts below for reliable study.</string>
     <string name="safe_browsing_title">Safe Browsing &amp; Browser Categories</string>
-    <string name="safe_browsing_unsupported">Works on Chrome, Firefox, Edge, Brave, Opera, Samsung Internet &amp; Vivaldi. Unsupported browsers are blocked when strict Safe Browsing or Study Allowlist is active. FocusUp never performs HTTPS MITM interception or collects browsing history.</string>
+    <string name="safe_browsing_unsupported">Works on Chrome, Firefox, Edge, Brave, Opera, Samsung Internet &amp; Vivaldi. Unsupported browsers are paused when Safe Browsing or Study Allowlist is active. FocusUp stays completely private on your device.</string>
     <string name="focus_stopwatch_toggle">Stopwatch mode (count up)</string>
-    <string name="plan_timetable_title">Deterministic Daily Timetable</string>
+    <string name="plan_timetable_title">Smart Study Timetable</string>
     <string name="plan_timetable_btn">Generate study timetable</string>
     <string name="plan_chapters_title">Subject Chapters</string>
     <string name="plan_new_chapter">New chapter title</string>
@@ -362,7 +362,10 @@
     <string name="mode_paused_badge">Paused</string>
 
     <string name="picker_search_hint">Search installed apps</string>
-    <string name="picker_selected_count_fmt">%1$d / %2$d selected</string>
+    <plurals name="picker_selected_count_fmt">
+        <item quantity="one">%1$d / %2$d app selected</item>
+        <item quantity="other">%1$d / %2$d apps selected</item>
+    </plurals>
     <string name="picker_clear_all">Clear</string>
     <string name="picker_empty">No matching apps found.</string>
     <string name="time_start_prefix">Start %1$s</string>
@@ -409,7 +412,10 @@
     <string name="modes_customize_choose_pause_apps_fmt">Mindful pause apps (%1$d)</string>
     <string name="modes_customize_app_limits_title">Per-app daily limits</string>
     <string name="modes_customize_app_limits_add">Set time / launch cap</string>
-    <string name="modes_customize_app_limit_fmt">%1$s · %2$dm/d · %3$d opens</string>
+    <plurals name="modes_customize_app_limit_fmt">
+        <item quantity="one">%1$s · %2$dm/d · %3$d open</item>
+        <item quantity="other">%1$s · %2$dm/d · %3$d opens</item>
+    </plurals>
     <string name="modes_customize_delete">Delete custom mode</string>
     <string name="modes_notice_saved_fmt">Saved %1$s</string>
     <string name="modes_notice_created">Created custom mode</string>
@@ -443,9 +449,12 @@
     <string name="mode_title_group_study">Group Study Mode (Future Networked)</string>
 
     <string name="plan_add_chapter">Add chapter</string>
-    <string name="plan_timetable_generated_fmt">Generated local study timetable (%1$d blocks)</string>
+    <plurals name="plan_timetable_generated_fmt">
+        <item quantity="one">Created study timetable (%1$d block)</item>
+        <item quantity="other">Created study timetable (%1$d blocks)</item>
+    </plurals>
     <string name="block_supported_browsers_fmt">Supported browsers: %1$s</string>
-    <string name="block_heuristic_note">YouTube and browser filtering inspect accessibility view IDs, page titles, and visible URLs when browsers show them; offline Safe Browsing checks a local domain list.</string>
+    <string name="block_heuristic_note">YouTube and browser filtering check only visible page addresses and titles on supported apps; offline Safe Browsing matches a private on-device website list.</string>
     <string name="block_yt_added_fmt">Added %1$s</string>
     <string name="block_yt_invalid">Enter a valid YouTube channel, video, or playlist link</string>
     <string name="block_shortcuts_title">Curated Study Shortcuts</string>
@@ -503,7 +512,10 @@
     <string name="parent_bio_prompt_neg">Use PIN</string>
     <string name="parent_recovery_code_hint">Recovery code (e.g. AB34-CD56-…)</string>
     <string name="parent_new_pin_hint">New 4–8 digit PIN</string>
-    <string name="parent_pin_wrong_fmt">Wrong PIN (%1$d tries left before cooldown)</string>
+    <plurals name="parent_pin_wrong_fmt">
+        <item quantity="one">Wrong PIN (%1$d try left before cooldown)</item>
+        <item quantity="other">Wrong PIN (%1$d tries left before cooldown)</item>
+    </plurals>
     <string name="parent_pin_locked_fmt">Too many attempts. Wait %1$ds.</string>
     <string name="parent_bio_locked_out">Biometrics disabled during PIN lockout.</string>
     <string name="parent_pin_vault_error">Android Keystore unavailable on this device. PIN verification cannot proceed safely.</string>
@@ -548,7 +560,10 @@
     <string name="billing_recovered_banner">Recovered interrupted advanced session.</string>
     <string name="billing_recovered_started">Recovered advanced session started.</string>
     <string name="billing_finish_first">Finish your current session first before resuming.</string>
-    <string name="billing_refunded_fmt">Refunded %1$d unused advanced minutes.</string>
+    <plurals name="billing_refunded_fmt">
+        <item quantity="one">Refunded %1$d unused advanced minute.</item>
+        <item quantity="other">Refunded %1$d unused advanced minutes.</item>
+    </plurals>
     <string name="billing_refund_failed_fmt">Could not refund credits: %1$s</string>
     <string name="ads_child_adfree">Child and unknown-age FocusUp modes are strictly ad-free.</string>
     <string name="ads_no_during_session">Ads are never shown during an active focus session.</string>
@@ -572,7 +587,10 @@
     <string name="modes_welcome_sub">Choose a mode and build your best focus today.</string>
     <string name="modes_today_focus">Today\'s focus</string>
     <string name="modes_fav_section">Your favourite modes</string>
-    <string name="modes_all_count_fmt">All %1$d Modes</string>
+    <plurals name="modes_all_count_fmt">
+        <item quantity="one">Explore %1$d mode</item>
+        <item quantity="other">All %1$d Modes</item>
+    </plurals>
     <string name="modes_library_title">Modes Library</string>
     <string name="modes_hide_library">Show home</string>
     <string name="focus_cta_main">Start focusing</string>
@@ -586,18 +604,30 @@
     <string name="shield_sub">Stay protected from distractions.</string>
     <string name="shield_protection_on">Protection is active</string>
     <string name="shield_protection_off">Protection is turned off</string>
-    <string name="shield_summary_fmt">Blocking %1$d apps · Filters ready</string>
+    <plurals name="shield_summary_fmt">
+        <item quantity="one">Blocking %1$d app · Filters ready</item>
+        <item quantity="other">Blocking %1$d apps · Filters ready</item>
+    </plurals>
     <string name="shield_choose_block">Choose what to block</string>
     <string name="shield_turn_on">Turn on Shield</string>
     <string name="shield_row_blocked_apps">Blocked apps</string>
     <string name="shield_row_daily_limits">App time &amp; opening limits</string>
     <string name="shield_row_shorts_reels">Shorts &amp; Reels</string>
     <string name="shield_row_schedule">Schedules</string>
-    <string name="shield_apps_count_fmt">%1$d selected</string>
-    <string name="shield_limits_count_fmt">%1$d active rules</string>
+    <plurals name="shield_apps_count_fmt">
+        <item quantity="one">%1$d app selected</item>
+        <item quantity="other">%1$d apps selected</item>
+    </plurals>
+    <plurals name="shield_limits_count_fmt">
+        <item quantity="one">%1$d active rule</item>
+        <item quantity="other">%1$d active rules</item>
+    </plurals>
     <string name="shield_shorts_on">Blocked</string>
     <string name="shield_shorts_off">Allowed</string>
-    <string name="shield_schedule_count_fmt">%1$d schedules</string>
+    <plurals name="shield_schedule_count_fmt">
+        <item quantity="one">%1$d schedule</item>
+        <item quantity="other">%1$d schedules</item>
+    </plurals>
     <string name="plan_sanctuary_title">My Plan</string>
     <string name="plan_sanctuary_sub">Organise your study and goals.</string>
     <string name="plan_today_label">Today</string>
@@ -687,6 +717,57 @@
     <string name="picker_cat_study">Study</string>
     <string name="picker_cat_work">Work</string>
     <string name="picker_cat_other">Other</string>
+
+    <!-- Milestone 6: UI/UX Polish, Localization Parity, Plurals & Help -->
+    <string name="subject_general">General</string>
+    <string name="focus_strict_desc">10-second pause before ending early</string>
+    <string name="modes_tag_kids_short">Kids safe</string>
+    <plurals name="modes_custom_sub_fmt">
+        <item quantity="one">+%1$d custom mode · Tap to explore</item>
+        <item quantity="other">+%1$d custom modes · Tap to explore</item>
+    </plurals>
+    <string name="shield_schedule_sheet_title">Active Blocking Schedules</string>
+    <string name="shield_schedule_open_plan">Manage schedules in My Plan</string>
+    <string name="shield_schedule_empty">No recurring schedules configured yet. Add focus schedules from My Plan.</string>
+    <string name="plan_tab_today">Today</string>
+    <string name="plan_tab_manage">Subjects &amp; Schedules</string>
+    <string name="plan_tab_study_guide">Chapters &amp; Timetable</string>
+    <string name="plan_chapter_helper">Enter a chapter title above and pick its subject to track progress.</string>
+    <string name="plan_reason_urgent">Urgent exam prep</string>
+    <plurals name="plan_reason_chapters">
+        <item quantity="one">%1$d chapter pending</item>
+        <item quantity="other">%1$d chapters pending</item>
+    </plurals>
+    <plurals name="plan_reason_tasks">
+        <item quantity="one">%1$d task pending</item>
+        <item quantity="other">%1$d tasks pending</item>
+    </plurals>
+    <string name="plan_reason_daily">Daily revision block</string>
+    <string name="duration_hm_fmt">%1$dh %2$dm</string>
+    <string name="duration_m_fmt">%1$dm</string>
+    <string name="duration_short_h_fmt">%1$dh</string>
+    <plurals name="insights_sessions_hours_fmt">
+        <item quantity="one">%1$d session · %2$s</item>
+        <item quantity="other">%1$d sessions · %2$s</item>
+    </plurals>
+    <plurals name="insights_completion_rate_fmt">
+        <item quantity="one">%1$d%% completed (%2$d session)</item>
+        <item quantity="other">%1$d%% completed (%2$d sessions)</item>
+    </plurals>
+    <string name="insights_opens_short_fmt">%1$s · %2$d×</string>
+    <string name="insights_goal_dialog_title">Daily Focus Intention</string>
+    <string name="insights_history_dialog_title">Completed Focus Sessions</string>
+    <string name="insights_no_history">Complete a focus session to see your history here.</string>
+    <string name="domain_cat_unsafe">Adult &amp; Unsafe Sites</string>
+    <string name="domain_cat_social">Social Media</string>
+    <string name="domain_cat_video">Streaming &amp; Video</string>
+    <string name="domain_cat_gaming">Online Gaming</string>
+    <string name="domain_cat_shopping">Shopping &amp; Deals</string>
+    <string name="more_about_title">About FocusUp &amp; Help</string>
+    <string name="more_version_fmt">Version %1$s · Native Kotlin · Ad-free child core</string>
+    <string name="more_replay_onboarding">Replay welcome guide</string>
+    <string name="more_help_faq_title">How FocusUp protects you</string>
+    <string name="more_help_faq_body">• FocusUp detects active apps, shorts, and supported browser addresses strictly on-device via Android Accessibility and Usage Access.\n• Never collects private browsing history, performs network traffic inspection, or shares child profiles.\n• On Infinix/Xiaomi phones, disable battery optimization for reliable schedules and floating pill bounds.</string>
 
     <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowActionModeOverlay">true</item>

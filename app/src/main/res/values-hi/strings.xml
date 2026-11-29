@@ -178,7 +178,7 @@
     <string name="plan_tasks">आज के अध्ययन कार्य</string>
     <string name="plan_new_task">नया कार्य</string>
     <string name="plan_add_task">कार्य जोड़ें</string>
-    <string name="plan_tasks_empty">अभी कोई कार्य नहीं है। ऊपर अपना पहला लक्ष्य जोड़ें।</string>
+    <string name="plan_tasks_empty">अभी कोई कार्य नहीं है। नीचे "+ कार्य जोड़ें" दबाकर अपना पहला लक्ष्य जोड़ें।</string>
     <string name="priority_low">कम</string>
     <string name="priority_normal">सामान्य</string>
     <string name="priority_high">उच्च</string>
@@ -334,11 +334,11 @@
     <string name="yt_study_add">लिंक / चैनल जोड़ें</string>
     <string name="yt_study_home_toggle">YT अध्ययन में Home/Explore छिपाएँ (प्रयोगात्मक)</string>
     <string name="yt_study_comments_toggle">YT अध्ययन में Comments छिपाएँ (प्रयोगात्मक)</string>
-    <string name="yt_study_disclaimer">प्रयोगात्मक नियम। कोई निजी API स्क्रैपिंग या विज्ञापन हटाना नहीं।</string>
+    <string name="yt_study_disclaimer">स्क्रीन पर दिखने वाले YouTube शीर्षक के आधार पर फ़िल्टरिंग। यह निजी खाता डेटा नहीं पढ़ता या विज्ञापन नहीं बदलता। स्थिर अध्ययन के लिए नीचे दिए शॉर्टकट उपयोग करें।</string>
     <string name="safe_browsing_title">सुरक्षित ब्राउज़िंग व वेबसाइट श्रेणियाँ</string>
-    <string name="safe_browsing_unsupported">Chrome, Firefox, Edge, Brave, Opera, Samsung Internet और Vivaldi समर्थित हैं। ब्राउज़िंग इतिहास संग्रहीत नहीं होता।</string>
+    <string name="safe_browsing_unsupported">Chrome, Firefox, Edge, Brave, Opera, Samsung Internet और Vivaldi समर्थित हैं। सुरक्षित ब्राउज़िंग सक्रिय होने पर असमर्थित ब्राउज़र रोके जाते हैं। FocusUp पूरी तरह निजी और ऑफ़लाइन रहता है।</string>
     <string name="focus_stopwatch_toggle">स्टॉपवॉच मोड (बढ़ता समय)</string>
-    <string name="plan_timetable_title">दैनिक अध्ययन समय-सारिणी</string>
+    <string name="plan_timetable_title">स्मार्ट अध्ययन समय-सारिणी</string>
     <string name="plan_timetable_btn">समय-सारिणी बनाएँ</string>
     <string name="plan_chapters_title">विषय अध्याय</string>
     <string name="plan_new_chapter">नया अध्याय शीर्षक</string>
@@ -362,7 +362,10 @@
     <string name="mode_paused_badge">रुका हुआ</string>
 
     <string name="picker_search_hint">इंस्टॉल किए गए ऐप्स खोजें</string>
-    <string name="picker_selected_count_fmt">%1$d / %2$d चयनित</string>
+    <plurals name="picker_selected_count_fmt">
+        <item quantity="one">%1$d / %2$d ऐप चयनित</item>
+        <item quantity="other">%1$d / %2$d ऐप्स चयनित</item>
+    </plurals>
     <string name="picker_clear_all">साफ़ करें</string>
     <string name="picker_empty">कोई मिलता-जुलता ऐप नहीं मिला।</string>
     <string name="time_start_prefix">प्रारंभ %1$s</string>
@@ -409,7 +412,10 @@
     <string name="modes_customize_choose_pause_apps_fmt">माइंडफुल पॉज़ ऐप्स (%1$d)</string>
     <string name="modes_customize_app_limits_title">प्रति-ऐप दैनिक सीमा</string>
     <string name="modes_customize_app_limits_add">समय / खोलने की सीमा तय करें</string>
-    <string name="modes_customize_app_limit_fmt">%1$s · %2$dमि/दिन · %3$d बार</string>
+    <plurals name="modes_customize_app_limit_fmt">
+        <item quantity="one">%1$s · %2$dमि/दिन · %3$d बार</item>
+        <item quantity="other">%1$s · %2$dमि/दिन · %3$d बार</item>
+    </plurals>
     <string name="modes_customize_delete">कस्टम मोड हटाएँ</string>
     <string name="modes_notice_saved_fmt">%1$s सहेजा गया</string>
     <string name="modes_notice_created">कस्टम मोड बनाया गया</string>
@@ -443,9 +449,12 @@
     <string name="mode_title_group_study">समूह अध्ययन मोड (भविष्य ऑनलाइन)</string>
 
     <string name="plan_add_chapter">अध्याय जोड़ें</string>
-    <string name="plan_timetable_generated_fmt">स्थानीय अध्ययन समय-सारिणी बनी (%1$d ब्लॉक)</string>
+    <plurals name="plan_timetable_generated_fmt">
+        <item quantity="one">स्थानीय अध्ययन समय-सारिणी बनी (%1$d ब्लॉक)</item>
+        <item quantity="other">स्थानीय अध्ययन समय-सारिणी बनी (%1$d ब्लॉक)</item>
+    </plurals>
     <string name="block_supported_browsers_fmt">समर्थित ब्राउज़र: %1$s</string>
-    <string name="block_heuristic_note">YouTube और ब्राउज़र फ़िल्टरिंग दृश्य ID, शीर्षक और उपलब्ध URL की जाँच करती है; ऑफ़लाइन सुरक्षित ब्राउज़िंग स्थानीय डोमेन सूची जाँचती है।</string>
+    <string name="block_heuristic_note">YouTube और ब्राउज़र फ़िल्टरिंग केवल दृश्य पृष्ठ पते व शीर्षक जाँचती है; ऑफ़लाइन सुरक्षित ब्राउज़िंग निजी स्थानीय सूची का उपयोग करती है।</string>
     <string name="block_yt_added_fmt">%1$s जोड़ा गया</string>
     <string name="block_yt_invalid">मान्य YouTube चैनल, वीडियो या प्लेलिस्ट लिंक दर्ज करें</string>
     <string name="block_shortcuts_title">चयनित अध्ययन शॉर्टकट</string>
@@ -503,7 +512,10 @@
     <string name="parent_bio_prompt_neg">PIN उपयोग करें</string>
     <string name="parent_recovery_code_hint">रिकवरी कोड (जैसे AB34-CD56-…)</string>
     <string name="parent_new_pin_hint">नया 4–8 अंकों का PIN</string>
-    <string name="parent_pin_wrong_fmt">गलत PIN (कूलडाउन से पहले %1$d प्रयास शेष)</string>
+    <plurals name="parent_pin_wrong_fmt">
+        <item quantity="one">गलत PIN (कूलडाउन से पहले %1$d प्रयास शेष)</item>
+        <item quantity="other">गलत PIN (कूलडाउन से पहले %1$d प्रयास शेष)</item>
+    </plurals>
     <string name="parent_pin_locked_fmt">बहुत अधिक गलत प्रयास। %1$d सेकंड प्रतीक्षा करें।</string>
     <string name="parent_bio_locked_out">PIN लॉकआउट के दौरान बायोमेट्रिक्स अक्षम हैं।</string>
     <string name="parent_pin_vault_error">इस डिवाइस पर Android Keystore उपलब्ध नहीं है। PIN सत्यापन सुरक्षित रूप से आगे नहीं बढ़ सकता।</string>
@@ -548,7 +560,10 @@
     <string name="billing_recovered_banner">बाधित उन्नत सत्र पुनर्प्राप्त हुआ।</string>
     <string name="billing_recovered_started">पुनर्प्राप्त उन्नत सत्र शुरू हुआ।</string>
     <string name="billing_finish_first">फिर से शुरू करने से पहले अपना वर्तमान सत्र समाप्त करें।</string>
-    <string name="billing_refunded_fmt">%1$d अप्रयुक्त उन्नत मिनट वापस किए गए।</string>
+    <plurals name="billing_refunded_fmt">
+        <item quantity="one">%1$d अप्रयुक्त उन्नत मिनट वापस किया गया।</item>
+        <item quantity="other">%1$d अप्रयुक्त उन्नत मिनट वापस किए गए।</item>
+    </plurals>
     <string name="billing_refund_failed_fmt">क्रेडिट वापस नहीं हो सके: %1$s</string>
     <string name="ads_child_adfree">बच्चों और अज्ञात-आयु वाले FocusUp मोड पूरी तरह विज्ञापन-मुक्त हैं।</string>
     <string name="ads_no_during_session">सक्रिय फ़ोकस सत्र के दौरान विज्ञापन कभी नहीं दिखाए जाते।</string>
@@ -572,7 +587,10 @@
     <string name="modes_welcome_sub">एक मोड चुनें और आज का श्रेष्ठ फ़ोकस बनाएँ।</string>
     <string name="modes_today_focus">आज का फ़ोकस</string>
     <string name="modes_fav_section">आपके पसंदीदा मोड</string>
-    <string name="modes_all_count_fmt">सभी %1$d मोड्स</string>
+    <plurals name="modes_all_count_fmt">
+        <item quantity="one">सभी %1$d मोड</item>
+        <item quantity="other">सभी %1$d मोड्स</item>
+    </plurals>
     <string name="modes_library_title">मोड्स पुस्तकालय</string>
     <string name="modes_hide_library">होम देखें</string>
     <string name="focus_cta_main">फ़ोकस शुरू करें</string>
@@ -586,18 +604,30 @@
     <string name="shield_sub">ध्यान भटकाने से सुरक्षित रहें।</string>
     <string name="shield_protection_on">सुरक्षा सक्रिय है</string>
     <string name="shield_protection_off">सुरक्षा बंद है</string>
-    <string name="shield_summary_fmt">%1$d ऐप्स सीमित · फ़िल्टर तैयार</string>
+    <plurals name="shield_summary_fmt">
+        <item quantity="one">%1$d ऐप सीमित · फ़िल्टर तैयार</item>
+        <item quantity="other">%1$d ऐप्स सीमित · फ़िल्टर तैयार</item>
+    </plurals>
     <string name="shield_choose_block">क्या ब्लॉक करना है चुनें</string>
     <string name="shield_turn_on">शील्ड चालू करें</string>
     <string name="shield_row_blocked_apps">ब्लॉक किए गए ऐप्स</string>
     <string name="shield_row_daily_limits">दैनिक समय व खोलने की सीमा</string>
     <string name="shield_row_shorts_reels">Shorts व Reels</string>
     <string name="shield_row_schedule">शेड्यूल</string>
-    <string name="shield_apps_count_fmt">%1$d चयनित</string>
-    <string name="shield_limits_count_fmt">%1$d सक्रिय नियम</string>
+    <plurals name="shield_apps_count_fmt">
+        <item quantity="one">%1$d ऐप चयनित</item>
+        <item quantity="other">%1$d ऐप्स चयनित</item>
+    </plurals>
+    <plurals name="shield_limits_count_fmt">
+        <item quantity="one">%1$d सक्रिय नियम</item>
+        <item quantity="other">%1$d सक्रिय नियम</item>
+    </plurals>
     <string name="shield_shorts_on">ब्लॉक है</string>
     <string name="shield_shorts_off">अनुमत है</string>
-    <string name="shield_schedule_count_fmt">%1$d शेड्यूल</string>
+    <plurals name="shield_schedule_count_fmt">
+        <item quantity="one">%1$d शेड्यूल</item>
+        <item quantity="other">%1$d शेड्यूल</item>
+    </plurals>
     <string name="plan_sanctuary_title">मेरी योजना</string>
     <string name="plan_sanctuary_sub">अपनी पढ़ाई और लक्ष्यों को व्यवस्थित करें।</string>
     <string name="plan_today_label">आज</string>
@@ -687,4 +717,55 @@
     <string name="picker_cat_study">अध्ययन</string>
     <string name="picker_cat_work">कार्य</string>
     <string name="picker_cat_other">अन्य</string>
+
+    <!-- Milestone 6: UI/UX Polish, Hindi Parity, Plurals & Help -->
+    <string name="subject_general">सामान्य</string>
+    <string name="focus_strict_desc">जल्दी समाप्त करने से पहले 10 सेकंड प्रतीक्षा</string>
+    <string name="modes_tag_kids_short">बच्चों के लिए सुरक्षित</string>
+    <plurals name="modes_custom_sub_fmt">
+        <item quantity="one">+%1$d कस्टम मोड · देखने के लिए टैप करें</item>
+        <item quantity="other">+%1$d कस्टम मोड्स · देखने के लिए टैप करें</item>
+    </plurals>
+    <string name="shield_schedule_sheet_title">सक्रिय ब्लॉकिंग शेड्यूल</string>
+    <string name="shield_schedule_open_plan">मेरी योजना में शेड्यूल प्रबंधित करें</string>
+    <string name="shield_schedule_empty">अभी कोई शेड्यूल नहीं जुड़ा है। मेरी योजना से अध्ययन शेड्यूल जोड़ें।</string>
+    <string name="plan_tab_today">आज</string>
+    <string name="plan_tab_manage">विषय व शेड्यूल</string>
+    <string name="plan_tab_study_guide">अध्याय व समय-सारिणी</string>
+    <string name="plan_chapter_helper">अध्याय जोड़ने के लिए ऊपर नाम लिखें और विषय चुनें।</string>
+    <string name="plan_reason_urgent">आगामी परीक्षा की तैयारी</string>
+    <plurals name="plan_reason_chapters">
+        <item quantity="one">%1$d अध्याय शेष</item>
+        <item quantity="other">%1$d अध्याय शेष</item>
+    </plurals>
+    <plurals name="plan_reason_tasks">
+        <item quantity="one">%1$d कार्य शेष</item>
+        <item quantity="other">%1$d कार्य शेष</item>
+    </plurals>
+    <string name="plan_reason_daily">दैनिक पुनरावृत्ति</string>
+    <string name="duration_hm_fmt">%1$dघं %2$dमि</string>
+    <string name="duration_m_fmt">%1$dमि</string>
+    <string name="duration_short_h_fmt">%1$dघं</string>
+    <plurals name="insights_sessions_hours_fmt">
+        <item quantity="one">%1$d सत्र · %2$s</item>
+        <item quantity="other">%1$d सत्र · %2$s</item>
+    </plurals>
+    <plurals name="insights_completion_rate_fmt">
+        <item quantity="one">%1$d%% पूर्ण (%2$d सत्र)</item>
+        <item quantity="other">%1$d%% पूर्ण (%2$d सत्र)</item>
+    </plurals>
+    <string name="insights_opens_short_fmt">%1$s · %2$d बार</string>
+    <string name="insights_goal_dialog_title">दैनिक फ़ोकस लक्ष्य</string>
+    <string name="insights_history_dialog_title">पूर्ण फ़ोकस सत्र</string>
+    <string name="insights_no_history">इतिहास देखने के लिए कोई फ़ोकस सत्र पूरा करें।</string>
+    <string name="domain_cat_unsafe">वयस्क व असुरक्षित साइट्स</string>
+    <string name="domain_cat_social">सोशल मीडिया</string>
+    <string name="domain_cat_video">वीडियो व स्ट्रीमिंग</string>
+    <string name="domain_cat_gaming">ऑनलाइन गेम्स</string>
+    <string name="domain_cat_shopping">शॉपिंग व डील्स</string>
+    <string name="more_about_title">FocusUp परिचय व सहायता</string>
+    <string name="more_version_fmt">संस्करण %1$s · नेटिव Kotlin · विज्ञापन-मुक्त बाल सुरक्षा</string>
+    <string name="more_replay_onboarding">स्वागत मार्गदर्शिका फिर देखें</string>
+    <string name="more_help_faq_title">FocusUp कैसे सुरक्षा करता है</string>
+    <string name="more_help_faq_body">• FocusUp केवल आपके फ़ोन पर ही Android Accessibility और Usage Access से ऐप्स, शॉर्ट वीडियो और समर्थित ब्राउज़र पते जाँचता है।\n• यह कभी भी निजी ब्राउज़िंग इतिहास या नेटवर्क ट्रैफ़िक नहीं पढ़ता और बच्चों की प्रोफ़ाइल पूरी तरह अलग रखता है।\n• Infinix/Xiaomi फ़ोनों पर भरोसेमंद शेड्यूल के लिए बैटरी ऑप्टिमाइज़ेशन बंद रखें।</string>
 </resources>

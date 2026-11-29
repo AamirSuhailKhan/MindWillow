@@ -68,7 +68,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -89,6 +88,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -106,8 +106,10 @@ import com.stillfocus.app.ui.components.BotanicalCard
 import com.stillfocus.app.ui.components.FocusUpLogoMark
 import com.stillfocus.app.ui.components.ModeAccentTile
 import com.stillfocus.app.ui.components.SanctuaryDividerListCard
+import com.stillfocus.app.ui.components.SanctuaryDurationSlider
 import com.stillfocus.app.ui.components.SanctuaryHeroDeskArt
 import com.stillfocus.app.ui.components.SanctuaryPrimaryButton
+import com.stillfocus.app.ui.components.localizedCompactMinutes
 import com.stillfocus.app.ui.components.SanctuarySettingsRow
 import com.stillfocus.app.ui.components.SearchableAppPickerDialog
 import com.stillfocus.app.ui.components.formatClockDuration
@@ -442,7 +444,7 @@ fun ModesScreen(
                     )
                 }
                 Text(
-                    text = "${formatCompactMinutes(todayFocusMins)} / ${formatCompactMinutes(goalMinutes)}",
+                    text = "${localizedCompactMinutes(todayFocusMins)} / ${localizedCompactMinutes(goalMinutes)}",
                     style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -467,43 +469,78 @@ fun ModesScreen(
             }
         }
 
-        // 3-Column Favourite Mode Tiles
+        // Favourite Mode Tiles (3-col standard, wrapping responsively at >= 1.35x fontScale)
         item {
+            val largeScale = LocalDensity.current.fontScale >= 1.35f
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = stringResource(R.string.modes_fav_section),
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onBackground
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    favouriteModes.forEach { mode ->
-                        val (bg, fg) = modeCardTint(mode.category, mode.templateKey)
-                        val isActive = activeState?.modeId == mode.id || (mode.id == "kids" && snap.parentConfig.kidsModeActive)
-                        ModeAccentTile(
-                            title = localizedModeName(mode),
-                            subtitle = if (mode.id == "kids") null else "${mode.durationMin}m",
-                            icon = modeIconFor(mode.iconKey),
-                            containerColor = bg,
-                            contentColor = fg,
-                            isActive = isActive,
-                            onClick = { requestActivateMode(mode) },
-                            modifier = Modifier.weight(1f)
-                        )
+                if (largeScale) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        maxItemsInEachRow = 2,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        favouriteModes.forEach { mode ->
+                            val (bg, fg) = modeCardTint(mode.category, mode.templateKey)
+                            val isActive = activeState?.modeId == mode.id || (mode.id == "kids" && snap.parentConfig.kidsModeActive)
+                            ModeAccentTile(
+                                title = localizedModeName(mode),
+                                subtitle = if (mode.id == "kids") stringResource(R.string.modes_tag_kids_short) else localizedCompactMinutes(mode.durationMin),
+                                icon = modeIconFor(mode.iconKey),
+                                containerColor = bg,
+                                contentColor = fg,
+                                isActive = isActive,
+                                onClick = { requestActivateMode(mode) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        favouriteModes.forEach { mode ->
+                            val (bg, fg) = modeCardTint(mode.category, mode.templateKey)
+                            val isActive = activeState?.modeId == mode.id || (mode.id == "kids" && snap.parentConfig.kidsModeActive)
+                            ModeAccentTile(
+                                title = localizedModeName(mode),
+                                subtitle = if (mode.id == "kids") stringResource(R.string.modes_tag_kids_short) else localizedCompactMinutes(mode.durationMin),
+                                icon = modeIconFor(mode.iconKey),
+                                containerColor = bg,
+                                contentColor = fg,
+                                isActive = isActive,
+                                onClick = { requestActivateMode(mode) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // Progressive Disclosure Trigger Row: All 24 Modes + Quick Actions
+        // Progressive Disclosure Trigger Row: Built-in 24 Modes + Custom Modes
         item {
+            val builtInCount = remember(snap.modes) {
+                snap.modes.count { !it.futureScoped && !it.id.startsWith("custom_") }
+            }
+            val customCount = remember(snap.modes) {
+                snap.modes.count { !it.futureScoped && it.id.startsWith("custom_") }
+            }
+            val librarySub = when {
+                showLibrary -> stringResource(R.string.modes_hide_library)
+                customCount > 0 -> pluralStringResource(R.plurals.modes_custom_sub_fmt, customCount, customCount)
+                else -> stringResource(R.string.modes_library_title)
+            }
             SanctuaryDividerListCard {
                 SanctuarySettingsRow(
-                    title = stringResource(R.string.modes_all_count_fmt, snap.modes.size),
-                    valueOrSubtitle = if (showLibrary) stringResource(R.string.modes_hide_library)
-                    else stringResource(R.string.modes_library_title),
+                    title = pluralStringResource(R.plurals.modes_all_count_fmt, builtInCount, builtInCount),
+                    valueOrSubtitle = librarySub,
                     leadingIcon = Icons.Default.GridView,
                     showDividerAfter = true,
                     onClick = { showLibrary = !showLibrary }
@@ -807,17 +844,6 @@ fun ModesScreen(
     }
 }
 
-private fun formatCompactMinutes(minutes: Int): String {
-    val safe = minutes.coerceAtLeast(0)
-    val h = safe / 60
-    val m = safe % 60
-    return when {
-        h > 0 && m > 0 -> "${h}h ${m}m"
-        h > 0 -> "${h}h"
-        else -> "${m}m"
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ModeCardRow(
@@ -997,38 +1023,56 @@ private fun ModeCustomizeDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text(stringResource(R.string.modes_customize_color), style = MaterialTheme.typography.labelLarge)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(MODE_COLOR_PALETTE, key = { it }) { hex ->
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    maxItemsInEachRow = 4,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    MODE_COLOR_PALETTE.forEach { hex ->
                         val swatchColor = remember(hex) { runCatching { Color(hex.toColorInt()) }.getOrDefault(Color(0xFF204A39)) }
                         val selected = colorHex.equals(hex, ignoreCase = true)
                         Box(
                             modifier = Modifier
-                                .size(34.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
-                                .background(swatchColor)
                                 .clickable { colorHex = hex },
                             contentAlignment = Alignment.Center
                         ) {
-                            if (selected) {
-                                Icon(Icons.Default.Check, contentDescription = hex, tint = Color.White, modifier = Modifier.size(18.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(swatchColor),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (selected) {
+                                    Icon(Icons.Default.Check, contentDescription = hex, tint = Color.White, modifier = Modifier.size(18.dp))
+                                }
                             }
                         }
                     }
                 }
                 Text(stringResource(R.string.modes_customize_icon), style = MaterialTheme.typography.labelLarge)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     items(MODE_ICON_CHOICES, key = { it }) { key ->
                         val selected = iconKey == key
-                        Surface(
-                            shape = CircleShape,
-                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                            border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
+                        Box(
                             modifier = Modifier
-                                .size(40.dp)
-                                .clickable { iconKey = key }
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .clickable { iconKey = key },
+                            contentAlignment = Alignment.Center
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(modeIconFor(key), contentDescription = key, modifier = Modifier.size(20.dp))
+                            Surface(
+                                shape = CircleShape,
+                                color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                                border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(modeIconFor(key), contentDescription = key, modifier = Modifier.size(20.dp))
+                                }
                             }
                         }
                     }
@@ -1043,7 +1087,7 @@ private fun ModeCustomizeDialog(
                         )
                     }
                 }
-                Slider(
+                SanctuaryDurationSlider(
                     value = duration.toFloat(),
                     onValueChange = { duration = ((it / 5f).roundToInt() * 5).coerceIn(5, 720) },
                     valueRange = 5f..720f
@@ -1142,11 +1186,14 @@ private fun ModeCustomizeDialog(
                     val label = appLabelMap[pkg] ?: pkg
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = stringResource(R.string.modes_customize_app_limit_fmt, label, mins, opens),
+                            text = pluralStringResource(R.plurals.modes_customize_app_limit_fmt, opens, label, mins, opens),
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.weight(1f)
                         )
-                        TextButton(onClick = { editingLimitPkg = pkg }) {
+                        TextButton(
+                            onClick = { editingLimitPkg = pkg },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        ) {
                             Text(stringResource(R.string.modes_edit))
                         }
                     }
@@ -1360,26 +1407,38 @@ private fun CreateCustomModeDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text(stringResource(R.string.modes_customize_color), style = MaterialTheme.typography.labelLarge)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(MODE_COLOR_PALETTE, key = { it }) { hex ->
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    maxItemsInEachRow = 4,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    MODE_COLOR_PALETTE.forEach { hex ->
                         val swatchColor = remember(hex) { runCatching { Color(hex.toColorInt()) }.getOrDefault(Color(0xFF204A39)) }
                         val selected = colorHex.equals(hex, ignoreCase = true)
                         Box(
                             modifier = Modifier
-                                .size(30.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
-                                .background(swatchColor)
                                 .clickable { colorHex = hex },
                             contentAlignment = Alignment.Center
                         ) {
-                            if (selected) {
-                                Icon(Icons.Default.Check, contentDescription = hex, tint = Color.White, modifier = Modifier.size(16.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(swatchColor),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (selected) {
+                                    Icon(Icons.Default.Check, contentDescription = hex, tint = Color.White, modifier = Modifier.size(18.dp))
+                                }
                             }
                         }
                     }
                 }
                 Text(stringResource(R.string.modes_customize_duration_fmt, duration), style = MaterialTheme.typography.bodyMedium)
-                Slider(
+                SanctuaryDurationSlider(
                     value = duration.toFloat(),
                     onValueChange = { duration = ((it / 5f).roundToInt() * 5).coerceIn(5, 720) },
                     valueRange = 5f..720f

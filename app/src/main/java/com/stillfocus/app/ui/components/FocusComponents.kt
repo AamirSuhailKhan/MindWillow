@@ -45,6 +45,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -53,6 +54,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -74,10 +77,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -173,7 +178,7 @@ fun SanctuarySettingsRow(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (!valueOrSubtitle.isNullOrBlank()) {
@@ -266,7 +271,7 @@ fun ModeAccentTile(
 ) {
     Surface(
         modifier = modifier
-            .defaultMinSize(minHeight = 104.dp)
+            .defaultMinSize(minHeight = 114.dp)
             .clip(RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
             .semantics(mergeDescendants = true) {},
@@ -296,20 +301,74 @@ fun ModeAccentTile(
                 text = title,
                 style = MaterialTheme.typography.labelLarge,
                 color = contentColor,
-                maxLines = 1,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             if (!subtitle.isNullOrBlank()) {
+                Spacer(Modifier.height(2.dp))
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.labelSmall,
                     color = contentColor.copy(alpha = 0.78f),
+                    textAlign = TextAlign.Center,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SanctuaryDurationSlider(
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val cs = MaterialTheme.colorScheme
+    val extras = LocalFocusExtras.current
+    val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(1f)
+    val fraction = ((value - valueRange.start) / span).coerceIn(0f, 1f)
+    Slider(
+        value = value,
+        onValueChange = onValueChange,
+        valueRange = valueRange,
+        modifier = modifier.fillMaxWidth(),
+        colors = SliderDefaults.colors(
+            thumbColor = cs.primary,
+            activeTrackColor = cs.primary,
+            inactiveTrackColor = extras.hairlineBorder
+        ),
+        thumb = {
+            Surface(
+                modifier = Modifier.size(22.dp),
+                shape = CircleShape,
+                color = cs.primary,
+                border = BorderStroke(2.5.dp, cs.surface),
+                shadowElevation = 2.dp
+            ) {}
+        },
+        track = { _ ->
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(extras.hairlineBorder)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(fraction)
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(cs.primary)
+                )
+            }
+        }
+    )
 }
 
 @Composable
@@ -687,7 +746,12 @@ fun SearchableAppPickerDialog(
                         }
                     } else {
                         Text(
-                            text = stringResource(R.string.picker_selected_count_fmt, selectedPackages.size, apps.size),
+                            text = pluralStringResource(
+                                R.plurals.picker_selected_count_fmt,
+                                selectedPackages.size,
+                                selectedPackages.size,
+                                apps.size
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -783,4 +847,25 @@ fun SearchableAppPickerDialog(
             }
         }
     )
+}
+
+@Composable
+fun localizedDurationHours(minutes: Int): String {
+    val safe = minutes.coerceAtLeast(0)
+    val h = safe / 60
+    val m = safe % 60
+    return if (h > 0) stringResource(R.string.duration_hm_fmt, h, m)
+    else stringResource(R.string.duration_m_fmt, m)
+}
+
+@Composable
+fun localizedCompactMinutes(minutes: Int): String {
+    val safe = minutes.coerceAtLeast(0)
+    val h = safe / 60
+    val m = safe % 60
+    return when {
+        h > 0 && m > 0 -> stringResource(R.string.duration_hm_fmt, h, m)
+        h > 0 -> stringResource(R.string.duration_short_h_fmt, h)
+        else -> stringResource(R.string.duration_m_fmt, m)
+    }
 }

@@ -306,30 +306,56 @@ fun GardenIllustration(
         val groundY = h * 0.84f
 
         drawCircle(
-            color = extras.honeyTint.copy(alpha = 0.45f),
-            radius = h * 0.26f,
-            center = Offset(w * 0.78f, h * 0.30f)
+            color = extras.honeyTint.copy(alpha = 0.55f),
+            radius = h * 0.25f,
+            center = Offset(w * 0.78f, h * 0.28f)
         )
 
+        // Serene background horizon mound
+        val horizonHill = Path().apply {
+            moveTo(0f, groundY)
+            quadraticTo(w * 0.34f, groundY - 26.dp.toPx(), w, groundY - 4.dp.toPx())
+            lineTo(w, h)
+            lineTo(0f, h)
+            close()
+        }
+        drawPath(horizonHill, color = extras.matchaSoft.copy(alpha = 0.75f))
+
         drawArc(
-            color = soil.copy(alpha = 0.22f),
+            color = soil.copy(alpha = 0.28f),
             startAngle = 180f,
             sweepAngle = 180f,
             useCenter = true,
-            topLeft = Offset(w * 0.18f, groundY - 18.dp.toPx()),
-            size = Size(w * 0.64f, 36.dp.toPx())
+            topLeft = Offset(w * 0.20f, groundY - 18.dp.toPx()),
+            size = Size(w * 0.60f, 36.dp.toPx())
         )
 
         val cx = w / 2f
         if (garden.level <= 1) {
-            drawCircle(color = soil, radius = 9.dp.toPx(), center = Offset(cx, groundY - 8.dp.toPx()))
-            if (garden.leaves >= 1) {
-                val sprout = Path().apply {
-                    moveTo(cx, groundY - 10.dp.toPx())
-                    quadraticTo(cx - 14.dp.toPx(), groundY - 34.dp.toPx(), cx + 6.dp.toPx(), groundY - 40.dp.toPx())
-                }
-                drawPath(sprout, color = primary, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
+            drawCircle(color = soil, radius = 7.dp.toPx(), center = Offset(cx, groundY - 6.dp.toPx()))
+            // Tender emerging cotyledon sprout even at Stage 1 / 0 leaves
+            val stemTopY = if (garden.leaves >= 1) groundY - 40.dp.toPx() else groundY - 26.dp.toPx()
+            val stem = Path().apply {
+                moveTo(cx, groundY - 8.dp.toPx())
+                quadraticTo(cx - 5.dp.toPx(), (groundY + stemTopY) / 2f, cx, stemTopY)
             }
+            drawPath(
+                stem,
+                color = primary.copy(alpha = if (garden.leaves >= 1) 1f else 0.78f),
+                style = Stroke(width = 2.8.dp.toPx(), cap = StrokeCap.Round)
+            )
+            val budLeft = Path().apply {
+                moveTo(cx, stemTopY + 5.dp.toPx())
+                quadraticTo(cx - 14.dp.toPx(), stemTopY - 2.dp.toPx(), cx - 10.dp.toPx(), stemTopY - 12.dp.toPx())
+                quadraticTo(cx - 1.dp.toPx(), stemTopY - 8.dp.toPx(), cx, stemTopY + 5.dp.toPx())
+            }
+            val budRight = Path().apply {
+                moveTo(cx, stemTopY + 2.dp.toPx())
+                quadraticTo(cx + 14.dp.toPx(), stemTopY - 6.dp.toPx(), cx + 11.dp.toPx(), stemTopY - 15.dp.toPx())
+                quadraticTo(cx + 2.dp.toPx(), stemTopY - 10.dp.toPx(), cx, stemTopY + 2.dp.toPx())
+            }
+            drawPath(budLeft, color = primary.copy(alpha = if (garden.leaves >= 1) 0.90f else 0.68f))
+            drawPath(budRight, color = secondary.copy(alpha = if (garden.leaves >= 1) 0.85f else 0.58f))
         } else {
             val trunkHeight = (h * (0.28f + 0.08f * garden.level)).coerceAtMost(h * 0.62f)
             drawLine(

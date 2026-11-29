@@ -59,7 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -73,9 +73,11 @@ import com.stillfocus.app.StoreSnapshot
 import com.stillfocus.app.ui.components.BotanicalCard
 import com.stillfocus.app.ui.components.ChoiceDropdownRow
 import com.stillfocus.app.ui.components.SanctuaryPrimaryButton
+import com.stillfocus.app.ui.components.localizedCompactMinutes
 import com.stillfocus.app.ui.theme.LocalFocusExtras
 import com.stillfocus.core.TimetableBlock
 import com.stillfocus.core.TimetableInputSubject
+import com.stillfocus.core.TimetableReasonType
 import com.stillfocus.core.generateStudyTimetable
 import java.time.DayOfWeek
 import java.time.Instant
@@ -93,11 +95,11 @@ fun PlanScreen(
     snap: StoreSnapshot,
     onNotice: (String) -> Unit
 ) {
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val extras = LocalFocusExtras.current
 
     var showAddTaskDialog by remember { mutableStateOf(false) }
-    var showSubjectsManager by remember { mutableStateOf(false) }
+    var planSection by remember { mutableIntStateOf(0) } // 0=Today, 1=Subjects & Schedules, 2=Chapters & Timetable
 
     var taskInput by remember { mutableStateOf("") }
     var taskSubject by remember(snap.subjects) { mutableStateOf(snap.subjects.firstOrNull() ?: "General") }
@@ -136,14 +138,10 @@ fun PlanScreen(
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Editorial Plan Header
+        // Editorial Plan Header + Clean Section Tabs
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = stringResource(R.string.plan_sanctuary_title),
                         style = MaterialTheme.typography.headlineLarge,
@@ -155,16 +153,30 @@ fun PlanScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                OutlinedButton(
-                    onClick = { showSubjectsManager = !showSubjectsManager },
-                    shape = RoundedCornerShape(20.dp),
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text(stringResource(R.string.plan_organize_btn))
+                    FilterChip(
+                        selected = planSection == 0,
+                        onClick = { planSection = 0 },
+                        label = { Text(stringResource(R.string.plan_tab_today)) }
+                    )
+                    FilterChip(
+                        selected = planSection == 1,
+                        onClick = { planSection = 1 },
+                        label = { Text(stringResource(R.string.plan_tab_manage)) }
+                    )
+                    FilterChip(
+                        selected = planSection == 2,
+                        onClick = { planSection = 2 },
+                        label = { Text(stringResource(R.string.plan_tab_study_guide)) }
+                    )
                 }
             }
         }
 
+        if (planSection == 0) {
         // Clean 7-Day Week Strip
         item {
             BotanicalCard {
@@ -274,35 +286,42 @@ fun PlanScreen(
                                     .padding(vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                // Timeline dot node
+                                // Accessible 48dp touch hit area around 28dp visual dot node
                                 Box(
                                     modifier = Modifier
-                                        .size(28.dp)
+                                        .size(48.dp)
                                         .clip(CircleShape)
-                                        .background(
-                                            if (task.done) MaterialTheme.colorScheme.primary
-                                            else MaterialTheme.colorScheme.surfaceVariant
-                                        )
                                         .clickable { store.taskDone(task.id, !task.done) },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    if (task.done) {
-                                        Icon(
-                                            imageVector = Icons.Default.Check,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onPrimary,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    } else {
-                                        Box(
-                                            Modifier
-                                                .size(10.dp)
-                                                .clip(CircleShape)
-                                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
-                                        )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (task.done) MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme.surfaceVariant
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (task.done) {
+                                            Icon(
+                                                imageVector = Icons.Default.Check,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onPrimary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        } else {
+                                            Box(
+                                                Modifier
+                                                    .size(10.dp)
+                                                    .clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
+                                            )
+                                        }
                                     }
                                 }
-                                Spacer(Modifier.width(12.dp))
+                                Spacer(Modifier.width(6.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(
                                         text = task.title,
@@ -314,8 +333,9 @@ fun PlanScreen(
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
+                                    val taskSubjLabel = if (task.subject == "General") stringResource(R.string.subject_general) else task.subject
                                     Text(
-                                        text = task.subject,
+                                        text = taskSubjLabel,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -396,35 +416,34 @@ fun PlanScreen(
                 onClick = { showAddTaskDialog = true }
             )
         }
-
-        // Subjects & Recurring Schedules Manager (Expandable or below main journal)
+        } else if (planSection == 1) {
+        // Subjects & Recurring Schedules Section
         item {
-            AnimatedVisibility(visible = showSubjectsManager) {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    BotanicalCard {
-                        Text(stringResource(R.string.plan_subjects), style = MaterialTheme.typography.titleLarge)
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            snap.subjects.forEach { subj ->
-                                InputChip(
-                                    selected = true,
-                                    onClick = {},
-                                    label = { Text(subj) },
-                                    trailingIcon = if (subj != "General") {
-                                        {
-                                            IconButton(
-                                                onClick = { store.deleteSubject(subj) },
-                                                modifier = Modifier.height(20.dp)
-                                            ) {
-                                                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.delete))
-                                            }
-                                        }
-                                    } else null
-                                )
-                            }
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                BotanicalCard {
+                    Text(stringResource(R.string.plan_subjects), style = MaterialTheme.typography.titleLarge)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        snap.subjects.forEach { subj ->
+                            val dispSubj = if (subj == "General") stringResource(R.string.subject_general) else subj
+                            InputChip(
+                                selected = true,
+                                onClick = { if (subj != "General") store.deleteSubject(subj) },
+                                label = { Text(dispSubj) },
+                                trailingIcon = if (subj != "General") {
+                                    {
+                                        Icon(
+                                            Icons.Default.Close,
+                                            contentDescription = stringResource(R.string.delete),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                } else null
+                            )
                         }
+                    }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             OutlinedTextField(
                                 value = subjectInput,
@@ -582,10 +601,9 @@ fun PlanScreen(
                             }
                         }
                     }
-                }
             }
         }
-
+        } else {
         // Chapters & Local Timetable Cards
         item {
             BotanicalCard {
@@ -600,13 +618,25 @@ fun PlanScreen(
                 )
                 ChoiceDropdownRow(
                     label = stringResource(R.string.focus_subject_label),
-                    value = chapterSubject,
+                    value = if (chapterSubject == "General") stringResource(R.string.subject_general) else chapterSubject,
                     options = snap.subjects.ifEmpty { listOf("General") },
                     onSelect = { chapterSubject = it }
                 )
+                if (chapterTitle.isBlank()) {
+                    Text(
+                        text = stringResource(R.string.plan_chapter_helper),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 OutlinedButton(
                     enabled = chapterTitle.isNotBlank(),
                     shape = RoundedCornerShape(24.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        if (chapterTitle.isNotBlank()) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.outline
+                    ),
                     onClick = {
                         store.addChapterAsync(chapterSubject, chapterTitle)
                         chapterTitle = ""
@@ -615,6 +645,7 @@ fun PlanScreen(
                 ) { Text(stringResource(R.string.plan_add_chapter)) }
 
                 snap.chapters.forEach { ch ->
+                    val chSubjLabel = if (ch.subject == "General") stringResource(R.string.subject_general) else ch.subject
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(
                             checked = ch.completed,
@@ -627,7 +658,7 @@ fun PlanScreen(
                                     textDecoration = if (ch.completed) TextDecoration.LineThrough else TextDecoration.None
                                 )
                             )
-                            Text(ch.subject, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(chSubjLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         IconButton(onClick = { store.deleteChapterAsync(ch.id) }) {
                             Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete))
@@ -659,21 +690,37 @@ fun PlanScreen(
                             )
                         }
                         generatedTimetable = generateStudyTimetable(inputs, goal, today)
-                        onNotice(context.getString(R.string.plan_timetable_generated_fmt, generatedTimetable.size))
+                        onNotice(
+                            resources.getQuantityString(
+                                R.plurals.plan_timetable_generated_fmt,
+                                generatedTimetable.size,
+                                generatedTimetable.size
+                            )
+                        )
                     },
                     modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
                 ) { Text(stringResource(R.string.plan_timetable_btn)) }
 
                 generatedTimetable.forEach { block ->
+                    val subjLabel = if (block.subject == "General") stringResource(R.string.subject_general) else block.subject
+                    val localizedReason = when (block.reasonType) {
+                        TimetableReasonType.URGENT_EXAM -> stringResource(R.string.plan_reason_urgent)
+                        TimetableReasonType.PENDING_CHAPTERS ->
+                            pluralStringResource(R.plurals.plan_reason_chapters, block.reasonCount, block.reasonCount)
+                        TimetableReasonType.PENDING_TASKS ->
+                            pluralStringResource(R.plurals.plan_reason_tasks, block.reasonCount, block.reasonCount)
+                        TimetableReasonType.DAILY_REVISION -> stringResource(R.string.plan_reason_daily)
+                    }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column(Modifier.weight(1f)) {
-                            Text(block.subject, fontWeight = FontWeight.SemiBold)
-                            Text(block.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(subjLabel, fontWeight = FontWeight.SemiBold)
+                            Text(localizedReason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Text("${block.allocatedMinutes}m", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Text(localizedCompactMinutes(block.allocatedMinutes), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     }
                 }
             }
+        }
         }
 
         item { Spacer(Modifier.height(12.dp)) }

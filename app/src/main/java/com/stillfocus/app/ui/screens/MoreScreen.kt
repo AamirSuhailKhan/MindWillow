@@ -6,6 +6,7 @@ import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -28,8 +29,12 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.BatterySaver
 import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Subscriptions
 import androidx.compose.material.icons.filled.UploadFile
@@ -78,6 +83,7 @@ import com.stillfocus.app.ui.components.FocusUpLogoMark
 import com.stillfocus.app.ui.components.SanctuaryDividerListCard
 import com.stillfocus.app.ui.components.SanctuaryPrimaryButton
 import com.stillfocus.app.ui.components.SanctuarySettingsRow
+import com.stillfocus.app.ui.components.localizedCompactMinutes
 import com.stillfocus.app.ui.theme.LocalFocusExtras
 import com.stillfocus.core.ParentSensitiveAction
 import com.stillfocus.core.UserAgeContext
@@ -106,7 +112,8 @@ fun MoreScreen(
     onOpenParentArea: () -> Unit,
     onNotice: (String) -> Unit,
     onRestartActivity: () -> Unit,
-    onBackToInsights: (() -> Unit)? = null
+    onBackToInsights: (() -> Unit)? = null,
+    onReplayOnboarding: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -116,6 +123,7 @@ fun MoreScreen(
     val dndAuto = snap.autoDndEnabled
     val floatingPill = snap.floatingTimerEnabled
     var showRecovery by remember { mutableStateOf(false) }
+    var showFaq by remember { mutableStateOf(false) }
     var importCode by remember { mutableStateOf("") }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showDeletePinPrompt by remember { mutableStateOf(false) }
@@ -404,14 +412,19 @@ fun MoreScreen(
                         }
                     )
                     HorizontalDivider(color = extras.hairlineBorder.copy(alpha = 0.65f))
+                    val goalLabels = listOf(
+                        30 to localizedCompactMinutes(30),
+                        60 to localizedCompactMinutes(60),
+                        120 to localizedCompactMinutes(120),
+                        180 to localizedCompactMinutes(180),
+                        240 to localizedCompactMinutes(240)
+                    )
                     ChoiceDropdownRow(
                         label = stringResource(R.string.pref_daily_goal),
-                        value = stringResource(R.string.focus_min_short_fmt, goalMinutes),
-                        options = listOf(30, 60, 120, 180, 240).map {
-                            stringResource(R.string.focus_min_short_fmt, it)
-                        },
+                        value = localizedCompactMinutes(goalMinutes),
+                        options = goalLabels.map { it.second },
                         onSelect = { chosen ->
-                            val mins = chosen.takeWhile { it.isDigit() }.toIntOrNull() ?: 120
+                            val mins = goalLabels.firstOrNull { it.second == chosen }?.first ?: 120
                             onGoalChange(mins)
                         }
                     )
@@ -420,6 +433,7 @@ fun MoreScreen(
         }
 
         item {
+            val isAdultContext = snap.parentConfig.ageContext == UserAgeContext.ADULT_18_PLUS && !snap.parentConfig.kidsModeActive
             SanctuaryDividerListCard {
                 SanctuarySettingsRow(
                     title = stringResource(R.string.pref_backup_export),
@@ -433,11 +447,19 @@ fun MoreScreen(
                     showDividerAfter = true,
                     onClick = { importLauncher.launch(arrayOf("application/json", "text/*")) }
                 )
+                if (isAdultContext) {
+                    SanctuarySettingsRow(
+                        title = stringResource(R.string.parent_area_title),
+                        leadingIcon = Icons.Default.Shield,
+                        showDividerAfter = true,
+                        onClick = onOpenParentArea
+                    )
+                }
                 SanctuarySettingsRow(
-                    title = stringResource(R.string.parent_area_title),
-                    leadingIcon = Icons.Default.Shield,
+                    title = stringResource(R.string.more_replay_onboarding),
+                    leadingIcon = Icons.Default.Replay,
                     showDividerAfter = true,
-                    onClick = onOpenParentArea
+                    onClick = onReplayOnboarding
                 )
                 SanctuarySettingsRow(
                     title = stringResource(R.string.pref_battery_help),
@@ -462,6 +484,36 @@ fun MoreScreen(
                         )
                     }
                 )
+            }
+        }
+
+        item {
+            BotanicalCard {
+                Text(stringResource(R.string.more_about_title), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = stringResource(R.string.more_version_fmt, BuildConfig.VERSION_NAME),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant
+                )
+                SanctuarySettingsRow(
+                    title = stringResource(R.string.more_help_faq_title),
+                    leadingIcon = Icons.AutoMirrored.Filled.HelpOutline,
+                    showDividerAfter = false,
+                    onClick = { showFaq = !showFaq },
+                    trailing = {
+                        Icon(
+                            imageVector = if (showFaq) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                            contentDescription = null
+                        )
+                    }
+                )
+                AnimatedVisibility(visible = showFaq) {
+                    Text(
+                        text = stringResource(R.string.more_help_faq_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant
+                    )
+                }
             }
         }
 

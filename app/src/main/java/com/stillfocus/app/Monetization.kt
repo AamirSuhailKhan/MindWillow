@@ -49,6 +49,9 @@ class Monetization(private val activity: MainActivity, private val store: Store)
         if (args.isEmpty()) LocaleHelper.wrapContext(activity).getString(resId)
         else LocaleHelper.wrapContext(activity).getString(resId, *args)
 
+    private fun lplural(resId: Int, quantity: Int, vararg args: Any): String =
+        LocaleHelper.wrapContext(activity).resources.getQuantityString(resId, quantity, *args)
+
     var message by mutableStateOf("")
         private set
     var busy by mutableStateOf(false)
@@ -495,7 +498,7 @@ class Monetization(private val activity: MainActivity, private val store: Store)
         activity.lifecycleScope.launch {
             if (refundSpend(item.requestId)) {
                 pendingRecovery = null
-                message = lstr(R.string.billing_refunded_fmt, item.minutes)
+                message = lplural(R.plurals.billing_refunded_fmt, item.minutes, item.minutes)
             }
         }
     }

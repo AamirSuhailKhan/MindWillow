@@ -19,7 +19,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -27,9 +29,11 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,14 +45,15 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -56,6 +61,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -69,9 +75,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.edit
 import androidx.lifecycle.lifecycleScope
 import com.stillfocus.app.ui.screens.BlockScreen
@@ -274,20 +283,29 @@ class MainActivity : ComponentActivity() {
 
         val permitted = remember(resumeTick, tick / 3000L) { hasBlocking(this) }
         val usageAllowed = remember(resumeTick, tick / 3000L) { hasUsage(this) }
+        val density = LocalDensity.current
+        @OptIn(ExperimentalLayoutApi::class)
+        val imeVisible = WindowInsets.isImeVisible
+        val showChromeNav = !intro && !kidsLocked
+        val navItems = listOf(
+            stringResource(R.string.nav_modes) to Icons.Default.GridView,
+            stringResource(R.string.nav_focus) to Icons.Default.Timer,
+            stringResource(R.string.nav_shield) to Icons.Default.Shield,
+            stringResource(R.string.nav_plan) to Icons.Default.CheckCircle,
+            stringResource(R.string.nav_insights) to Icons.Default.BarChart
+        )
+        val navTextStyle = MaterialTheme.typography.labelMedium.copy(
+            fontSize = if (density.fontScale >= 1.5f) 10.sp else 12.sp
+        )
 
         StillFocusTheme(darkTheme = dark) {
-            Scaffold(
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val isWideScreen = maxWidth >= 600.dp
+                Scaffold(
                 containerColor = MaterialTheme.colorScheme.background,
                 snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
                 bottomBar = {
-                    if (!intro && !kidsLocked) {
-                        val navItems = listOf(
-                            stringResource(R.string.nav_modes) to Icons.Default.GridView,
-                            stringResource(R.string.nav_focus) to Icons.Default.Timer,
-                            stringResource(R.string.nav_shield) to Icons.Default.Shield,
-                            stringResource(R.string.nav_plan) to Icons.Default.CheckCircle,
-                            stringResource(R.string.nav_insights) to Icons.Default.BarChart
-                        )
+                    if (showChromeNav && !isWideScreen && !imeVisible) {
                         Column(Modifier.fillMaxWidth()) {
                             HorizontalDivider(color = LocalFocusExtras.current.hairlineBorder, thickness = 1.dp)
                             NavigationBar(
@@ -305,13 +323,21 @@ class MainActivity : ComponentActivity() {
                                     NavigationBarItem(
                                         selected = tab == idx,
                                         onClick = {
-                                            tab = idx
-                                            if (idx == 4 && snap.parentConfig.ageContext == UserAgeContext.ADULT_18_PLUS) {
-                                                money.connect()
+                                            if (idx == 4) {
+                                                insightsSubTab = 0
                                             }
+                                            tab = idx
                                         },
                                         icon = { Icon(icon, contentDescription = label) },
-                                        label = { Text(label, style = MaterialTheme.typography.labelMedium) },
+                                        label = {
+                                            Text(
+                                                text = label,
+                                                style = navTextStyle,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        },
                                         colors = navItemColors
                                     )
                                 }
@@ -320,12 +346,52 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             ) { innerPadding ->
-                Column(
+                Row(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding)
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                 ) {
+                    if (showChromeNav && isWideScreen) {
+                        NavigationRail(
+                            containerColor = MaterialTheme.colorScheme.surface
+                        ) {
+                            val railColors = NavigationRailItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                indicatorColor = LocalFocusExtras.current.matchaSoft,
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            navItems.forEachIndexed { idx, (label, icon) ->
+                                NavigationRailItem(
+                                    selected = tab == idx,
+                                    onClick = {
+                                        if (idx == 4) insightsSubTab = 0
+                                        tab = idx
+                                    },
+                                    icon = { Icon(icon, contentDescription = label) },
+                                    label = {
+                                        Text(
+                                            text = label,
+                                            style = navTextStyle,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    colors = railColors
+                                )
+                            }
+                        }
+                        VerticalDivider(color = LocalFocusExtras.current.hairlineBorder, thickness = 1.dp)
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxSize()
+                    ) {
                     if (intro && !kidsLocked) {
                         OnboardingScreen(
                             onComplete = {
@@ -344,7 +410,7 @@ class MainActivity : ComponentActivity() {
                             },
                             reduceMotion = effectiveReduceMotion
                         )
-                        return@Scaffold
+                        return@Row
                     }
 
                     if (kidsLocked) {
@@ -355,7 +421,7 @@ class MainActivity : ComponentActivity() {
                             usageList = usageList,
                             onNotice = { notice = it }
                         )
-                        return@Scaffold
+                        return@Row
                     }
 
                     // Active session mini-strip when browsing other tabs
@@ -368,10 +434,19 @@ class MainActivity : ComponentActivity() {
                         }
                         val stripTitle = when {
                             activeModeObj != null -> LocaleHelper.localizedModeName(this@MainActivity, activeModeObj)
-                            snap.isStopwatch() -> "${stringResource(R.string.focus_stopwatch_title)} \u00B7 ${snap.activeMode?.subject ?: selectedSubject}"
+                            snap.isStopwatch() -> {
+                                val sub = (snap.activeMode?.subject ?: selectedSubject).let {
+                                    if (it == "General") stringResource(R.string.subject_general) else it
+                                }
+                                "${stringResource(R.string.focus_stopwatch_title)} \u00B7 $sub"
+                            }
                             snap.activeMode?.modeId == com.stillfocus.core.STANDALONE_BREAK_ID || session?.kind == "break" -> stringResource(R.string.focus_break_label)
-                            snap.activeMode != null -> snap.activeMode!!.subject
-                            session != null -> session.subject
+                            snap.activeMode != null -> snap.activeMode!!.subject.let {
+                                if (it == "General") stringResource(R.string.subject_general) else it
+                            }
+                            session != null -> session.subject.let {
+                                if (it == "General") stringResource(R.string.subject_general) else it
+                            }
                             else -> stringResource(R.string.focus_headline_running)
                         }
                         val pausedSuffix = if (snap.isPaused()) " \u00B7 ${stringResource(R.string.mode_paused_badge)}" else ""
@@ -574,6 +649,7 @@ class MainActivity : ComponentActivity() {
                                 parentAuth = parentAuth,
                                 initialSubTab = shieldSubTab,
                                 resumeTick = resumeTick,
+                                onOpenPlan = { tab = 3 },
                                 onNotice = { notice = it }
                             )
 
@@ -583,101 +659,90 @@ class MainActivity : ComponentActivity() {
                                 onNotice = { notice = it }
                             )
 
-                            else -> Column(Modifier.fillMaxSize()) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 20.dp, vertical = 8.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    FilterChip(
-                                        selected = insightsSubTab == 0,
-                                        onClick = { insightsSubTab = 0 },
-                                        label = { Text(stringResource(R.string.nav_stats)) },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                                        )
-                                    )
-                                    FilterChip(
-                                        selected = insightsSubTab == 1,
-                                        onClick = {
-                                            insightsSubTab = 1
-                                            if (snap.parentConfig.ageContext == UserAgeContext.ADULT_18_PLUS) {
-                                                money.connect()
-                                            }
-                                        },
-                                        label = { Text(stringResource(R.string.nav_more)) },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                                        )
-                                    )
-                                }
-                                if (insightsSubTab == 0) {
-                                    StatsScreen(
-                                        store = store,
-                                        snap = snap,
-                                        apps = apps,
-                                        todayUsage = usageList,
-                                        usageAllowed = usageAllowed,
-                                        onOpenSettings = {
-                                            insightsSubTab = 1
-                                            if (snap.parentConfig.ageContext == UserAgeContext.ADULT_18_PLUS) {
-                                                money.connect()
-                                            }
+                            else -> if (insightsSubTab == 0) {
+                                StatsScreen(
+                                    store = store,
+                                    snap = snap,
+                                    apps = apps,
+                                    todayUsage = usageList,
+                                    usageAllowed = usageAllowed,
+                                    onOpenSettings = {
+                                        insightsSubTab = 1
+                                        if (snap.parentConfig.ageContext == UserAgeContext.ADULT_18_PLUS) {
+                                            money.connect()
                                         }
-                                    )
-                                } else {
-                                    MoreScreen(
-                                        store = store,
-                                        snap = snap,
-                                        money = money,
-                                        parentAuth = parentAuth,
-                                        dark = dark,
-                                        reduceMotion = reduceMotion,
-                                        goalMinutes = goalMinutes,
-                                        onDarkChange = {
-                                            dark = it
-                                            store.setPrefBooleanAsync("dark", it)
-                                        },
-                                        onReduceMotionChange = {
-                                            reduceMotion = it
-                                            store.setPrefBooleanAsync("reduce_motion", it)
-                                        },
-                                        onGoalChange = {
-                                            goalMinutes = it
-                                            store.setPrefIntAsync("goal", it)
-                                        },
-                                        onLanguageChange = { langCode ->
-                                            store.prefs.edit { putString("lang", langCode) }
-                                            recreate()
-                                        },
-                                        onOpenParentArea = {
-                                            shieldSubTab = 3
-                                            tab = 2
-                                        },
-                                        onNotice = { notice = it },
-                                        onRestartActivity = { recreate() },
-                                        onBackToInsights = { insightsSubTab = 0 }
-                                    )
-                                }
+                                    },
+                                    onGoalUpdate = { newGoal ->
+                                        goalMinutes = newGoal
+                                        store.setPrefIntAsync("goal", newGoal)
+                                    }
+                                )
+                            } else {
+                                MoreScreen(
+                                    store = store,
+                                    snap = snap,
+                                    money = money,
+                                    parentAuth = parentAuth,
+                                    dark = dark,
+                                    reduceMotion = reduceMotion,
+                                    goalMinutes = goalMinutes,
+                                    onDarkChange = {
+                                        dark = it
+                                        store.setPrefBooleanAsync("dark", it)
+                                    },
+                                    onReduceMotionChange = {
+                                        reduceMotion = it
+                                        store.setPrefBooleanAsync("reduce_motion", it)
+                                    },
+                                    onGoalChange = {
+                                        goalMinutes = it
+                                        store.setPrefIntAsync("goal", it)
+                                    },
+                                    onLanguageChange = { langCode ->
+                                        store.prefs.edit { putString("lang", langCode) }
+                                        recreate()
+                                    },
+                                    onOpenParentArea = {
+                                        shieldSubTab = 3
+                                        tab = 2
+                                    },
+                                    onNotice = { notice = it },
+                                    onRestartActivity = { recreate() },
+                                    onBackToInsights = { insightsSubTab = 0 },
+                                    onReplayOnboarding = {
+                                        store.prefs.edit { putBoolean("intro", false) }
+                                        intro = true
+                                    }
+                                )
                             }
                         }
+                    }
                     }
                 }
             }
             completedFocusSubject?.let { finishedSubject ->
+                val displayFinished = if (finishedSubject == "General") {
+                    stringResource(R.string.subject_general)
+                } else {
+                    finishedSubject
+                }
                 AlertDialog(
                     onDismissRequest = { completedFocusSubject = null },
                     title = { Text(stringResource(R.string.focus_complete_title)) },
-                    text = { Text(stringResource(R.string.focus_complete_desc_fmt, finishedSubject)) },
+                    text = { Text(stringResource(R.string.focus_complete_desc_fmt, displayFinished)) },
                     confirmButton = {
                         TextButton(
                             onClick = {
                                 completedFocusSubject = null
+                                val breakLabel = getString(R.string.focus_break_label)
                                 lifecycleScope.launch(Dispatchers.IO) {
-                                    store.start(5, "Break", strict = false, premium = false, kind = "break")
+                                    store.tryStartStandaloneTimerLocked(
+                                        minutes = 5,
+                                        subject = breakLabel,
+                                        strict = false,
+                                        premium = false,
+                                        kind = "break"
+                                    )
                                 }
                             }
                         ) {
@@ -691,6 +756,7 @@ class MainActivity : ComponentActivity() {
                     }
                 )
             }
+        }
         }
     }
 }

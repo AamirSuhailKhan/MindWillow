@@ -1002,10 +1002,19 @@ data class TimetableInputSubject(
     val nearestExamDate: LocalDate?
 )
 
+enum class TimetableReasonType {
+    URGENT_EXAM,
+    PENDING_CHAPTERS,
+    PENDING_TASKS,
+    DAILY_REVISION
+}
+
 data class TimetableBlock(
     val subject: String,
     val allocatedMinutes: Int,
-    val reason: String
+    val reason: String,
+    val reasonType: TimetableReasonType = TimetableReasonType.DAILY_REVISION,
+    val reasonCount: Int = 0
 )
 
 /**
@@ -1045,12 +1054,20 @@ fun generateStudyTimetable(
         }
         val rounded = if (index == selected.lastIndex) remaining else ((rawMin / 5) * 5).coerceAtLeast(10).coerceAtMost(remaining)
         remaining = (remaining - rounded).coerceAtLeast(0)
-        val reason = when {
-            examBoost >= 6 -> "Urgent exam prep"
-            subj.unfinishedChapters > 0 -> "${subj.unfinishedChapters} chapters pending"
-            subj.unfinishedTasks > 0 -> "${subj.unfinishedTasks} tasks pending"
-            else -> "Daily revision block"
+        val (reasonType, reasonCount, reason) = when {
+            examBoost >= 6 -> Triple(TimetableReasonType.URGENT_EXAM, 0, "Urgent exam prep")
+            subj.unfinishedChapters > 0 -> Triple(
+                TimetableReasonType.PENDING_CHAPTERS,
+                subj.unfinishedChapters,
+                "${subj.unfinishedChapters} chapters pending"
+            )
+            subj.unfinishedTasks > 0 -> Triple(
+                TimetableReasonType.PENDING_TASKS,
+                subj.unfinishedTasks,
+                "${subj.unfinishedTasks} tasks pending"
+            )
+            else -> Triple(TimetableReasonType.DAILY_REVISION, 0, "Daily revision block")
         }
-        TimetableBlock(subj.name, rounded, reason)
+        TimetableBlock(subj.name, rounded, reason, reasonType, reasonCount)
     }.filter { it.allocatedMinutes > 0 }
 }

@@ -18,12 +18,15 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.History
@@ -32,17 +35,22 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Spa
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -51,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -69,6 +78,8 @@ import com.stillfocus.app.ui.components.CalmHorizonArt
 import com.stillfocus.app.ui.components.GardenIllustration
 import com.stillfocus.app.ui.components.SanctuaryDividerListCard
 import com.stillfocus.app.ui.components.SanctuarySettingsRow
+import com.stillfocus.app.ui.components.localizedCompactMinutes
+import com.stillfocus.app.ui.components.localizedDurationHours
 import com.stillfocus.app.ui.theme.LocalFocusExtras
 import com.stillfocus.core.MINUTE_MS
 import com.stillfocus.core.UserAgeContext
@@ -90,11 +101,14 @@ fun StatsScreen(
     apps: List<InstalledAppInfo>,
     todayUsage: List<AppUsageInfo>,
     usageAllowed: Boolean,
-    onOpenSettings: () -> Unit = {}
+    onOpenSettings: () -> Unit = {},
+    onGoalUpdate: (Int) -> Unit = {}
 ) {
     val extras = LocalFocusExtras.current
     var rangeIdx by remember { mutableIntStateOf(1) } // 0 = Today, 1 = 7d, 2 = 30d
     var selectedBarIndex by remember { mutableIntStateOf(-1) }
+    var showGoalDialog by remember { mutableStateOf(false) }
+    var showHistoryDialog by remember { mutableStateOf(false) }
 
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now(zone)
@@ -229,7 +243,7 @@ fun StatsScreen(
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                         )
                         Text(
-                            text = formatDurationHours(rangeMinutes),
+                            text = localizedDurationHours(rangeMinutes),
                             style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
@@ -249,7 +263,7 @@ fun StatsScreen(
                             color = extras.honeyInk.copy(alpha = 0.85f)
                         )
                         Text(
-                            text = if (usageAllowed) formatDurationHours(totalScreenMins)
+                            text = if (usageAllowed) localizedDurationHours(totalScreenMins)
                             else stringResource(R.string.parent_health_off),
                             style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
                             color = extras.honeyInk
@@ -271,6 +285,7 @@ fun StatsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
+                    val compactLabels = LocalDensity.current.fontScale >= 1.35f
                     Row(
                         modifier = Modifier.fillMaxWidth().height(168.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -279,21 +294,26 @@ fun StatsScreen(
                         chartMinutes.forEachIndexed { idx, mins ->
                             val date = chartDates[idx]
                             val label = if (daysInRange == 30) "${date.dayOfMonth}"
-                            else date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()).take(3)
+                            else date.dayOfWeek.getDisplayName(
+                                if (compactLabels) TextStyle.NARROW else TextStyle.SHORT,
+                                Locale.getDefault()
+                            ).let { if (compactLabels) it else it.take(3) }
                             val highlighted = selectedBarIndex == idx
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
                                     .clickable { selectedBarIndex = if (highlighted) -1 else idx }
                                     .semantics(mergeDescendants = true) {
-                                        contentDescription = "$date: $mins min"
+                                        contentDescription = "$date: $mins"
                                     },
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Text(
                                     text = "$mins",
                                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
                                 )
                                 Spacer(Modifier.height(4.dp))
                                 Box(
@@ -316,30 +336,47 @@ fun StatsScreen(
                             }
                         }
                     }
+                    if (selectedBarIndex in chartDates.indices) {
+                        val selDate = chartDates[selectedBarIndex]
+                        val selMins = chartMinutes[selectedBarIndex].toInt()
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = extras.matchaSoft
+                        ) {
+                            Text(
+                                text = "$selDate · ${localizedCompactMinutes(selMins)}",
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
                 }
             }
         }
 
-        // Grouped Highlights & Quick Entry into Settings/Plus
+        // Grouped Interactive Highlights (Settings accessible via single top-right ⚙️ button)
         item {
+            val totalDurationStr = localizedDurationHours((totalFocusMs / MINUTE_MS).toInt())
             SanctuaryDividerListCard {
                 SanctuarySettingsRow(
                     title = stringResource(R.string.insights_goals_row),
                     valueOrSubtitle = pluralStringResource(R.plurals.stat_days_fmt, streak, streak),
                     leadingIcon = Icons.Default.EmojiEvents,
-                    showDividerAfter = true
+                    showDividerAfter = true,
+                    onClick = { showGoalDialog = true }
                 )
                 SanctuarySettingsRow(
                     title = stringResource(R.string.insights_history_row),
-                    valueOrSubtitle = "${focusSessions.size} sessions · ${formatDurationHours((totalFocusMs / MINUTE_MS).toInt())}",
+                    valueOrSubtitle = pluralStringResource(
+                        R.plurals.insights_sessions_hours_fmt,
+                        focusSessions.size,
+                        focusSessions.size,
+                        totalDurationStr
+                    ),
                     leadingIcon = Icons.Default.History,
-                    showDividerAfter = true
-                )
-                SanctuarySettingsRow(
-                    title = stringResource(R.string.insights_plus_row),
-                    leadingIcon = Icons.Default.Settings,
                     showDividerAfter = false,
-                    onClick = onOpenSettings
+                    onClick = { showHistoryDialog = true }
                 )
             }
         }
@@ -442,13 +479,18 @@ fun StatsScreen(
                 BotanicalCard(containerColor = extras.lavenderTint.copy(alpha = 0.55f)) {
                     Text(stringResource(R.string.insights_history_row), style = MaterialTheme.typography.titleMedium)
                     Text(
-                        text = "$completionRate% (${focusSessions.size} sessions)",
+                        text = pluralStringResource(
+                            R.plurals.insights_completion_rate_fmt,
+                            focusSessions.size,
+                            completionRate,
+                            focusSessions.size
+                        ),
                         style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
                     )
                     if (topOpened != null && topOpened.launches > 0) {
                         val topName = apps.firstOrNull { it.pkg == topOpened.pkg }?.label ?: topOpened.pkg
                         Text(
-                            text = "$topName · ${topOpened.launches}×",
+                            text = stringResource(R.string.insights_opens_short_fmt, topName, topOpened.launches),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -505,11 +547,12 @@ fun StatsScreen(
                         .maxOfOrNull { it.value.sumOf { s -> s.actual } / MINUTE_MS }?.coerceAtLeast(1L) ?: 1L
                     rangeSessions.groupBy { it.subject }.forEach { (subj, items) ->
                         val mins = (items.sumOf { it.actual } / MINUTE_MS).toInt()
+                        val displaySubj = if (subj == "General") stringResource(R.string.subject_general) else subj
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(subj, style = MaterialTheme.typography.bodyLarge)
+                                Text(displaySubj, style = MaterialTheme.typography.bodyLarge)
                                 Text(
-                                    text = formatDurationHours(mins),
+                                    text = localizedDurationHours(mins),
                                     style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -561,10 +604,12 @@ fun StatsScreen(
                                 }
                                 Spacer(Modifier.width(10.dp))
                                 Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                val entryMins = (entry.ms / MINUTE_MS).toInt()
+                                val minsLabel = localizedCompactMinutes(entryMins)
                                 val statText = if (entry.launches > 0) {
-                                    "${entry.ms / MINUTE_MS}m · ${entry.launches}×"
+                                    stringResource(R.string.insights_opens_short_fmt, minsLabel, entry.launches)
                                 } else {
-                                    "${entry.ms / MINUTE_MS}m"
+                                    minsLabel
                                 }
                                 Text(
                                     text = statText,
@@ -591,10 +636,11 @@ fun StatsScreen(
                 } else {
                     focusSessions.take(15).forEach { s ->
                         val d = Instant.ofEpochMilli(s.start).atZone(zone).toLocalDate()
+                        val dispSubj = if (s.subject == "General") stringResource(R.string.subject_general) else s.subject
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("$d · ${s.subject}", style = MaterialTheme.typography.bodyMedium)
+                            Text("$d · $dispSubj", style = MaterialTheme.typography.bodyMedium)
                             Text(
-                                text = "${s.actual / MINUTE_MS}m",
+                                text = localizedCompactMinutes((s.actual / MINUTE_MS).toInt()),
                                 style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.Medium
                             )
@@ -605,11 +651,77 @@ fun StatsScreen(
         }
         item { Spacer(Modifier.height(12.dp)) }
     }
-}
 
-private fun formatDurationHours(minutes: Int): String {
-    val safe = minutes.coerceAtLeast(0)
-    val h = safe / 60
-    val m = safe % 60
-    return if (h > 0) "${h}h ${m}m" else "${m}m"
+    if (showGoalDialog) {
+        val currentGoal = snap.dailyGoalMin
+        AlertDialog(
+            onDismissRequest = { showGoalDialog = false },
+            title = { Text(stringResource(R.string.insights_goal_dialog_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(30, 60, 120, 180, 240).forEach { mins ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clickable {
+                                    onGoalUpdate(mins)
+                                    showGoalDialog = false
+                                }
+                                .padding(horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = currentGoal == mins,
+                                onClick = {
+                                    onGoalUpdate(mins)
+                                    showGoalDialog = false
+                                }
+                            )
+                            Text(localizedCompactMinutes(mins), style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showGoalDialog = false }) { Text(stringResource(R.string.ok)) }
+            }
+        )
+    }
+
+    if (showHistoryDialog) {
+        AlertDialog(
+            onDismissRequest = { showHistoryDialog = false },
+            title = { Text(stringResource(R.string.insights_history_dialog_title)) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (focusSessions.isEmpty()) {
+                        Text(stringResource(R.string.insights_no_history), style = MaterialTheme.typography.bodyMedium)
+                    } else {
+                        focusSessions.take(30).forEach { s ->
+                            val d = Instant.ofEpochMilli(s.start).atZone(zone).toLocalDate()
+                            val dispSubj = if (s.subject == "General") stringResource(R.string.subject_general) else s.subject
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("$d · $dispSubj", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                                Text(
+                                    text = localizedCompactMinutes((s.actual / MINUTE_MS).toInt()),
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = { showHistoryDialog = false }) { Text(stringResource(R.string.ok)) }
+            }
+        )
+    }
 }
