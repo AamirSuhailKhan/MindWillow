@@ -5,6 +5,89 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
 
+enum class EntitlementTier {
+    CHILD_SAFE_ISOLATED,
+    FREE_BASIC,
+    REWARD_CREDITS_ACTIVE,
+    SUBSCRIPTION_ACTIVE,
+    EXPIRED
+}
+
+data class CapabilitySet(
+    val tier: EntitlementTier,
+    val basicFocusFree: Boolean = true,
+    val childSafetyEnabled: Boolean = true,
+    val advancedFocusAllowed: Boolean,
+    val legacySelectiveFiltersAllowed: Boolean,
+    val adsAllowed: Boolean,
+    val billingAllowed: Boolean
+)
+
+fun evaluateCapabilities(
+    ageContext: UserAgeContext,
+    kidsModeActive: Boolean,
+    subscriptionUntilMs: Long,
+    rewardCredits: Int,
+    activePremiumSession: Boolean,
+    nowWallMs: Long
+): CapabilitySet {
+    if (kidsModeActive || ageContext != UserAgeContext.ADULT_18_PLUS) {
+        return CapabilitySet(
+            tier = EntitlementTier.CHILD_SAFE_ISOLATED,
+            advancedFocusAllowed = false,
+            legacySelectiveFiltersAllowed = false,
+            adsAllowed = false,
+            billingAllowed = false
+        )
+    }
+    val subActive = subscriptionUntilMs > nowWallMs
+    val tier = when {
+        subActive -> EntitlementTier.SUBSCRIPTION_ACTIVE
+        rewardCredits > 0 || activePremiumSession -> EntitlementTier.REWARD_CREDITS_ACTIVE
+        subscriptionUntilMs > 0L -> EntitlementTier.EXPIRED
+        else -> EntitlementTier.FREE_BASIC
+    }
+    return CapabilitySet(
+        tier = tier,
+        advancedFocusAllowed = subActive || rewardCredits > 0 || activePremiumSession,
+        legacySelectiveFiltersAllowed = subActive || activePremiumSession || rewardCredits >= 0,
+        adsAllowed = !subActive,
+        billingAllowed = true
+    )
+}
+
+data class SessionExitDecision(
+    val allowedNow: Boolean,
+    val requiresParentPin: Boolean,
+    val strictDelaySeconds: Long
+)
+
+object SessionExitPolicy {
+    const val STRICT_EXIT_DELAY_MS = 10_000L
+
+    fun evaluateTermination(
+        strictMode: Boolean,
+        kidsLocked: Boolean,
+        parentAuthenticated: Boolean,
+        unlockAtWallMs: Long,
+        nowWallMs: Long
+    ): SessionExitDecision {
+        if (kidsLocked && !parentAuthenticated) {
+            return SessionExitDecision(allowedNow = false, requiresParentPin = true, strictDelaySeconds = 0L)
+        }
+        if (!strictMode) {
+            return SessionExitDecision(allowedNow = true, requiresParentPin = false, strictDelaySeconds = 0L)
+        }
+        val remainingMs = (unlockAtWallMs - nowWallMs).coerceAtLeast(0L)
+        val remainingSecs = (remainingMs + 999L) / 1000L
+        return SessionExitDecision(
+            allowedNow = remainingSecs == 0L,
+            requiresParentPin = false,
+            strictDelaySeconds = remainingSecs
+        )
+    }
+}
+
 enum class ModeCategory {
     STUDY,
     DETOX,
@@ -105,6 +188,14 @@ data class ModeConfig(
         if (!enabled || !scheduleEnabled || futureScoped) return false
         return Schedule(scheduleStartMin, scheduleEndMin, scheduleDays).active(at)
     }
+
+    /**
+     * An allowlist mode with zero selected apps would otherwise block almost every app on the phone.
+     */
+    fun hasInvalidEmptyAllowlist(): Boolean = allowlistMode && apps.isEmpty()
+
+    fun sanitizeForSave(): ModeConfig =
+        if (hasInvalidEmptyAllowlist()) copy(allowlistMode = false) else this
 }
 
 data class KidsPolicyConfig(
@@ -139,6 +230,7 @@ data class PolicyContext(
     val legacyShortsEnabled: Boolean = false,
     val legacyDomains: Set<String> = emptySet(),
     val adultPremiumAuthorized: Boolean = false,
+    val entitlementSubscribedAdult: Boolean = false,
     val kidsPolicy: KidsPolicyConfig = KidsPolicyConfig(),
     val kidsExceptionUntilElapsedByPkg: Map<String, Long> = emptyMap(),
     val emergencyBypassUntilElapsed: Long = 0L,
@@ -221,6 +313,7 @@ object ModeCatalog {
             category = ModeCategory.FAMILY,
             durationMin = 60,
             allowlistMode = true,
+            apps = setOf(YOUTUBE_KIDS_PKG),
             blockShorts = true,
             blockReels = true,
             blockUnsafeDomains = true,
@@ -438,7 +531,10 @@ object ModeCatalog {
             colorHex = "#3E4D45",
             category = ModeCategory.DETOX,
             durationMin = 180,
-            allowlistMode = true,
+            allowlistMode = false,
+            apps = DEFAULT_GAMING_PACKAGES + DEFAULT_VIDEO_PACKAGES,
+            blockShorts = true,
+            blockReels = true,
             mindfulPauseApps = DEFAULT_SOCIAL_PACKAGES
         ),
         ModeConfig(
@@ -677,6 +773,7 @@ object ModePolicyEngine {
 
         // App-level block evaluation across active modes + legacy settings
         for (mode in activeModes) {
+            if (mode.hasInvalidEmptyAllowlist()) continue
             val blockedByMode = if (mode.allowlistMode) pkg !in mode.apps else pkg in mode.apps
             if (blockedByMode) {
                 return PolicyDecision(
@@ -689,6 +786,7 @@ object ModePolicyEngine {
             }
         }
         if ((ctx.legacySessionActive || ctx.legacyScheduleActive) &&
+            !(ctx.legacyAllowlistMode && ctx.legacyBlockedApps.isEmpty()) &&
             blockReason(
                 pkg = pkg,
                 own = ctx.ownPkg,
@@ -709,9 +807,12 @@ object ModePolicyEngine {
         }
 
         // 5. Content-level filters (YouTube Study / Shorts / Reels / Safe Browsing / Browser Study)
-        val shortsRequested = ctx.legacyShortsEnabled && ctx.adultPremiumAuthorized ||
+        val selectiveFeatureAuthorized = ctx.adultPremiumAuthorized ||
+            ctx.entitlementSubscribedAdult ||
+            effectiveEnforcement
+        val shortsRequested = (ctx.legacyShortsEnabled && selectiveFeatureAuthorized) ||
             activeModes.any { it.blockShorts || it.youtubeStudyOnly }
-        val reelsRequested = ctx.legacyShortsEnabled && ctx.adultPremiumAuthorized ||
+        val reelsRequested = (ctx.legacyShortsEnabled && selectiveFeatureAuthorized) ||
             activeModes.any { it.blockReels }
         val youtubeStudyMode = activeModes.firstOrNull { it.youtubeStudyOnly }
 
@@ -758,10 +859,12 @@ object ModePolicyEngine {
         // Browser Study + Safe Browsing
         val safeBrowsingMode = activeModes.firstOrNull { it.blockUnsafeDomains }
         val browserAllowMode = activeModes.firstOrNull { it.browserAllowlistMode }
+        val legacyDomainsActive = ctx.legacyDomains.isNotEmpty() &&
+            (ctx.adultPremiumAuthorized || ctx.entitlementSubscribedAdult || effectiveEnforcement)
         val hasDomainPolicy = safeBrowsingMode != null ||
             browserAllowMode != null ||
             activeModes.any { it.domains.isNotEmpty() } ||
-            (ctx.adultPremiumAuthorized && ctx.legacyDomains.isNotEmpty()) ||
+            legacyDomainsActive ||
             ctx.enabledBrowserCategories.isNotEmpty()
 
         if (hasDomainPolicy && (isSupportedBrowser(pkg) || isLikelyBrowserPackage(pkg))) {
@@ -775,7 +878,7 @@ object ModePolicyEngine {
                 )
             }
             val mergedBlockDomains = buildSet {
-                if (ctx.adultPremiumAuthorized) addAll(ctx.legacyDomains)
+                if (legacyDomainsActive) addAll(ctx.legacyDomains)
                 activeModes.filter { !it.browserAllowlistMode }.forEach { addAll(it.domains) }
             }
             val mergedAllowDomains = browserAllowMode?.domains ?: emptySet()

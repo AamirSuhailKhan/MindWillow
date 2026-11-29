@@ -109,6 +109,16 @@ fun isYouTubeWebHost(host: String?): Boolean {
     return h == "youtube.com" || h.endsWith(".youtube.com") || h == "youtu.be"
 }
 
+enum class YouTubeScreenState {
+    HOME_FEED,
+    SEARCH,
+    SHORTS,
+    WATCH_VIDEO,
+    CHANNEL_OR_PLAYLIST,
+    COMMENTS,
+    UNKNOWN
+}
+
 /**
  * Version-aware local accessibility inspection rules for YouTube Study Mode.
  * Marked experimental because third-party app view IDs can vary across YouTube updates.
@@ -125,6 +135,22 @@ object YouTubeAccessibilityRegistry {
         "rich_grid_recycler"
     )
 
+    private val SEARCH_VIEW_IDS = setOf(
+        "search_edit_text",
+        "search_type_to_search",
+        "search_results_list"
+    )
+
+    private val PLAYER_VIEW_IDS = setOf(
+        "watch_player",
+        "player_view",
+        "next_gen_watch_layout",
+        "watch_next_recycler_view",
+        "related_videos",
+        "video_title",
+        "owner_text"
+    )
+
     private val COMMENTS_VIEW_IDS = setOf(
         "comments_entry_point_header",
         "engagement_panel_wrapper",
@@ -132,10 +158,30 @@ object YouTubeAccessibilityRegistry {
         "comments_section"
     )
 
-    private val RECOMMENDATION_IDS = setOf(
-        "watch_next_recycler_view",
-        "related_videos"
+    private val CHANNEL_PLAYLIST_IDS = setOf(
+        "channel_header",
+        "playlist_header",
+        "playlist_list"
     )
+
+    fun classifyYouTubeScreen(ids: Set<String>): YouTubeScreenState {
+        val simpleIds = ids.map { it.substringAfterLast('/') }.toSet()
+        return when {
+            shortVideo(YOUTUBE_PKG, ids) -> YouTubeScreenState.SHORTS
+            simpleIds.any { it in COMMENTS_VIEW_IDS } -> YouTubeScreenState.COMMENTS
+            simpleIds.any { it in SEARCH_VIEW_IDS } -> YouTubeScreenState.SEARCH
+            simpleIds.any { it in PLAYER_VIEW_IDS } -> YouTubeScreenState.WATCH_VIDEO
+            simpleIds.any { it in CHANNEL_PLAYLIST_IDS } -> YouTubeScreenState.CHANNEL_OR_PLAYLIST
+            simpleIds.any { it in HOME_FEED_TAB_IDS } -> YouTubeScreenState.HOME_FEED
+            else -> YouTubeScreenState.UNKNOWN
+        }
+    }
+
+    private fun tokenMatches(needle: String, haystack: String): Boolean {
+        val clean = needle.trim().lowercase()
+        if (clean.length < 4) return false
+        return clean in haystack
+    }
 
     fun evaluateYouTubeScreen(
         ids: Set<String>,
@@ -145,25 +191,33 @@ object YouTubeAccessibilityRegistry {
         blockComments: Boolean
     ): String? {
         val simpleIds = ids.map { it.substringAfterLast('/') }.toSet()
+        val state = classifyYouTubeScreen(ids)
         val normalizedScreen = screenText.lowercase()
 
-        if (blockComments && simpleIds.any { it in COMMENTS_VIEW_IDS }) {
+        if (state == YouTubeScreenState.COMMENTS && blockComments) {
             return "youtube_comments_blocked"
         }
 
-        if (approvedItems.isNotEmpty() && normalizedScreen.isNotBlank()) {
-            val matchesApproved = approvedItems.any { item ->
-                val target = item.value.removePrefix("@").lowercase()
-                val label = item.label.lowercase()
-                (target.length >= 3 && target in normalizedScreen) ||
-                    (label.length >= 3 && label in normalizedScreen)
-            }
-            if (matchesApproved && simpleIds.none { it in RECOMMENDATION_IDS }) {
+        if (state == YouTubeScreenState.WATCH_VIDEO || state == YouTubeScreenState.CHANNEL_OR_PLAYLIST) {
+            if (approvedItems.isEmpty()) {
                 return null
             }
+            if (normalizedScreen.isNotBlank()) {
+                val matchesApproved = approvedItems.any { item ->
+                    val rawVal = item.value.lowercase()
+                    val cleanHandle = rawVal.removePrefix("@").removePrefix("channel/").removePrefix("c/").removePrefix("user/")
+                    tokenMatches(rawVal, normalizedScreen) ||
+                        tokenMatches(cleanHandle, normalizedScreen) ||
+                        tokenMatches(item.label, normalizedScreen)
+                }
+                if (matchesApproved) {
+                    return null
+                }
+            }
+            return "youtube_unapproved_video"
         }
 
-        if (blockHomeAndRecs && simpleIds.any { it in HOME_FEED_TAB_IDS }) {
+        if (blockHomeAndRecs && (state == YouTubeScreenState.HOME_FEED || simpleIds.any { it in HOME_FEED_TAB_IDS })) {
             return "youtube_home_blocked"
         }
         return null
@@ -223,7 +277,13 @@ fun isLikelyBrowserPackage(pkg: String): Boolean {
         lower.contains("opera") ||
         lower.contains("ucmobile") ||
         lower.contains("kiwibrowser") ||
-        lower.contains("torproject")
+        lower.contains("torproject") ||
+        lower.contains("transsion.phoenix") ||
+        lower.contains("phoenix") ||
+        lower.contains("mark.via") ||
+        lower.contains("cromite") ||
+        lower.contains("ume.") ||
+        lower.contains("globalbrowser")
 }
 
 fun supportedBrowserNames(): List<String> = SUPPORTED_BROWSERS.values.distinct()

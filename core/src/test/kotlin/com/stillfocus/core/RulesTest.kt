@@ -134,5 +134,18 @@ class RulesTest {
         assertEquals(0, details["com.game"]?.launches) // opened prior to windowStart
         assertEquals(2000L, details["com.study"]?.ms)
         assertEquals(2, details["com.study"]?.launches)
+
+        // Missing background event on fast app switch + duplicate foreground burst dedupe
+        val fastSwitch = listOf(
+            RawUsageEvent("com.a", 1_000L, isForeground = true, isBackground = false),
+            RawUsageEvent("com.a", 1_500L, isForeground = true, isBackground = false), // duplicate within 1500ms
+            RawUsageEvent("com.b", 5_000L, isForeground = true, isBackground = false), // closes com.a at 5_000ms
+            RawUsageEvent("com.b", 9_000L, isForeground = false, isBackground = true)
+        )
+        val fastDetails = aggregateUsageDetails(fastSwitch, windowStart = 0L, windowEnd = 10_000L)
+        assertEquals(4_000L, fastDetails["com.a"]?.ms)
+        assertEquals(1, fastDetails["com.a"]?.launches)
+        assertEquals(4_000L, fastDetails["com.b"]?.ms)
+        assertEquals(1, fastDetails["com.b"]?.launches)
     }
 }

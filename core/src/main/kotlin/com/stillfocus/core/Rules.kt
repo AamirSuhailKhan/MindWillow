@@ -209,6 +209,8 @@ data class UsageAggregate(
     val launches: Int
 )
 
+private const val MAX_ORPHAN_USAGE_TAIL_MS = 4L * 3_600_000L
+
 fun aggregateUsageDetails(
     events: List<RawUsageEvent>,
     windowStart: Long,
@@ -218,15 +220,29 @@ fun aggregateUsageDetails(
     val totals = LinkedHashMap<String, Long>()
     val launches = HashMap<String, Int>()
     val activeSince = HashMap<String, Long>()
+    val lastForegroundAt = HashMap<String, Long>()
     for (event in events.sortedBy { it.timestamp }) {
         val pkg = event.pkg
         if (pkg.isBlank()) continue
         val ts = event.timestamp.coerceIn(windowStart, windowEnd)
         if (event.isForeground) {
-            if (event.timestamp in windowStart..windowEnd) {
+            // Close any other app left unclosed due to dropped background events on fast task switch
+            val orphanedOther = activeSince.keys.filter { it != pkg }
+            for (other in orphanedOther) {
+                val otherStart = activeSince.remove(other) ?: continue
+                val cappedEnd = minOf(ts, otherStart + MAX_ORPHAN_USAGE_TAIL_MS)
+                if (cappedEnd > otherStart) {
+                    totals[other] = (totals[other] ?: 0L) + (cappedEnd - otherStart)
+                }
+            }
+            val alreadyActive = activeSince.containsKey(pkg)
+            val prevFg = lastForegroundAt[pkg]
+            val duplicateBurst = alreadyActive && prevFg != null && (event.timestamp - prevFg) in 0L..1500L
+            if (event.timestamp in windowStart..windowEnd && !duplicateBurst) {
                 launches[pkg] = (launches[pkg] ?: 0) + 1
             }
-            if (!activeSince.containsKey(pkg)) {
+            lastForegroundAt[pkg] = event.timestamp
+            if (!alreadyActive) {
                 activeSince[pkg] = ts
             }
         } else if (event.isBackground) {
@@ -237,8 +253,9 @@ fun aggregateUsageDetails(
         }
     }
     for ((pkg, started) in activeSince) {
-        if (windowEnd > started) {
-            totals[pkg] = (totals[pkg] ?: 0L) + (windowEnd - started)
+        val cappedEnd = minOf(windowEnd, started + MAX_ORPHAN_USAGE_TAIL_MS)
+        if (cappedEnd > started) {
+            totals[pkg] = (totals[pkg] ?: 0L) + (cappedEnd - started)
         }
     }
     val allPkgs = totals.keys + launches.keys

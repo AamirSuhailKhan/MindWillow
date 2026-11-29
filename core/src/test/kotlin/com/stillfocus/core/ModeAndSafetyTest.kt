@@ -57,6 +57,87 @@ class ModeAndSafetyTest {
         val igDecision = ModePolicyEngine.evaluate(baseCtx.copy(pkg = "com.instagram.android"))
         assertEquals(BlockAction.BLOCK_FULL, igDecision.action)
 
+        // All 24 local modes must never produce an accidentally empty allowlist that blocks productivity apps
+        val localModes = ModeCatalog.defaultModes().filter { !it.futureScoped }
+        assertEquals(24, localModes.size)
+        localModes.forEach { m ->
+            assertFalse(m.hasInvalidEmptyAllowlist(), "Mode ${m.id} must not have invalid empty allowlist")
+        }
+
+        // Digital Minimalist allows unrelated utility apps, triggers Mindful Pause on Social, blocks Games
+        val minimalist = localModes.first { it.id == "digital_minimalist" }
+        val minCtx = PolicyContext(
+            pkg = "com.notes.app",
+            ownPkg = "com.stillfocus.app",
+            protectedPackages = safeSet,
+            nowWallMs = 2_000_000L,
+            nowElapsedMs = 80_000L,
+            nowLocal = LocalDateTime.of(2026, 11, 29, 14, 0),
+            currentBoot = 1,
+            activeMode = minimalist,
+            activeClock = ActiveModeClock(2_000_000L, 70_000L, 180 * MINUTE_MS, 1)
+        )
+        assertEquals(BlockAction.ALLOW, ModePolicyEngine.evaluate(minCtx).action)
+        assertEquals(BlockAction.MINDFUL_PAUSE, ModePolicyEngine.evaluate(minCtx.copy(pkg = "com.instagram.android")).action)
+        assertEquals(BlockAction.BLOCK_FULL, ModePolicyEngine.evaluate(minCtx.copy(pkg = "com.pubg.imobile")).action)
+
+        // Broken custom empty allowlist safely fails open instead of locking out every non-system app
+        val brokenCustom = minimalist.copy(id = "custom_broken", allowlistMode = true, apps = emptySet())
+        assertTrue(brokenCustom.hasInvalidEmptyAllowlist())
+        assertEquals(BlockAction.ALLOW, ModePolicyEngine.evaluate(minCtx.copy(activeMode = brokenCustom)).action)
+
+        // Durations 25m, 180m, 360m, 480m, 720m track accurately
+        listOf(25, 180, 360, 480, 720).forEach { mins ->
+            val clock = ActiveModeClock(10_000L, 5_000L, mins * MINUTE_MS, 1)
+            assertEquals(mins * MINUTE_MS, clock.remaining(10_000L, 5_000L, 1))
+            assertEquals((mins - 10) * MINUTE_MS, clock.remaining(10_000L + 10 * MINUTE_MS, 5_000L + 10 * MINUTE_MS, 1))
+        }
+
+        // Capability tiers & Strict exit policy
+        assertEquals(
+            EntitlementTier.CHILD_SAFE_ISOLATED,
+            evaluateCapabilities(UserAgeContext.UNDER_18, kidsModeActive = false, subscriptionUntilMs = 999_999L, rewardCredits = 60, activePremiumSession = false, nowWallMs = 1_000L).tier
+        )
+        val subAdult = evaluateCapabilities(UserAgeContext.ADULT_18_PLUS, kidsModeActive = false, subscriptionUntilMs = 999_999L, rewardCredits = 0, activePremiumSession = false, nowWallMs = 1_000L)
+        assertEquals(EntitlementTier.SUBSCRIPTION_ACTIVE, subAdult.tier)
+        assertTrue(subAdult.legacySelectiveFiltersAllowed)
+
+        assertFalse(SessionExitPolicy.evaluateTermination(strictMode = true, kidsLocked = false, parentAuthenticated = true, unlockAtWallMs = 20_000L, nowWallMs = 12_000L).allowedNow)
+        assertTrue(SessionExitPolicy.evaluateTermination(strictMode = true, kidsLocked = false, parentAuthenticated = true, unlockAtWallMs = 20_000L, nowWallMs = 20_000L).allowedNow)
+
+        // YouTube Study allows matched video watch even when watch_next_recycler_view is present, blocks comments & unrelated feeds
+        val approved = listOf(YouTubeStudyItem(1L, YouTubeRuleKind.CHANNEL, "@khanacademy", "Khan Academy"))
+        assertNull(
+            YouTubeAccessibilityRegistry.evaluateYouTubeScreen(
+                ids = setOf("com.google.android.youtube:id/player_view", "com.google.android.youtube:id/watch_next_recycler_view"),
+                screenText = "Calculus Lecture · Khan Academy",
+                approvedItems = approved,
+                blockHomeAndRecs = true,
+                blockComments = true
+            )
+        )
+        assertEquals(
+            "youtube_comments_blocked",
+            YouTubeAccessibilityRegistry.evaluateYouTubeScreen(
+                ids = setOf("com.google.android.youtube:id/player_view", "com.google.android.youtube:id/comment_composer"),
+                screenText = "Khan Academy",
+                approvedItems = approved,
+                blockHomeAndRecs = true,
+                blockComments = true
+            )
+        )
+        assertEquals(
+            "youtube_unapproved_video",
+            YouTubeAccessibilityRegistry.evaluateYouTubeScreen(
+                ids = setOf("com.google.android.youtube:id/player_view", "com.google.android.youtube:id/watch_next_recycler_view"),
+                screenText = "Gaming Prank Compilation",
+                approvedItems = approved,
+                blockHomeAndRecs = true,
+                blockComments = true
+            )
+        )
+        assertTrue(isLikelyBrowserPackage("com.transsion.phoenix"))
+
         val parentExceptionDecision = ModePolicyEngine.evaluate(
             baseCtx.copy(
                 pkg = "com.instagram.android",
