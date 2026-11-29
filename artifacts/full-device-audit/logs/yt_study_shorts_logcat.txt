@@ -1,0 +1,35 @@
+﻿11-29 20:38:07.209  2765  2866 I ActivityManager: AgaresFW_starting=Intent { flg=0x10000000 cmp=com.stillfocus.app/.MainActivity }
+11-29 20:38:07.209  2765  6226 I WindowManager: updateSystemBarAttributes appearance:24, win appearance:24, opaqueAppearance:0, win:Window{efa99d1 u0 com.stillfocus.app/com.stillfocus.app.MainActivity}, appearanceRegions=[AppearanceRegion{LIGHT_STATUS_BARS bounds=[0,0][720,1600]}]
+11-29 20:38:07.212  2765  2866 I TranStartActivityBal: shouldIntercept, recordKey: com.android.shell|com.stillfocus.app activityRecord.size = 2 activityRecord.getSize = 0
+11-29 20:38:07.213  2765  2866 W ActivityStartInterceptor: package = com.stillfocus.app ,opsmode = 2
+11-29 20:38:07.213  2765  2866 I AppLockLice: onActivityStarterIntercept: callingPackage = com.android.shell, aInfo.packageName:com.stillfocus.app,mComeLockPkgList =[]
+11-29 20:38:07.213  2765  2866 I AppLockDataCenter2: isAppLocked: false, com.stillfocus.app, com.stillfocus.app.MainActivity, 0, threadid =17
+11-29 20:38:07.220  2765  2866 I Transition:  syncId = -1, mSyncId = 5342, recentAnim = false, wc = ActivityRecord{112937658 u0 com.stillfocus.app/.MainActivity,wc.requestVisible = false, wc.visible = false
+11-29 20:38:07.223  2765  2866 I ActivityTaskManager: needHookReparentToDefaultDisplay: sourceRecord = null,r = ActivityRecord{112937658 u0 com.stillfocus.app/.MainActivity t-1}, tda = DefaultTaskDisplayArea@55846257
+11-29 20:38:07.227  2765  2866 I BLASTSyncEngine:    ChangeInfo{a880174 container=ActivityRecord{112937658 u0 com.stillfocus.app/.MainActivity t-1} flags=0x0}
+11-29 20:38:07.228  2765  2866 I ActivityTaskManager: START u0 {flg=0x10000000 xflg=0x5 cmp=com.stillfocus.app/.MainActivity} with LAUNCH_SINGLE_TOP from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+11-29 20:38:07.237  2134  2134 I SurfaceFlinger: onHandleDestroyed: layerId=103088, name=9605cd8 com.stillfocus.app#103088
+11-29 20:38:07.260 22594 29728 I .stillfocus.app: Background young concurrent mark compact GC freed 3028KB AllocSpace bytes, 3(88KB) LOS objects, 26% free, 9245KB/12MB, paused 445us,11.653ms total 55.184ms
+11-29 20:38:07.262  2765  3019 I ImeTracker: com.stillfocus.app:29739795: onRequestHide at ORIGIN_SERVER reason HIDE_UNSPECIFIED_WINDOW fromUser false
+11-29 20:38:07.262  2765  3019 I input_debug: package: com.stillfocus.app mNeedShowSafeInput: false inputType: 0 methodMap: true isKeyguardShowing: false enable: 0 isSplitScreen: false
+11-29 20:38:07.264  2765  5833 I WindowManager: from lastthunderback to other, hide inset, so reset insettarget ime state lastInThunderback: false currentInThunderback: false lastImeInputTarget: Window{88ce35d u0 com.google.android.youtube/com.google.android.youtube.app.honeycomb.Shell$HomeActivity EXITING} mImeInputTarget: Window{efa99d1 u0 com.stillfocus.app/com.stillfocus.app.MainActivity}
+11-29 20:38:07.265 22594 22594 E ActivityThread: performResumeActivity r = ActivityRecord{7cd58d1 token=android.os.BinderProxy@aef609f {com.stillfocus.app/com.stillfocus.app.MainActivity}} hideForNow = false
+11-29 20:38:07.267 22594 22594 I ImeTracker: com.stillfocus.app:29739795: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+11-29 20:38:07.293 22594 29812 I .stillfocus.app: AssetManager2(0xb400007549606d38) locale list changing from [] to [en-US]
+11-29 20:38:07.295 22594 29812 I .stillfocus.app: AssetManager2(0xb40000754961d7b8) locale list changing from [] to [en-US]
+11-29 20:38:07.309 22594   771 I .stillfocus.app: AssetManager2(0xb4000075495e9878) locale list changing from [] to [en-US]
+11-29 20:38:07.313 31739 31739 I adbd    : adbd service requested 'shell,v2,TERM=dumb,raw:logcat -d | grep -i -E 'stillfocus|Changing focus.*(youtube|stillfocus)|onHandleDestroyed.*stillfocus' | tail -n 35'
+11-29 20:38:07.318 22594 29812 I .stillfocus.app: AssetManager2(0xb4000075495f1898) locale list changing from [] to [en-US]
+11-29 20:38:07.321 22594   771 I .stillfocus.app: AssetManager2(0xb4000075495f8f58) locale list changing from [] to [en-US]
+11-29 20:38:07.335  5792  7135 I ScenesManager: newScene ScenesInfo(isInSplitScreenMode=false, screenMode=0, oldTopPackage=, oldTopClass=, oldRelPackage=, oldRelClass=, topPackage=com.stillfocus.app, topClass=com.stillfocus.app.MainActivity, relPackage=com.stillfocus.app, relClass=com.stillfocus.app.MainActivity, taskId=2672, userId=0, isTwinApp=false, isActivityChange=false, isResume=true, killPackages=[], isPersonalizedFlipScreen=false, timeStamp=1795964887335)
+11-29 20:38:07.335  5792  6888 I ScenesManager: ScenesInfo(isInSplitScreenMode=false, screenMode=0, oldTopPackage=, oldTopClass=, oldRelPackage=, oldRelClass=, topPackage=com.stillfocus.app, topClass=com.stillfocus.app.MainActivity, relPackage=com.stillfocus.app, relClass=com.stillfocus.app.MainActivity, taskId=2672, userId=0, isTwinApp=false, isActivityChange=true, isResume=true, killPackages=[], isPersonalizedFlipScreen=false, timeStamp=1795964887335)
+11-29 20:38:07.335  5792  6888 I GameSceneManager: currentPackage   it.isResume true top com.stillfocus.app.MainActivity
+11-29 20:38:07.335  5792  6888 I GameSceneManager: handlerActivityStart isResume = true  pkgName = com.stillfocus.app
+11-29 20:38:07.338  5792  6888 I VideoSceneManager: handlerVideoStart isResume = true  currentPackage = com.google.android.youtube  new pkgName = com.stillfocus.app
+11-29 20:38:07.338  5792  6888 I TurboSceneManager: handlerActivityStart: pkg = com.stillfocus.app
+11-29 20:38:07.338  5792  6888 I TurboSceneManager: handlerTurboStart  currentPackage = com.google.android.youtube  pkgName = com.stillfocus.app  className = com.stillfocus.app.MainActivity
+11-29 20:38:07.340  5792  6888 I TurboSceneManager: checkTurboMode : currentPackage：com.stillfocus.app--isTurboMode: false
+11-29 20:38:07.373  5792  5792 I VideoSceneManager: exitSceneInMain videoPackage com.google.android.youtube com.stillfocus.app
+11-29 20:38:07.454  3877  4523 I Dy(260902)_IslandPluginService: onStateChange isFullscreen=false,userId=0,isExpanded=false, barState=0,isHeadsUpPinned=false,isScreenON=true,currentVisibleProcess=[com.stillfocus.app]
+11-29 20:38:07.455  3877  4523 I Dy(260902)_StatusDataDispatcher: processList:[com.google.android.youtube], newList=[com.stillfocus.app]
+11-29 20:38:07.455  3877  4523 I Dy(260902)_BackgroundProcessFilter: backgroundServiceInfoFlow -> foregroundService=[com.stillfocus.app]

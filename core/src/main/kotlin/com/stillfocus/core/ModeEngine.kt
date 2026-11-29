@@ -257,6 +257,15 @@ data class PolicyDecision(
     val enforceWithoutEmergency: Boolean = false
 )
 
+enum class AppPickCategory {
+    SOCIAL,
+    VIDEO,
+    GAMES,
+    STUDY_READ,
+    PRODUCTIVITY,
+    OTHER
+}
+
 object ModeCatalog {
     val DEFAULT_SOCIAL_PACKAGES = setOf(
         "com.instagram.android",
@@ -265,21 +274,49 @@ object ModeCatalog {
         "com.ss.android.ugc.trill",
         "com.twitter.android",
         "com.snapchat.android",
-        "com.reddit.frontpage"
+        "com.reddit.frontpage",
+        "org.telegram.messenger",
+        "com.discord"
     )
 
     val DEFAULT_VIDEO_PACKAGES = setOf(
         "com.google.android.youtube",
         "com.netflix.mediaclient",
-        "com.amazon.avod.thirdpartyclient"
+        "com.amazon.avod.thirdpartyclient",
+        "in.startv.hotstar",
+        "com.jio.media.ondemand"
     )
 
     val DEFAULT_GAMING_PACKAGES = setOf(
         "com.pubg.imobile",
         "com.tencent.ig",
         "com.dts.freefireth",
+        "com.dts.freefiremax",
         "com.supercell.clashofclans",
-        "com.mojang.minecraftpe"
+        "com.mojang.minecraftpe",
+        "com.ludo.king",
+        "com.JindoBlu.FourPlayers",
+        "com.activision.callofduty.shooter",
+        "com.ea.gp.fifamobile",
+        "com.chess"
+    )
+
+    val DEFAULT_READING_STUDY_PACKAGES = setOf(
+        "com.amazon.kindle",
+        "com.google.android.apps.books",
+        "com.adobe.reader",
+        "com.google.android.apps.docs",
+        "cn.wps.moffice_eng",
+        "org.readera",
+        "com.flyersoft.moonreader"
+    )
+
+    val DEFAULT_WORK_COMMUNICATION_PACKAGES = setOf(
+        "com.slack",
+        "com.microsoft.teams",
+        "com.google.android.gm",
+        "com.microsoft.office.outlook",
+        "us.zoom.videomeetings"
     )
 
     val DEFAULT_STUDY_SAFE_DOMAINS = setOf(
@@ -290,6 +327,20 @@ object ModeCatalog {
         "swayam.gov.in",
         "scholar.google.com"
     )
+
+    fun classifyAppCategory(pkg: String, androidCategory: Int = -1): AppPickCategory {
+        val lower = pkg.lowercase()
+        return when {
+            pkg in DEFAULT_SOCIAL_PACKAGES || lower.contains("whatsapp") || lower.contains("linkedin") || lower.contains("pinterest") -> AppPickCategory.SOCIAL
+            pkg in DEFAULT_VIDEO_PACKAGES || pkg == YOUTUBE_KIDS_PKG || lower.contains("vlc") || lower.contains("mxtech") -> AppPickCategory.VIDEO
+            pkg in DEFAULT_GAMING_PACKAGES || androidCategory == 0 || lower.contains("game") -> AppPickCategory.GAMES
+            pkg in DEFAULT_READING_STUDY_PACKAGES || lower.contains("khanacademy") || lower.contains("duolingo") || lower.contains("coursera") || lower.contains("udemy") -> AppPickCategory.STUDY_READ
+            pkg in DEFAULT_WORK_COMMUNICATION_PACKAGES || androidCategory == 7 || lower.contains("notion") || lower.contains("evernote") || lower.contains("drive") -> AppPickCategory.PRODUCTIVITY
+            androidCategory == 4 -> AppPickCategory.SOCIAL
+            androidCategory == 2 -> AppPickCategory.VIDEO
+            else -> AppPickCategory.OTHER
+        }
+    }
 
     fun defaultModes(): List<ModeConfig> = listOf(
         ModeConfig(
@@ -521,7 +572,7 @@ object ModeCatalog {
             category = ModeCategory.STUDY,
             durationMin = 45,
             allowlistMode = true,
-            apps = setOf("com.amazon.kindle", "com.google.android.apps.books", "com.adobe.reader"),
+            apps = DEFAULT_READING_STUDY_PACKAGES,
             dndSuggested = true
         ),
         ModeConfig(
@@ -546,7 +597,7 @@ object ModeCatalog {
             colorHex = "#3C6255",
             category = ModeCategory.WELLBEING,
             durationMin = 120,
-            apps = setOf("com.slack", "com.microsoft.teams"),
+            apps = DEFAULT_WORK_COMMUNICATION_PACKAGES,
             scheduleStartMin = 9 * 60,
             scheduleEndMin = 18 * 60,
             scheduleDays = setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY)
@@ -886,7 +937,7 @@ object ModePolicyEngine {
             val categories = ctx.enabledBrowserCategories +
                 if (safeBrowsingMode != null) setOf(DomainCategory.ADULT_UNSAFE) else emptySet()
 
-            val webAction = if (browserAllowMode != null && ctx.detectedBrowserHost != null) {
+            val webAction = if (browserAllowMode != null) {
                 evaluateBrowserAccess(
                     pkg = pkg,
                     host = ctx.detectedBrowserHost,
@@ -894,7 +945,8 @@ object ModePolicyEngine {
                     allowlistMode = true,
                     customDomains = mergedAllowDomains,
                     enabledCategories = categories,
-                    kidsRestricted = false
+                    kidsRestricted = false,
+                    detectedViewIds = ctx.detectedViewIds
                 )
             } else {
                 evaluateBrowserAccess(
@@ -904,7 +956,8 @@ object ModePolicyEngine {
                     allowlistMode = false,
                     customDomains = mergedBlockDomains,
                     enabledCategories = categories,
-                    kidsRestricted = false
+                    kidsRestricted = false,
+                    detectedViewIds = ctx.detectedViewIds
                 )
             }
             if (webAction != null) {

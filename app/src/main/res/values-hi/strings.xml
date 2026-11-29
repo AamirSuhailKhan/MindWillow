@@ -23,6 +23,8 @@
     <string name="reason_unsupported_browser">असमर्थित ब्राउज़र · समर्थित ब्राउज़र का उपयोग करें</string>
     <string name="reason_yt_home">YouTube फ़ीड अध्ययन मोड में रोका गया</string>
     <string name="reason_yt_comments">अध्ययन मोड में YouTube टिप्पणियाँ छिपी हैं</string>
+    <string name="reason_yt_no_items">शील्ड → YouTube अध्ययन में कम से कम एक अध्ययन चैनल जोड़ें</string>
+    <string name="reason_yt_unapproved">यह वीडियो आपकी YouTube अध्ययन सूची से बाहर है</string>
     <string name="reason_kids_mode">किड्स मोड द्वारा सुरक्षित</string>
     <string name="kids_yt_redirect_title">किड्स मोड में YouTube रुका है</string>
     <string name="kids_yt_redirect_desc">किड्स मोड वीडियो देखने को आधिकारिक YouTube Kids में सुरक्षित रखता है।</string>
@@ -670,4 +672,19 @@
     <string name="exact_alarm_fallback_note">सटीक अलार्म अनुमति सीमित है; बैटरी सेवर में टाइमर अलर्ट कुछ समय बाद आ सकता है।</string>
     <string name="exact_alarm_allow_cta">सटीक अलार्म अनुमति दें</string>
     <string name="pill_hide_cd">इस सत्र के लिए फ़्लोटिंग टाइमर छिपाएँ</string>
+
+    <!-- Milestone 5: YouTube Study, Browser Strictness, Reels Disclosure & App Picker (Hindi) -->
+    <string name="reels_experimental_note">नोट: Instagram और Facebook Reels पहचान प्रयोगात्मक स्क्रीन संकेतों का उपयोग करती है जो ऐप अपडेट से बदल सकते हैं। पूर्ण सुरक्षा के लिए नीचे पूरा Instagram या Facebook ब्लॉक करें।</string>
+    <string name="reels_block_full_cta">पूरा Instagram और Facebook ब्लॉक करें</string>
+    <string name="reels_block_full_done">Instagram और Facebook ब्लॉक सूची में जोड़े गए</string>
+    <string name="yt_empty_allowlist_warning">अभी कोई अनुमत चैनल नहीं है। कम से कम एक अध्ययन चैनल या वीडियो जोड़ने तक YouTube अध्ययन मोड सभी वीडियो बंद रखेगा।</string>
+    <string name="yt_add_starter_channels">Khan Academy और NCERT चैनल जोड़ें</string>
+    <string name="yt_starter_added">प्रारंभिक अध्ययन चैनल जोड़े गए</string>
+    <string name="picker_cat_all">सभी</string>
+    <string name="picker_cat_social">सोशल</string>
+    <string name="picker_cat_video">वीडियो</string>
+    <string name="picker_cat_games">गेम्स</string>
+    <string name="picker_cat_study">अध्ययन</string>
+    <string name="picker_cat_work">कार्य</string>
+    <string name="picker_cat_other">अन्य</string>
 </resources>

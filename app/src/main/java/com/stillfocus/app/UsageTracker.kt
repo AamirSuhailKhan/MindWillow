@@ -13,6 +13,8 @@ import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Process
 import androidx.core.graphics.createBitmap
+import com.stillfocus.core.AppPickCategory
+import com.stillfocus.core.ModeCatalog
 import com.stillfocus.core.RawUsageEvent
 import com.stillfocus.core.aggregateUsageDetails
 import com.stillfocus.core.safePackage
@@ -22,7 +24,8 @@ import java.util.concurrent.ConcurrentHashMap
 
 data class InstalledAppInfo(
     val pkg: String,
-    val label: String
+    val label: String,
+    val appCategory: AppPickCategory = AppPickCategory.OTHER
 )
 
 data class AppUsageInfo(
@@ -79,9 +82,16 @@ object UsageTracker {
         }
         return resolved
             .map {
+                val pkg = it.activityInfo.packageName
+                val androidCat = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    it.activityInfo.applicationInfo.category
+                } else {
+                    -1
+                }
                 InstalledAppInfo(
-                    pkg = it.activityInfo.packageName,
-                    label = it.loadLabel(pm).toString().trim()
+                    pkg = pkg,
+                    label = it.loadLabel(pm).toString().trim(),
+                    appCategory = ModeCatalog.classifyAppCategory(pkg, androidCat)
                 )
             }
             .distinctBy { it.pkg }

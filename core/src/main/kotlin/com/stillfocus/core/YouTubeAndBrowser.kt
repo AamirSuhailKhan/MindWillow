@@ -151,6 +151,19 @@ object YouTubeAccessibilityRegistry {
         "owner_text"
     )
 
+    val STRUCTURED_META_IDS = setOf(
+        "video_title",
+        "title",
+        "owner_text",
+        "channel_name",
+        "channel_header",
+        "channel_title",
+        "playlist_title",
+        "playlist_header",
+        "toolbar_title",
+        "collapsing_toolbar"
+    )
+
     private val COMMENTS_VIEW_IDS = setOf(
         "comments_entry_point_header",
         "engagement_panel_wrapper",
@@ -179,8 +192,9 @@ object YouTubeAccessibilityRegistry {
 
     private fun tokenMatches(needle: String, haystack: String): Boolean {
         val clean = needle.trim().lowercase()
-        if (clean.length < 4) return false
-        return clean in haystack
+        if (clean.length < 3) return false
+        val pattern = Regex("(?<![\\p{L}\\p{N}_])" + Regex.escape(clean) + "(?![\\p{L}\\p{N}_])")
+        return pattern.containsMatchIn(haystack)
     }
 
     fun evaluateYouTubeScreen(
@@ -198,10 +212,11 @@ object YouTubeAccessibilityRegistry {
             return "youtube_comments_blocked"
         }
 
+        if (approvedItems.isEmpty() && state != YouTubeScreenState.UNKNOWN) {
+            return "youtube_no_approved_items"
+        }
+
         if (state == YouTubeScreenState.WATCH_VIDEO || state == YouTubeScreenState.CHANNEL_OR_PLAYLIST) {
-            if (approvedItems.isEmpty()) {
-                return null
-            }
             if (normalizedScreen.isNotBlank()) {
                 val matchesApproved = approvedItems.any { item ->
                     val rawVal = item.value.lowercase()
@@ -217,7 +232,11 @@ object YouTubeAccessibilityRegistry {
             return "youtube_unapproved_video"
         }
 
-        if (blockHomeAndRecs && (state == YouTubeScreenState.HOME_FEED || simpleIds.any { it in HOME_FEED_TAB_IDS })) {
+        if (blockHomeAndRecs &&
+            (state == YouTubeScreenState.HOME_FEED ||
+                state == YouTubeScreenState.SEARCH ||
+                simpleIds.any { it in HOME_FEED_TAB_IDS })
+        ) {
             return "youtube_home_blocked"
         }
         return null
@@ -286,11 +305,52 @@ fun isLikelyBrowserPackage(pkg: String): Boolean {
         lower.contains("globalbrowser")
 }
 
+val BROWSER_URL_VIEW_IDS = setOf(
+    "url_bar",
+    "mozac_browser_toolbar_url_view",
+    "url_field",
+    "location_bar_edit_text",
+    "url_bar_text",
+    "url_bar_title",
+    "addressbarEdit",
+    "search_src_text"
+)
+
+val BROWSER_NTP_VIEW_IDS = setOf(
+    "search_box_text",
+    "mv_tiles_layout",
+    "new_tab_page_layout",
+    "ntp_content"
+)
+
+private val BENIGN_START_TITLES = setOf(
+    "new tab",
+    "home",
+    "start page"
+)
+
+fun isBenignBrowserStartScreen(
+    pageTitle: String,
+    detectedViewIds: Set<String>
+): Boolean {
+    val cleanTitle = pageTitle.trim().lowercase()
+    val hasNtpId = detectedViewIds.any { it.substringAfterLast('/') in BROWSER_NTP_VIEW_IDS }
+    val titleBenign = cleanTitle.isEmpty() ||
+        cleanTitle in BENIGN_START_TITLES ||
+        cleanTitle.startsWith("search or type")
+    return when {
+        cleanTitle in BENIGN_START_TITLES || cleanTitle.startsWith("search or type") -> true
+        hasNtpId && titleBenign -> true
+        else -> false
+    }
+}
+
 fun supportedBrowserNames(): List<String> = SUPPORTED_BROWSERS.values.distinct()
 
 /**
  * Pure domain/host evaluator for Browser Study Allowlist, Blocklist, and Safe Browsing.
  * Performs no HTTPS MITM inspection and stores no browsing history.
+ * Fails closed under allowlistMode when no host is detected unless a confirmed start screen is active.
  */
 fun evaluateBrowserAccess(
     pkg: String,
@@ -299,7 +359,8 @@ fun evaluateBrowserAccess(
     allowlistMode: Boolean,
     customDomains: Set<String>,
     enabledCategories: Set<DomainCategory>,
-    kidsRestricted: Boolean
+    kidsRestricted: Boolean,
+    detectedViewIds: Set<String> = emptySet()
 ): BlockAction? {
     if (!isSupportedBrowser(pkg) && isLikelyBrowserPackage(pkg)) {
         return BlockAction.BLOCK_BROWSER_UNSUPPORTED
@@ -330,6 +391,8 @@ fun evaluateBrowserAccess(
                 return BlockAction.BLOCK_BROWSER_DOMAIN
             }
         }
+    } else if (allowlistMode && !isBenignBrowserStartScreen(pageTitle, detectedViewIds)) {
+        return BlockAction.BLOCK_BROWSER_DOMAIN
     }
 
     if ((DomainCategory.ADULT_UNSAFE in enabledCategories || kidsRestricted) && pageTitle.isNotBlank()) {

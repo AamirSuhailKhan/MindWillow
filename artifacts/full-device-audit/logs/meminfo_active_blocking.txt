@@ -1,0 +1,74 @@
+﻿Applications Memory Usage (in Kilobytes):
+Uptime: 304845205 Realtime: 810549748
+
+** MEMINFO in pid 22594 [com.stillfocus.app] **
+                   Pss  Private  Private  SwapPss      Rss     Heap     Heap     Heap
+                 Total    Dirty    Clean    Dirty    Total     Size    Alloc     Free
+                ------   ------   ------   ------   ------   ------   ------   ------
+  Native Heap    19451    17048     2380    23444    20640    66400    46670    15948
+  Dalvik Heap    11312    11132       80      527    12480    13033     8937     4096
+ Dalvik Other    19927    15496      368      272    24268                           
+        Stack      936      880       56     1188      948                           
+       Ashmem       23        4        0        0      536                           
+    Other dev      140        0      136        0      840                           
+     .so mmap     9840      100      100      148    55848                           
+    .jar mmap     2191        0      172        0    44432                           
+    .apk mmap      311        0      232        0     1372                           
+    .ttf mmap       27        0        4        0      240                           
+    .dex mmap     6603        0     6592    64868     7304                           
+    .oat mmap       37        0        0        0     2256                           
+    .art mmap     3957     1172     2320     4927    13752                           
+   Other mmap       54        4       20        0      668                           
+   EGL mtrack     7629     7629        0        0     7629                           
+    GL mtrack    11688    11688        0        0    11688                           
+      Unknown      588      180      356      394     1172                           
+        TOTAL   190482    65333    12816    95768   206073    79433    55607    20044
+ 
+ App Summary
+                       Pss(KB)                        Rss(KB)
+                        ------                         ------
+           Java Heap:    14624                          26232
+         Native Heap:    17048                          20640
+                Code:    16972                         129320
+               Stack:      880                            948
+            Graphics:    19317                          19317
+       Private Other:     9308
+              System:   112333
+             Unknown:                                    9616
+ 
+           TOTAL PSS:   190482            TOTAL RSS:   206073       TOTAL SWAP PSS:    95768
+ 
+ Objects
+               Views:      104         ViewRootImpl:        7
+         AppContexts:       14           Activities:        1
+              Assets:       45        AssetManagers:        0
+       Local Binders:       74        Proxy Binders:       73
+       Parcel memory:      166         Parcel count:      500
+    Death Recipients:        3             WebViews:        0
+ 
+ Native Allocations
+                         Count                       Total(kB)
+                        ------                         ------
+    Other (malloced):     1404                            132
+ Other (nonmalloced):      187                            119
+   Bitmap (malloced):       59                           1246
+ 
+ SQL
+         MEMORY_USED:      793
+  PAGECACHE_OVERFLOW:      253          MALLOC_SIZE:       46
+ 
+ DATABASES
+      pgsz     dbsz   Lookaside(b) cache hits cache misses cache size  Dbname
+PER CONNECTION STATS
+         4       96            123     7    42     9  /data/user/0/com.stillfocus.app/no_backup/androidx.work.workdb
+         4        8                    0     0     0    (attached) temp
+         4       96             32     2    18     3  /data/user/0/com.stillfocus.app/no_backup/androidx.work.workdb (2)
+         4       56            121    56    66    17  /data/user/0/com.stillfocus.app/databases/com.google.android.datatransport.events
+         4      144             97   956    59     9  /data/user/0/com.stillfocus.app/databases/stillfocus.db
+         4      144             24   106   443     2  /data/user/0/com.stillfocus.app/databases/stillfocus.db (2)
+         4      144            123  1331    37    20  /data/user/0/com.stillfocus.app/databases/stillfocus.db (1)
+POOL STATS
+     cache hits  cache misses    cache size  Dbname
+             11            81            92  /data/user/0/com.stillfocus.app/no_backup/androidx.work.workdb
+             56            67           123  /data/user/0/com.stillfocus.app/databases/com.google.android.datatransport.events
+           1858           114          1972  /data/user/0/com.stillfocus.app/databases/stillfocus.db

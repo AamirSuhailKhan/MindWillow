@@ -140,13 +140,16 @@ private val INSTAGRAM_REEL_IDS = setOf(
     "clips_viewer_view_pager",
     "clips_viewer_root",
     "clips_video_container",
-    "clips_swipe_refresh_container"
+    "clips_swipe_refresh_container",
+    "clips_viewer_media_info",
+    "clips_right_action_bar"
 )
 
 private val FACEBOOK_REEL_IDS = setOf(
     "reels_viewer",
     "reels_viewer_container",
-    "fb_shorts_viewer"
+    "fb_shorts_viewer",
+    "reels_feed_container"
 )
 
 fun shortVideo(pkg: String, ids: Set<String>): Boolean = when (pkg) {

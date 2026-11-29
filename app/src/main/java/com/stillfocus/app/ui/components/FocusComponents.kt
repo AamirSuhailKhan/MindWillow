@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -85,6 +86,7 @@ import com.stillfocus.app.LocaleHelper
 import com.stillfocus.app.PendingSpend
 import com.stillfocus.app.R
 import com.stillfocus.app.ui.theme.LocalFocusExtras
+import com.stillfocus.core.AppPickCategory
 import com.stillfocus.core.ModeCategory
 import com.stillfocus.core.ModeConfig
 import kotlin.math.PI
@@ -586,6 +588,16 @@ fun localizedCategoryName(category: ModeCategory): String = when (category) {
 }
 
 @Composable
+private fun AppPickCategory.localizedLabel(): String = when (this) {
+    AppPickCategory.SOCIAL -> stringResource(R.string.picker_cat_social)
+    AppPickCategory.VIDEO -> stringResource(R.string.picker_cat_video)
+    AppPickCategory.GAMES -> stringResource(R.string.picker_cat_games)
+    AppPickCategory.STUDY_READ -> stringResource(R.string.picker_cat_study)
+    AppPickCategory.PRODUCTIVITY -> stringResource(R.string.picker_cat_work)
+    AppPickCategory.OTHER -> stringResource(R.string.picker_cat_other)
+}
+
+@Composable
 fun SearchableAppPickerDialog(
     title: String,
     subtitle: String? = null,
@@ -598,14 +610,20 @@ fun SearchableAppPickerDialog(
 ) {
     var query by remember { mutableStateOf("") }
     var selectedOnly by remember { mutableStateOf(false) }
+    var categoryFilter by remember { mutableStateOf<AppPickCategory?>(null) }
 
-    val filtered = remember(apps, query, selectedOnly, selectedPackages) {
+    val availableCategories = remember(apps) {
+        AppPickCategory.entries.filter { cat -> apps.any { it.appCategory == cat } }
+    }
+
+    val filtered = remember(apps, query, selectedOnly, selectedPackages, categoryFilter) {
         apps.filter { app ->
             val matchQuery = query.isBlank() ||
                 app.label.contains(query, ignoreCase = true) ||
                 app.pkg.contains(query, ignoreCase = true)
             val matchSel = !selectedOnly || app.pkg in selectedPackages
-            matchQuery && matchSel
+            val matchCat = categoryFilter == null || app.appCategory == categoryFilter
+            matchQuery && matchSel && matchCat
         }
     }
 
@@ -675,6 +693,27 @@ fun SearchableAppPickerDialog(
                         )
                     }
                 }
+                if (availableCategories.size > 1) {
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        item {
+                            FilterChip(
+                                selected = categoryFilter == null,
+                                onClick = { categoryFilter = null },
+                                label = { Text(stringResource(R.string.picker_cat_all)) }
+                            )
+                        }
+                        items(availableCategories, key = { it.name }) { cat ->
+                            FilterChip(
+                                selected = categoryFilter == cat,
+                                onClick = { categoryFilter = if (categoryFilter == cat) null else cat },
+                                label = { Text(cat.localizedLabel()) }
+                            )
+                        }
+                    }
+                }
                 if (filtered.isEmpty()) {
                     Text(
                         text = stringResource(R.string.picker_empty),
@@ -725,7 +764,7 @@ fun SearchableAppPickerDialog(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = app.pkg,
+                                        text = "${app.appCategory.localizedLabel()} · ${app.pkg}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,

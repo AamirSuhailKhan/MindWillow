@@ -24,6 +24,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import com.stillfocus.core.BlockAction
+import com.stillfocus.core.BROWSER_URL_VIEW_IDS
 import com.stillfocus.core.FloatingPillBoundsPolicy
 import com.stillfocus.core.MINUTE_MS
 import com.stillfocus.core.ModeConfig
@@ -39,7 +40,9 @@ import com.stillfocus.core.PolicyDecision
 import com.stillfocus.core.UserAgeContext
 import com.stillfocus.core.YOUTUBE_KIDS_PKG
 import com.stillfocus.core.YOUTUBE_PKG
+import com.stillfocus.core.YouTubeAccessibilityRegistry
 import com.stillfocus.core.extractBrowserHost
+import com.stillfocus.core.isBenignBrowserStartScreen
 import com.stillfocus.core.isLikelyBrowserPackage
 import com.stillfocus.core.isStandaloneSessionId
 import com.stillfocus.core.isSupportedBrowser
@@ -387,6 +390,7 @@ class FocusAccessibility : AccessibilityService() {
         val ids = HashSet<String>()
         var browserHost: String? = null
         var browserTitle = ""
+        var sawBrowserUrlBar = false
         val ytSnippet = StringBuilder()
 
         val isBrowser = isSupportedBrowser(pkg) || isLikelyBrowserPackage(pkg)
@@ -399,17 +403,33 @@ class FocusAccessibility : AccessibilityService() {
 
         if (contentRoot != null && needsContentScanForPkg(pkg, snap)) {
             lastContentScanMs = nowElapsed
+            if (isBrowser) {
+                for (urlViewId in BROWSER_URL_VIEW_IDS) {
+                    val matchedNodes = runCatching {
+                        contentRoot.findAccessibilityNodeInfosByViewId("${pkg}:id/$urlViewId")
+                    }.getOrNull().orEmpty()
+                    for (urlNode in matchedNodes) {
+                        sawBrowserUrlBar = true
+                        urlNode.viewIdResourceName?.let { ids.add(it) }
+                        val parsedHost = extractBrowserHost(urlNode.text?.toString().orEmpty())
+                        if (parsedHost != null) {
+                            browserHost = parsedHost
+                            break
+                        }
+                    }
+                    if (browserHost != null) break
+                }
+            }
             val collectYtText = activeModeObj?.youtubeStudyOnly == true ||
                 activeScheduleModes.any { it.youtubeStudyOnly }
             scanNodes(contentRoot, maxNodes = 180) { node ->
                 val fullId = node.viewIdResourceName
+                val simpleId = fullId?.substringAfterLast('/')
                 if (fullId != null) {
                     ids.add(fullId)
-                    if (isBrowser && browserHost == null) {
-                        val simple = fullId.substringAfterLast('/')
-                        if (simple in BROWSER_URL_VIEW_IDS) {
-                            browserHost = extractBrowserHost(node.text?.toString().orEmpty())
-                        }
+                    if (isBrowser && browserHost == null && simpleId in BROWSER_URL_VIEW_IDS) {
+                        sawBrowserUrlBar = true
+                        browserHost = extractBrowserHost(node.text?.toString().orEmpty())
                     }
                 }
                 if (isBrowser && browserTitle.isEmpty()) {
@@ -420,11 +440,16 @@ class FocusAccessibility : AccessibilityService() {
                         browserTitle = txt
                     }
                 }
-                if (collectYtText && pkg == YOUTUBE_PKG && ytSnippet.length < 350) {
+                if (collectYtText &&
+                    pkg == YOUTUBE_PKG &&
+                    simpleId != null &&
+                    simpleId in YouTubeAccessibilityRegistry.STRUCTURED_META_IDS &&
+                    ytSnippet.length < 420
+                ) {
                     val txt = node.text?.toString()?.trim().orEmpty()
                     val desc = node.contentDescription?.toString()?.trim().orEmpty()
-                    if (txt.length in 2..60) ytSnippet.append(' ').append(txt)
-                    if (desc.length in 2..60) ytSnippet.append(' ').append(desc)
+                    if (txt.length in 2..120) ytSnippet.append(' ').append(txt)
+                    if (desc.length in 2..120) ytSnippet.append(' ').append(desc)
                 }
                 false
             }
@@ -434,10 +459,11 @@ class FocusAccessibility : AccessibilityService() {
             val titleChanged = browserTitle.isNotEmpty() &&
                 lastBrowserTitle.isNotEmpty() &&
                 !browserTitle.equals(lastBrowserTitle, ignoreCase = true)
+            val onStartPage = isBenignBrowserStartScreen(browserTitle, ids)
             if (browserHost != null) {
                 cachedBrowserHost = browserHost
                 cachedBrowserHostAtMs = nowElapsed
-            } else if (titleChanged) {
+            } else if (titleChanged || sawBrowserUrlBar || onStartPage) {
                 cachedBrowserHost = null
                 cachedBrowserHostAtMs = 0L
             } else if (cachedBrowserHost != null && nowElapsed - cachedBrowserHostAtMs <= BROWSER_HOST_CACHE_MS) {
@@ -874,6 +900,8 @@ class FocusAccessibility : AccessibilityService() {
             "website_blocked" -> uiCtx.getString(R.string.reason_website)
             "youtube_comments_blocked" -> uiCtx.getString(R.string.reason_yt_comments)
             "youtube_home_blocked" -> uiCtx.getString(R.string.reason_yt_home)
+            "youtube_no_approved_items" -> uiCtx.getString(R.string.reason_yt_no_items)
+            "youtube_unapproved_video" -> uiCtx.getString(R.string.reason_yt_unapproved)
             "kids_browser_restricted", "kids_unapproved_app", "kids_schedule_block" -> uiCtx.getString(R.string.reason_kids_mode)
             "schedule_boundary" -> uiCtx.getString(R.string.reason_schedule)
             else -> uiCtx.getString(R.string.reason_focus)
@@ -977,7 +1005,7 @@ class FocusAccessibility : AccessibilityService() {
         private const val LIMIT_TICK_MS = 3500L
         private const val USAGE_CACHE_MS = 10_000L
         private const val LAUNCH_USAGE_CACHE_MS = 3_000L
-        private const val BROWSER_HOST_CACHE_MS = 15_000L
+        private const val BROWSER_HOST_CACHE_MS = 4_000L
         private const val CONTENT_SCAN_DEBOUNCE_MS = 350L
         private const val HOME_BYPASS_MS = 1500L
         private const val EMERGENCY_BYPASS_MS = 60_000L
@@ -988,14 +1016,6 @@ class FocusAccessibility : AccessibilityService() {
             "com.instagram.android",
             YOUTUBE_PKG,
             "com.facebook.katana"
-        )
-
-        private val BROWSER_URL_VIEW_IDS = setOf(
-            "url_bar",
-            "mozac_browser_toolbar_url_view",
-            "url_field",
-            "location_bar_edit_text",
-            "url_bar_text"
         )
     }
 }

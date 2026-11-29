@@ -23,6 +23,8 @@
     <string name="reason_unsupported_browser">Unsupported browser · use a supported browser</string>
     <string name="reason_yt_home">YouTube feed distraction paused</string>
     <string name="reason_yt_comments">YouTube comments hidden in Study Mode</string>
+    <string name="reason_yt_no_items">Add at least one approved study channel in Shield → YouTube Study</string>
+    <string name="reason_yt_unapproved">Video is outside your YouTube Study allowlist</string>
     <string name="reason_kids_mode">Protected by Kids Mode</string>
     <string name="kids_yt_redirect_title">YouTube is paused in Kids Mode</string>
     <string name="kids_yt_redirect_desc">Kids Mode keeps video watching inside official YouTube Kids with parent-chosen content.</string>
@@ -670,6 +672,21 @@
     <string name="exact_alarm_fallback_note">Exact alarm permission is restricted; timer completion may adjust under battery saver.</string>
     <string name="exact_alarm_allow_cta">Allow exact alarms</string>
     <string name="pill_hide_cd">Hide floating timer for this session</string>
+
+    <!-- Milestone 5: YouTube Study, Browser Strictness, Reels Disclosure & App Picker -->
+    <string name="reels_experimental_note">Note: Detecting Instagram and Facebook Reels uses experimental screen markers that app updates can alter. For strict guaranteed blocking, block Instagram or Facebook apps below.</string>
+    <string name="reels_block_full_cta">Block full Instagram &amp; Facebook instead</string>
+    <string name="reels_block_full_done">Instagram and Facebook added to blocked apps</string>
+    <string name="yt_empty_allowlist_warning">No approved channels yet. YouTube Study Mode fails closed and pauses YouTube videos until you approve at least one channel, playlist, or video.</string>
+    <string name="yt_add_starter_channels">Approve Khan Academy &amp; NCERT starters</string>
+    <string name="yt_starter_added">Starter study channels approved</string>
+    <string name="picker_cat_all">All</string>
+    <string name="picker_cat_social">Social</string>
+    <string name="picker_cat_video">Video</string>
+    <string name="picker_cat_games">Games</string>
+    <string name="picker_cat_study">Study</string>
+    <string name="picker_cat_work">Work</string>
+    <string name="picker_cat_other">Other</string>
 
     <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowActionModeOverlay">true</item>

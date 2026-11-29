@@ -90,6 +90,7 @@ import com.stillfocus.core.DomainCategory
 import com.stillfocus.core.MINUTE_MS
 import com.stillfocus.core.ShieldOverallStatus
 import com.stillfocus.core.YouTubeRuleKind
+import com.stillfocus.core.YouTubeStudyItem
 import com.stillfocus.core.normalizeDomainRule
 import com.stillfocus.core.parseYouTubeTarget
 import com.stillfocus.core.supportedBrowserNames
@@ -433,6 +434,32 @@ fun BlockScreen(
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         store.setPrefBooleanAsync("shorts", enabled)
                     }
+                    Text(
+                        text = stringResource(R.string.reels_experimental_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    val igBlocked = ruleMap["com.instagram.android"]?.blocked == true
+                    val fbBlocked = ruleMap["com.facebook.katana"]?.blocked == true
+                    if (!igBlocked || !fbBlocked) {
+                        OutlinedButton(
+                            onClick = {
+                                if (!igBlocked) {
+                                    val r = ruleMap["com.instagram.android"]
+                                    store.rule("com.instagram.android", r?.limit ?: 0, true, r?.pause == true)
+                                }
+                                if (!fbBlocked) {
+                                    val r = ruleMap["com.facebook.katana"]
+                                    store.rule("com.facebook.katana", r?.limit ?: 0, true, r?.pause == true)
+                                }
+                                onNotice(context.getString(R.string.reels_block_full_done))
+                            },
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(stringResource(R.string.reels_block_full_cta))
+                        }
+                    }
                     OutlinedTextField(
                         value = domains,
                         onValueChange = { domains = it },
@@ -506,6 +533,39 @@ fun BlockScreen(
                         checked = blockComments
                     ) { v ->
                         store.setPrefBooleanAsync("yt_block_comments", v)
+                    }
+                    if (snap.youtubeItems.isEmpty()) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.yt_empty_allowlist_warning),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                                OutlinedButton(
+                                    onClick = {
+                                        store.addYouTubeItemAsync(
+                                            YouTubeStudyItem(0L, YouTubeRuleKind.CHANNEL, "@khanacademy", "Khan Academy")
+                                        )
+                                        store.addYouTubeItemAsync(
+                                            YouTubeStudyItem(0L, YouTubeRuleKind.CHANNEL, "@NCERTOFFICIAL", "NCERT Official")
+                                        )
+                                        onNotice(context.getString(R.string.yt_starter_added))
+                                    },
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(stringResource(R.string.yt_add_starter_channels))
+                                }
+                            }
+                        }
                     }
                     OutlinedTextField(
                         value = ytInput,
