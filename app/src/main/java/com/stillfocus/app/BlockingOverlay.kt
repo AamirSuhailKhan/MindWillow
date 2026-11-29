@@ -254,10 +254,27 @@ object BlockingOverlay {
         )
     }
 
-    fun buildFloatingPill(context: Context, labelText: String, onTap: () -> Unit): TextView {
+    fun buildFloatingPill(
+        context: Context,
+        labelText: String,
+        onDragDelta: (dx: Int, dy: Int) -> Unit = { _, _ -> },
+        onDragFinished: () -> Unit = {},
+        onTap: () -> Unit
+    ): TextView {
         val dp = context.resources.displayMetrics.density
         fun px(v: Int): Int = (v * dp).toInt()
-        return TextView(context).apply {
+        val touchSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+        var downRawX = 0f
+        var downRawY = 0f
+        var lastRawX = 0f
+        var lastRawY = 0f
+        var dragging = false
+        return object : TextView(context) {
+            override fun performClick(): Boolean {
+                super.performClick()
+                return true
+            }
+        }.apply {
             text = labelText
             textSize = 12f
             setTextColor(Color.WHITE)
@@ -270,6 +287,48 @@ object BlockingOverlay {
             }
             contentDescription = labelText
             setOnClickListener { onTap() }
+            setOnTouchListener { v, event ->
+                when (event.actionMasked) {
+                    android.view.MotionEvent.ACTION_DOWN -> {
+                        downRawX = event.rawX
+                        downRawY = event.rawY
+                        lastRawX = event.rawX
+                        lastRawY = event.rawY
+                        dragging = false
+                        true
+                    }
+                    android.view.MotionEvent.ACTION_MOVE -> {
+                        val totalDx = event.rawX - downRawX
+                        val totalDy = event.rawY - downRawY
+                        if (!dragging && kotlin.math.hypot(totalDx.toDouble(), totalDy.toDouble()) > touchSlop) {
+                            dragging = true
+                        }
+                        if (dragging) {
+                            val stepDx = (event.rawX - lastRawX).toInt()
+                            val stepDy = (event.rawY - lastRawY).toInt()
+                            lastRawX = event.rawX
+                            lastRawY = event.rawY
+                            onDragDelta(stepDx, stepDy)
+                        }
+                        true
+                    }
+                    android.view.MotionEvent.ACTION_UP -> {
+                        if (dragging) {
+                            onDragFinished()
+                        } else {
+                            v.performClick()
+                        }
+                        dragging = false
+                        true
+                    }
+                    android.view.MotionEvent.ACTION_CANCEL -> {
+                        if (dragging) onDragFinished()
+                        dragging = false
+                        true
+                    }
+                    else -> false
+                }
+            }
         }
     }
 

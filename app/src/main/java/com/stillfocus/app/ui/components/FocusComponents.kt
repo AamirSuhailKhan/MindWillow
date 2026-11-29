@@ -1,5 +1,6 @@
 package com.stillfocus.app.ui.components
 
+import android.content.Context
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -19,19 +20,31 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -43,6 +56,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import com.stillfocus.app.InstalledAppInfo
+import com.stillfocus.app.LocaleHelper
+import com.stillfocus.core.ModeCategory
+import com.stillfocus.core.ModeConfig
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -371,4 +390,188 @@ fun GardenIllustration(
             }
         }
     }
+}
+
+fun formatClockDuration(seconds: Long): String {
+    val safe = seconds.coerceAtLeast(0L)
+    val h = safe / 3600L
+    val m = (safe % 3600L) / 60L
+    val s = safe % 60L
+    return if (h > 0L) "%d:%02d:%02d".format(h, m, s) else "%02d:%02d".format(m, s)
+}
+
+@Composable
+fun localizedModeName(mode: ModeConfig): String =
+    LocaleHelper.localizedModeName(LocalContext.current, mode)
+
+@Composable
+fun localizedCategoryName(category: ModeCategory): String = when (category) {
+    ModeCategory.STUDY -> stringResource(R.string.modes_cat_study)
+    ModeCategory.DETOX -> stringResource(R.string.modes_cat_detox)
+    ModeCategory.WELLBEING -> stringResource(R.string.modes_cat_wellbeing)
+    ModeCategory.PRODUCTIVITY -> stringResource(R.string.modes_cat_productivity)
+    ModeCategory.FAMILY -> stringResource(R.string.modes_cat_family)
+    ModeCategory.SAFETY -> stringResource(R.string.modes_cat_safety)
+    ModeCategory.CUSTOM -> stringResource(R.string.modes_cat_custom)
+}
+
+@Composable
+fun SearchableAppPickerDialog(
+    title: String,
+    subtitle: String? = null,
+    apps: List<InstalledAppInfo>,
+    selectedPackages: Set<String>,
+    singleSelect: Boolean = false,
+    onTogglePackage: (String) -> Unit,
+    onClearAll: (() -> Unit)? = null,
+    onDismiss: () -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+    var selectedOnly by remember { mutableStateOf(false) }
+
+    val filtered = remember(apps, query, selectedOnly, selectedPackages) {
+        apps.filter { app ->
+            val matchQuery = query.isBlank() ||
+                app.label.contains(query, ignoreCase = true) ||
+                app.pkg.contains(query, ignoreCase = true)
+            val matchSel = !selectedOnly || app.pkg in selectedPackages
+            matchQuery && matchSel
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = MaterialTheme.typography.titleLarge)
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .imePadding(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    label = { Text(stringResource(R.string.picker_search_hint)) },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    trailingIcon = if (query.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { query = "" }) {
+                                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.delete))
+                            }
+                        }
+                    } else null,
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (!singleSelect) {
+                        FilterChip(
+                            selected = !selectedOnly,
+                            onClick = { selectedOnly = false },
+                            label = { Text("${stringResource(R.string.filter_all)} (${apps.size})") }
+                        )
+                        FilterChip(
+                            selected = selectedOnly,
+                            onClick = { selectedOnly = true },
+                            label = { Text("${stringResource(R.string.filter_selected)} (${selectedPackages.size})") }
+                        )
+                        Spacer(Modifier.weight(1f))
+                        if (onClearAll != null && selectedPackages.isNotEmpty()) {
+                            TextButton(onClick = onClearAll) {
+                                Text(stringResource(R.string.picker_clear_all))
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = stringResource(R.string.picker_selected_count_fmt, selectedPackages.size, apps.size),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                if (filtered.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.picker_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 16.dp)
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 320.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        items(filtered, key = { it.pkg }) { app ->
+                            val isSelected = app.pkg in selectedPackages
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .clickable {
+                                        onTogglePackage(app.pkg)
+                                        if (singleSelect) onDismiss()
+                                    }
+                                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (singleSelect) {
+                                    RadioButton(
+                                        selected = isSelected,
+                                        onClick = {
+                                            onTogglePackage(app.pkg)
+                                            onDismiss()
+                                        }
+                                    )
+                                } else {
+                                    Checkbox(
+                                        checked = isSelected,
+                                        onCheckedChange = { onTogglePackage(app.pkg) }
+                                    )
+                                }
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        text = app.label,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = app.pkg,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = onDismiss) {
+                Text(stringResource(R.string.ok))
+            }
+        }
+    )
 }

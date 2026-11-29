@@ -8,17 +8,23 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -38,6 +44,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import androidx.core.net.toUri
+import com.stillfocus.app.BackupImportMode
+import com.stillfocus.app.BackupPreview
 import com.stillfocus.app.BuildConfig
 import com.stillfocus.app.DndHelper
 import com.stillfocus.app.LocaleHelper
@@ -52,7 +60,12 @@ import com.stillfocus.core.UserAgeContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MoreScreen(
     store: Store,
@@ -72,17 +85,16 @@ fun MoreScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var adult by remember(snap.parentConfig.ageContext) {
-        mutableStateOf(
-            snap.parentConfig.ageContext == UserAgeContext.ADULT_18_PLUS &&
-                store.prefs.getBoolean("adult", false)
-        )
-    }
-    var dndAuto by remember { mutableStateOf(store.prefs.getBoolean("dnd_auto", false)) }
-    var floatingPill by remember { mutableStateOf(store.prefs.getBoolean("floating_timer", false)) }
+    val dndAuto = snap.autoDndEnabled
+    val floatingPill = snap.floatingTimerEnabled
     var showRecovery by remember { mutableStateOf(false) }
     var importCode by remember { mutableStateOf("") }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var pendingBackupJson by remember { mutableStateOf<String?>(null) }
+    var pendingBackupPreview by remember { mutableStateOf<BackupPreview?>(null) }
+    var restoreMode by remember { mutableStateOf(BackupImportMode.MERGE) }
+    var applyParentConfig by remember { mutableStateOf(false) }
+    var showRestorePinPrompt by remember { mutableStateOf(false) }
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) {
@@ -94,7 +106,7 @@ fun MoreScreen(
                         true
                     }.getOrDefault(false)
                 }
-                onNotice(if (ok) "Backup exported locally" else "Backup export failed")
+                onNotice(context.getString(if (ok) R.string.backup_export_ok else R.string.backup_export_fail))
             }
         }
     }
@@ -102,13 +114,21 @@ fun MoreScreen(
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             scope.launch {
-                val ok = withContext(Dispatchers.IO) {
+                val loaded = withContext(Dispatchers.IO) {
                     runCatching {
                         val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
-                        store.importLocalBackupJson(text)
-                    }.getOrDefault(false)
+                        val preview = store.previewLocalBackupJson(text)
+                        if (preview != null) text to preview else null
+                    }.getOrNull()
                 }
-                onNotice(if (ok) "Backup restored into local SQLite" else "Invalid backup file")
+                if (loaded == null) {
+                    onNotice(context.getString(R.string.backup_import_fail))
+                } else {
+                    pendingBackupJson = loaded.first
+                    pendingBackupPreview = loaded.second
+                    restoreMode = BackupImportMode.MERGE
+                    applyParentConfig = false
+                }
             }
         }
     }
@@ -131,6 +151,23 @@ fun MoreScreen(
             Text(stringResource(R.string.space_more), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.height(4.dp))
             Text(stringResource(R.string.more_headline), style = MaterialTheme.typography.headlineLarge)
+        }
+
+        if (!snap.vaultHealthy) {
+            item {
+                BotanicalCard(containerColor = MaterialTheme.colorScheme.errorContainer) {
+                    Text(
+                        text = stringResource(R.string.more_vault_warning_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                    Text(
+                        text = stringResource(R.string.more_vault_warning_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                }
+            }
         }
 
         item {
@@ -185,16 +222,8 @@ fun MoreScreen(
                         Text(stringResource(R.string.plus_restore))
                     }
 
-                    AccessibleSwitchRow(
-                        label = stringResource(R.string.plus_adult_toggle),
-                        checked = adult
-                    ) { checked ->
-                        adult = checked
-                        store.prefs.edit { putBoolean("adult", checked) }
-                    }
-
                     Button(
-                        enabled = adult && !money.busy && !money.premium,
+                        enabled = !money.busy && !money.premium,
                         onClick = { money.ad() },
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -223,7 +252,7 @@ fun MoreScreen(
                     }
                     if (BuildConfig.DEBUG) {
                         Text(
-                            text = "Debug build: official test ads only. Local test credits are not production entitlements.",
+                            text = stringResource(R.string.more_debug_test_note),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -249,9 +278,20 @@ fun MoreScreen(
                     subtitle = stringResource(R.string.pref_floating_timer_desc),
                     checked = floatingPill
                 ) { enabled ->
-                    floatingPill = enabled
-                    store.prefs.edit { putBoolean("floating_timer", enabled) }
-                    store.refreshSnapshotAsync()
+                    store.setPrefBooleanAsync("floating_timer", enabled)
+                }
+                if (floatingPill) {
+                    TextButton(
+                        onClick = {
+                            store.prefs.edit {
+                                remove("floating_x")
+                                remove("floating_y")
+                            }
+                            onNotice(context.getString(R.string.more_floating_reset_notice))
+                        }
+                    ) {
+                        Text(stringResource(R.string.more_floating_reset_pos))
+                    }
                 }
                 AccessibleSwitchRow(
                     label = stringResource(R.string.pref_dnd_auto),
@@ -264,10 +304,9 @@ fun MoreScreen(
                 ) { enabled ->
                     if (enabled && !DndHelper.hasPolicyAccess(context)) {
                         DndHelper.openPolicySettings(context)
-                        onNotice("Grant Do Not Disturb access and toggle again")
+                        onNotice(context.getString(R.string.more_dnd_grant_notice))
                     } else {
-                        dndAuto = enabled
-                        store.prefs.edit { putBoolean("dnd_auto", enabled) }
+                        store.setPrefBooleanAsync("dnd_auto", enabled)
                         if (!enabled) DndHelper.applyFocusDnd(context, store, false)
                     }
                 }
@@ -342,6 +381,110 @@ fun MoreScreen(
 
     val invalidCodeMsg = stringResource(R.string.notice_invalid_code)
     val remoteDeleteFailMsg = stringResource(R.string.notice_remote_delete_failed)
+
+    fun executeRestore(json: String, mode: BackupImportMode, withParent: Boolean) {
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                store.importLocalBackupJson(json, mode, applyParentConfig = withParent)
+            }
+            pendingBackupJson = null
+            pendingBackupPreview = null
+            onNotice(context.getString(if (ok) R.string.backup_import_ok else R.string.backup_import_fail))
+        }
+    }
+
+    val currentPreview = pendingBackupPreview
+    val currentBackupJson = pendingBackupJson
+    if (currentPreview != null && currentBackupJson != null) {
+        val exportedStr = remember(currentPreview.exportedAt) {
+            if (currentPreview.exportedAt <= 0L) ""
+            else DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.getDefault())
+                .format(Instant.ofEpochMilli(currentPreview.exportedAt).atZone(ZoneId.systemDefault()))
+        }
+        AlertDialog(
+            onDismissRequest = {
+                pendingBackupPreview = null
+                pendingBackupJson = null
+            },
+            title = { Text(stringResource(R.string.backup_preview_title)) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 380.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (exportedStr.isNotEmpty()) {
+                        Text(exportedStr, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    }
+                    Text(
+                        text = stringResource(
+                            R.string.backup_preview_summary_fmt,
+                            currentPreview.schema,
+                            currentPreview.subjectsCount,
+                            currentPreview.tasksCount,
+                            currentPreview.chaptersCount,
+                            currentPreview.examsCount,
+                            currentPreview.plansCount,
+                            currentPreview.customModesCount,
+                            currentPreview.rulesCount,
+                            currentPreview.historyCount
+                        ),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(
+                            selected = restoreMode == BackupImportMode.MERGE,
+                            onClick = { restoreMode = BackupImportMode.MERGE },
+                            label = { Text(stringResource(R.string.backup_mode_merge)) }
+                        )
+                        FilterChip(
+                            selected = restoreMode == BackupImportMode.REPLACE,
+                            onClick = { restoreMode = BackupImportMode.REPLACE },
+                            label = { Text(stringResource(R.string.backup_mode_replace)) }
+                        )
+                    }
+                    if (currentPreview.includesParentConfig) {
+                        AccessibleSwitchRow(
+                            label = stringResource(R.string.backup_apply_parent),
+                            checked = applyParentConfig
+                        ) { applyParentConfig = it }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (applyParentConfig && snap.parentPinSet) {
+                            showRestorePinPrompt = true
+                        } else {
+                            executeRestore(currentBackupJson, restoreMode, applyParentConfig)
+                        }
+                    }
+                ) { Text(stringResource(R.string.backup_restore_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    pendingBackupPreview = null
+                    pendingBackupJson = null
+                }) { Text(stringResource(R.string.cancel)) }
+            }
+        )
+    }
+
+    if (showRestorePinPrompt && currentBackupJson != null) {
+        ParentPinDialog(
+            store = store,
+            biometricAllowed = snap.parentConfig.biometricEnabled,
+            onDismiss = { showRestorePinPrompt = false },
+            onAuthenticated = {
+                showRestorePinPrompt = false
+                executeRestore(currentBackupJson, restoreMode, true)
+            }
+        )
+    }
+
     if (showRecovery) {
         AlertDialog(
             onDismissRequest = { showRecovery = false },

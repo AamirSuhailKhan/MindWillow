@@ -58,7 +58,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.core.content.edit
 import androidx.core.net.toUri
 import com.stillfocus.app.AppIconCache
 import com.stillfocus.app.AppUsageInfo
@@ -98,7 +97,7 @@ fun BlockScreen(
     var subTab by remember(initialSubTab) { mutableIntStateOf(initialSubTab) } // 0 = Apps, 1 = Web & Safe, 2 = YT Study, 3 = Kids/Parent
     var search by remember { mutableStateOf("") }
     var appFilter by remember { mutableIntStateOf(0) } // 0 = All, 1 = Selected, 2 = Limits/Pause
-    var allowlistMode by remember { mutableStateOf(store.prefs.getBoolean("allowlist_mode", false)) }
+    val allowlistMode = snap.legacyAllowlistMode
 
     val batteryOptimized = remember(permitted) {
         val pm = context.getSystemService(PowerManager::class.java)
@@ -234,8 +233,10 @@ fun BlockScreen(
 
         if (subTab == 1) {
             item {
-                var shorts by remember { mutableStateOf(store.prefs.getBoolean("shorts", false)) }
-                var domains by remember { mutableStateOf(store.prefs.getString("domains", "").orEmpty()) }
+                val shorts = snap.legacyShortsEnabled
+                var domains by remember(snap.legacyDomains) {
+                    mutableStateOf(snap.legacyDomains.joinToString(","))
+                }
                 val savedMsg = stringResource(R.string.selective_save)
 
                 BotanicalCard {
@@ -250,8 +251,7 @@ fun BlockScreen(
                         checked = shorts
                     ) { enabled ->
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        shorts = enabled
-                        store.prefs.edit { putBoolean("shorts", enabled) }
+                        store.setPrefBooleanAsync("shorts", enabled)
                     }
                     OutlinedTextField(
                         value = domains,
@@ -265,7 +265,7 @@ fun BlockScreen(
                                 .mapNotNull { normalizeDomainRule(it) }
                                 .distinct()
                             val joined = normalized.joinToString(",")
-                            store.prefs.edit { putString("domains", joined) }
+                            store.setLegacyDomainsAsync(joined)
                             domains = joined
                             onNotice(savedMsg)
                         },
@@ -283,6 +283,11 @@ fun BlockScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Text(
+                        text = stringResource(R.string.block_heuristic_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     DomainCategory.entries.forEach { cat ->
                         AccessibleSwitchRow(
                             label = cat.label,
@@ -292,7 +297,7 @@ fun BlockScreen(
                         }
                     }
                     Text(
-                        text = "Supported browsers: ${supportedBrowserNames().joinToString(", ")}",
+                        text = stringResource(R.string.block_supported_browsers_fmt, supportedBrowserNames().joinToString(", ")),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -301,8 +306,8 @@ fun BlockScreen(
         } else if (subTab == 2) {
             item {
                 var ytInput by remember { mutableStateOf("") }
-                var blockHome by remember { mutableStateOf(store.prefs.getBoolean("yt_block_home", true)) }
-                var blockComments by remember { mutableStateOf(store.prefs.getBoolean("yt_block_comments", true)) }
+                val blockHome = snap.ytBlockHome
+                val blockComments = snap.ytBlockComments
 
                 BotanicalCard {
                     Text(stringResource(R.string.yt_study_title), style = MaterialTheme.typography.titleLarge)
@@ -315,15 +320,13 @@ fun BlockScreen(
                         label = stringResource(R.string.yt_study_home_toggle),
                         checked = blockHome
                     ) { v ->
-                        blockHome = v
-                        store.prefs.edit { putBoolean("yt_block_home", v) }
+                        store.setPrefBooleanAsync("yt_block_home", v)
                     }
                     AccessibleSwitchRow(
                         label = stringResource(R.string.yt_study_comments_toggle),
                         checked = blockComments
                     ) { v ->
-                        blockComments = v
-                        store.prefs.edit { putBoolean("yt_block_comments", v) }
+                        store.setPrefBooleanAsync("yt_block_comments", v)
                     }
                     OutlinedTextField(
                         value = ytInput,
@@ -339,9 +342,9 @@ fun BlockScreen(
                             if (parsed != null) {
                                 store.addYouTubeItemAsync(parsed)
                                 ytInput = ""
-                                onNotice("Added ${parsed.label}")
+                                onNotice(context.getString(R.string.block_yt_added_fmt, parsed.label))
                             } else {
-                                onNotice("Enter a valid YouTube channel, video, or playlist link")
+                                onNotice(context.getString(R.string.block_yt_invalid))
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
@@ -369,7 +372,7 @@ fun BlockScreen(
                                         context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                                     }
                                 }
-                            ) { Text("Open") }
+                            ) { Text(stringResource(R.string.action_open)) }
                             TextButton(onClick = { store.deleteYouTubeItemAsync(item.id) }) {
                                 Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
                             }
@@ -379,7 +382,7 @@ fun BlockScreen(
             }
             item {
                 BotanicalCard {
-                    Text("Curated Study Shortcuts", style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.block_shortcuts_title), style = MaterialTheme.typography.titleMedium)
                     CURATED_STUDY_SHORTCUTS.forEach { sc ->
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
@@ -392,7 +395,7 @@ fun BlockScreen(
                                         context.startActivity(Intent(Intent.ACTION_VIEW, sc.officialUrl.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                                     }
                                 }
-                            ) { Text("Open") }
+                            ) { Text(stringResource(R.string.action_open)) }
                         }
                     }
                 }
@@ -414,16 +417,14 @@ fun BlockScreen(
                     FilterChip(
                         selected = !allowlistMode,
                         onClick = {
-                            allowlistMode = false
-                            store.prefs.edit { putBoolean("allowlist_mode", false) }
+                            store.setPrefBooleanAsync("allowlist_mode", false)
                         },
                         label = { Text(stringResource(R.string.block_mode_blocklist)) }
                     )
                     FilterChip(
                         selected = allowlistMode,
                         onClick = {
-                            allowlistMode = true
-                            store.prefs.edit { putBoolean("allowlist_mode", true) }
+                            store.setPrefBooleanAsync("allowlist_mode", true)
                         },
                         label = { Text(stringResource(R.string.block_mode_allowlist)) }
                     )

@@ -14,10 +14,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -29,6 +32,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Air
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChildCare
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
@@ -39,6 +43,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
@@ -51,6 +56,7 @@ import androidx.compose.material.icons.filled.Weekend
 import androidx.compose.material.icons.filled.Work
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -61,9 +67,12 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -75,19 +84,29 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.toColorInt
 import com.stillfocus.app.InstalledAppInfo
+import com.stillfocus.app.LocaleHelper
 import com.stillfocus.app.R
 import com.stillfocus.app.Store
 import com.stillfocus.app.StoreSnapshot
 import com.stillfocus.app.bootCount
 import com.stillfocus.app.ui.components.AccessibleSwitchRow
 import com.stillfocus.app.ui.components.BotanicalCard
+import com.stillfocus.app.ui.components.SearchableAppPickerDialog
+import com.stillfocus.app.ui.components.formatClockDuration
+import com.stillfocus.app.ui.components.localizedCategoryName
+import com.stillfocus.app.ui.components.localizedModeName
 import com.stillfocus.core.ModeCategory
 import com.stillfocus.core.ModeConfig
+import com.stillfocus.core.SessionExitPolicy
+import java.time.DayOfWeek
+import java.time.format.TextStyle
+import java.util.Locale
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -108,10 +127,15 @@ fun ModesScreen(
     var editingMode by remember { mutableStateOf<ModeConfig?>(null) }
     var showCreateCustom by remember { mutableStateOf(false) }
     var showFutureDialog by remember { mutableStateOf(false) }
+    var confirmStop by remember { mutableStateOf(false) }
+    var unlockAt by remember { mutableLongStateOf(0L) }
 
     val filtered = remember(snap.modes, query, selectedCategory) {
         snap.modes.filter { mode ->
-            val matchQuery = query.isBlank() || mode.name.contains(query, ignoreCase = true)
+            val displayName = LocaleHelper.localizedModeName(context, mode)
+            val matchQuery = query.isBlank() ||
+                mode.name.contains(query, ignoreCase = true) ||
+                displayName.contains(query, ignoreCase = true)
             val matchCat = when (selectedCategory) {
                 "ALL" -> true
                 "FAV" -> mode.favorite
@@ -159,13 +183,21 @@ fun ModesScreen(
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                             Text(
-                                text = activeModeObj.name,
+                                text = localizedModeName(activeModeObj),
                                 style = MaterialTheme.typography.titleLarge,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
+                            if (activeState.clock.paused) {
+                                Text(
+                                    text = stringResource(R.string.mode_paused_badge),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                         }
                         Text(
-                            text = "%02d:%02d".format(secs / 60, secs % 60),
+                            text = formatClockDuration(secs),
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -190,7 +222,14 @@ fun ModesScreen(
                             }
                         }
                         Button(
-                            onClick = { store.finishActiveModeAsync(complete = false) },
+                            onClick = {
+                                if (!snap.isStrictActive()) {
+                                    store.finishActiveModeAsync(complete = false)
+                                } else {
+                                    unlockAt = System.currentTimeMillis() + SessionExitPolicy.STRICT_EXIT_DELAY_MS
+                                    confirmStop = true
+                                }
+                            },
                             modifier = Modifier.weight(1f)
                         ) {
                             Text(stringResource(R.string.modes_finish))
@@ -231,22 +270,22 @@ fun ModesScreen(
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(8.dp))
-            FlowRow(
+            val filters = listOf(
+                "ALL" to stringResource(R.string.modes_filter_all_fmt, snap.modes.size),
+                "FAV" to stringResource(R.string.modes_filter_fav),
+                ModeCategory.STUDY.name to stringResource(R.string.modes_cat_study),
+                ModeCategory.DETOX.name to stringResource(R.string.modes_cat_detox),
+                ModeCategory.WELLBEING.name to stringResource(R.string.modes_cat_wellbeing),
+                ModeCategory.PRODUCTIVITY.name to stringResource(R.string.modes_cat_productivity),
+                ModeCategory.FAMILY.name to stringResource(R.string.modes_cat_family),
+                ModeCategory.SAFETY.name to stringResource(R.string.modes_cat_safety),
+                ModeCategory.CUSTOM.name to stringResource(R.string.modes_cat_custom)
+            )
+            LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                contentPadding = PaddingValues(vertical = 2.dp)
             ) {
-                val filters = listOf(
-                    "ALL" to "All (${snap.modes.size})",
-                    "FAV" to "Favorites",
-                    ModeCategory.STUDY.name to "Study",
-                    ModeCategory.DETOX.name to "Detox",
-                    ModeCategory.WELLBEING.name to "Wellbeing",
-                    ModeCategory.PRODUCTIVITY.name to "Work",
-                    ModeCategory.FAMILY.name to "Family",
-                    ModeCategory.SAFETY.name to "Safety",
-                    ModeCategory.CUSTOM.name to "Custom"
-                )
-                filters.forEach { (key, label) ->
+                items(filters, key = { it.first }) { (key, label) ->
                     FilterChip(
                         selected = selectedCategory == key,
                         onClick = { selectedCategory = key },
@@ -265,6 +304,10 @@ fun ModesScreen(
                     when {
                         mode.futureScoped -> showFutureDialog = true
                         mode.id == "kids" -> onOpenKidsParent()
+                        mode.hasInvalidEmptyAllowlist() -> {
+                            onNotice(context.getString(R.string.modes_notice_empty_allowlist))
+                            editingMode = mode
+                        }
                         else -> onActivateMode(mode)
                     }
                 },
@@ -288,7 +331,7 @@ fun ModesScreen(
             onSave = { updated ->
                 store.saveModeAsync(updated)
                 editingMode = null
-                onNotice("Saved ${updated.name}")
+                onNotice(context.getString(R.string.modes_notice_saved_fmt, LocaleHelper.localizedModeName(context, updated)))
             },
             onDelete = if (mode.id.startsWith("custom_")) {
                 {
@@ -301,19 +344,48 @@ fun ModesScreen(
 
     if (showCreateCustom) {
         CreateCustomModeDialog(
+            apps = apps,
             onDismiss = { showCreateCustom = false },
-            onCreate = { name, durationMin, strict ->
+            onCreate = { name, iconKey, colorHex, durationMin, selectedApps, allowlist, strict ->
                 store.createCustomModeAsync(
                     name = name,
-                    iconKey = "tune",
-                    colorHex = "#34644E",
+                    iconKey = iconKey,
+                    colorHex = colorHex,
                     durationMin = durationMin,
-                    apps = emptySet(),
-                    allowlist = false,
+                    apps = selectedApps,
+                    allowlist = allowlist,
                     strict = strict
                 )
                 showCreateCustom = false
-                onNotice("Created custom mode")
+                onNotice(context.getString(R.string.modes_notice_created))
+            }
+        )
+    }
+
+    if (confirmStop && activeState != null) {
+        val waitSecs = (((unlockAt - nowTickMs) + 999L) / 1000L).coerceAtLeast(0L)
+        AlertDialog(
+            onDismissRequest = { confirmStop = false },
+            title = { Text(stringResource(R.string.strict_exit_dialog_title)) },
+            text = {
+                Text(
+                    if (waitSecs > 0L) pluralStringResource(R.plurals.focus_end_dialog_wait_fmt, waitSecs.toInt(), waitSecs.toInt())
+                    else stringResource(R.string.focus_end_dialog_ready)
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = waitSecs == 0L,
+                    onClick = {
+                        confirmStop = false
+                        store.finishActiveModeAsync(complete = false)
+                    }
+                ) { Text(stringResource(R.string.focus_end_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmStop = false }) {
+                    Text(stringResource(R.string.focus_keep_going))
+                }
             }
         )
     }
@@ -364,31 +436,32 @@ private fun ModeCardRow(
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(mode.name, style = MaterialTheme.typography.titleMedium)
+                    Text(localizedModeName(mode), style = MaterialTheme.typography.titleMedium)
                     val meta = buildList {
-                        add(mode.category.name.lowercase().replaceFirstChar { it.uppercase() })
-                        if (mode.futureScoped) add("Future") else add("${mode.durationMin}m")
-                        if (mode.strictMode) add("Strict")
-                        if (mode.scheduleEnabled) add("Scheduled")
+                        add(localizedCategoryName(mode.category))
+                        if (mode.futureScoped) add(stringResource(R.string.modes_tag_future))
+                        else add(stringResource(R.string.focus_min_short_fmt, mode.durationMin))
+                        if (mode.strictMode) add(stringResource(R.string.modes_tag_strict))
+                        if (mode.scheduleEnabled) add(stringResource(R.string.modes_tag_scheduled))
                     }.joinToString(" · ")
                     Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 IconButton(onClick = onToggleFavorite) {
                     Icon(
                         imageVector = if (mode.favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                        contentDescription = "Favorite",
+                        contentDescription = stringResource(R.string.modes_fav_desc),
                         tint = if (mode.favorite) accentColor else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
 
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (mode.allowlistMode) ModeTag("Allowlist")
-                if (mode.blockShorts || mode.blockReels) ModeTag("Shorts/Reels")
-                if (mode.youtubeStudyOnly) ModeTag("YouTube Study")
-                if (mode.blockUnsafeDomains) ModeTag("Safe Browsing")
-                if (mode.dndSuggested) ModeTag("Auto DND")
-                if (mode.requiresKidsPinToExit) ModeTag("Ad-Free · PIN")
+                if (mode.allowlistMode) ModeTag(stringResource(R.string.modes_tag_allowlist))
+                if (mode.blockShorts || mode.blockReels) ModeTag(stringResource(R.string.modes_tag_shorts_reels))
+                if (mode.youtubeStudyOnly) ModeTag(stringResource(R.string.modes_tag_yt_study))
+                if (mode.blockUnsafeDomains) ModeTag(stringResource(R.string.modes_tag_safe_browsing))
+                if (mode.dndSuggested) ModeTag(stringResource(R.string.modes_tag_auto_dnd))
+                if (mode.requiresKidsPinToExit) ModeTag(stringResource(R.string.modes_tag_kids_pin))
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -418,6 +491,18 @@ private fun ModeTag(label: String) {
     }
 }
 
+private val MODE_COLOR_PALETTE = listOf(
+    "#1E5641", "#2D6A4F", "#3A5A40", "#1D4E89",
+    "#6B4E71", "#8C5E34", "#9E3B33", "#2F4858"
+)
+
+private val MODE_ICON_CHOICES = listOf(
+    "book", "bolt", "timer", "school", "work", "bedtime",
+    "detox", "web_study", "games", "sunny", "family", "weekend",
+    "spa", "air", "tune"
+)
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun ModeCustomizeDialog(
     mode: ModeConfig,
@@ -426,96 +511,246 @@ private fun ModeCustomizeDialog(
     onSave: (ModeConfig) -> Unit,
     onDelete: (() -> Unit)?
 ) {
+    val context = LocalContext.current
+    val localizedDefaultName = remember(mode) { LocaleHelper.localizedModeName(context, mode) }
     var name by remember { mutableStateOf(mode.name) }
+    var iconKey by remember { mutableStateOf(mode.iconKey) }
+    var colorHex by remember { mutableStateOf(mode.colorHex) }
     var duration by remember { mutableIntStateOf(mode.durationMin) }
     var allowlist by remember { mutableStateOf(mode.allowlistMode) }
     var strict by remember { mutableStateOf(mode.strictMode) }
+    var allowPause by remember { mutableStateOf(mode.allowPauseResume) }
     var blockShorts by remember { mutableStateOf(mode.blockShorts) }
     var blockReels by remember { mutableStateOf(mode.blockReels) }
+    var youtubeStudy by remember { mutableStateOf(mode.youtubeStudyOnly) }
+    var browserAllowlist by remember { mutableStateOf(mode.browserAllowlistMode) }
     var blockUnsafe by remember { mutableStateOf(mode.blockUnsafeDomains) }
     var dndSuggested by remember { mutableStateOf(mode.dndSuggested) }
     var selectedApps by remember { mutableStateOf(mode.apps) }
+    var pauseApps by remember { mutableStateOf(mode.mindfulPauseApps) }
+    var appLimitsMin by remember { mutableStateOf(mode.appLimitsMin) }
+    var appLaunchLimits by remember { mutableStateOf(mode.appLaunchLimits) }
     var domainsText by remember { mutableStateOf(mode.domains.joinToString(", ")) }
+    var scheduleEnabled by remember { mutableStateOf(mode.scheduleEnabled) }
+    var scheduleStartMin by remember { mutableIntStateOf(mode.scheduleStartMin) }
+    var scheduleEndMin by remember { mutableIntStateOf(mode.scheduleEndMin) }
+    var scheduleDays by remember { mutableStateOf(mode.scheduleDays) }
+
+    var showAppPicker by remember { mutableStateOf(false) }
+    var showPausePicker by remember { mutableStateOf(false) }
+    var showLimitTargetPicker by remember { mutableStateOf(false) }
+    var editingLimitPkg by remember { mutableStateOf<String?>(null) }
+    var pickingScheduleStart by remember { mutableStateOf(false) }
+    var pickingScheduleEnd by remember { mutableStateOf(false) }
+
+    val invalidEmptyAllowlist = allowlist && selectedApps.isEmpty() && !blockShorts && !blockReels && !youtubeStudy
+    val invalidSchedule = scheduleEnabled && (scheduleStartMin == scheduleEndMin || scheduleDays.isEmpty())
+    val appLabelMap = remember(apps) { apps.associate { it.pkg to it.label } }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(mode.name) },
+        title = { Text(localizedDefaultName) },
         text = {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 460.dp)
+                    .imePadding()
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Mode name") },
+                    label = { Text(stringResource(R.string.modes_customize_name_hint)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Text("Duration: $duration min", style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.modes_customize_color), style = MaterialTheme.typography.labelLarge)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(MODE_COLOR_PALETTE, key = { it }) { hex ->
+                        val swatchColor = remember(hex) { runCatching { Color(hex.toColorInt()) }.getOrDefault(Color(0xFF1E5641)) }
+                        val selected = colorHex.equals(hex, ignoreCase = true)
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(swatchColor)
+                                .clickable { colorHex = hex },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (selected) {
+                                Icon(Icons.Default.Check, contentDescription = hex, tint = Color.White, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+                Text(stringResource(R.string.modes_customize_icon), style = MaterialTheme.typography.labelLarge)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(MODE_ICON_CHOICES, key = { it }) { key ->
+                        val selected = iconKey == key
+                        Surface(
+                            shape = CircleShape,
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                            border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clickable { iconKey = key }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(modeIconFor(key), contentDescription = key, modifier = Modifier.size(20.dp))
+                            }
+                        }
+                    }
+                }
+                Text(stringResource(R.string.modes_customize_duration_fmt, duration), style = MaterialTheme.typography.bodyMedium)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(listOf(15, 25, 50, 90, 180, 360, 480, 720), key = { it }) { mins ->
+                        FilterChip(
+                            selected = duration == mins,
+                            onClick = { duration = mins },
+                            label = { Text(stringResource(R.string.focus_min_short_fmt, mins)) }
+                        )
+                    }
+                }
                 Slider(
                     value = duration.toFloat(),
-                    onValueChange = { duration = (it / 5f).roundToInt() * 5 },
-                    valueRange = 5f..180f
+                    onValueChange = { duration = ((it / 5f).roundToInt() * 5).coerceIn(5, 720) },
+                    valueRange = 5f..720f
                 )
-                AccessibleSwitchRow("Allowlist mode (only allow selected)", allowlist) { allowlist = it }
-                AccessibleSwitchRow("Strict 10s exit delay", strict) { strict = it }
-                AccessibleSwitchRow("Block YouTube Shorts", blockShorts) { blockShorts = it }
-                AccessibleSwitchRow("Block Instagram / FB Reels", blockReels) { blockReels = it }
-                AccessibleSwitchRow("Safe Browsing adult/unsafe domain filter", blockUnsafe) { blockUnsafe = it }
-                AccessibleSwitchRow("Enable Do Not Disturb (if permitted)", dndSuggested) { dndSuggested = it }
+                AccessibleSwitchRow(stringResource(R.string.modes_customize_allowlist), allowlist) { allowlist = it }
+                if (invalidEmptyAllowlist) {
+                    Text(
+                        text = stringResource(R.string.modes_customize_empty_allowlist_warn),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+                AccessibleSwitchRow(stringResource(R.string.modes_customize_strict), strict) { strict = it }
+                AccessibleSwitchRow(stringResource(R.string.modes_customize_pause_resume), allowPause) { allowPause = it }
+                AccessibleSwitchRow(stringResource(R.string.modes_customize_shorts), blockShorts) { blockShorts = it }
+                AccessibleSwitchRow(stringResource(R.string.modes_customize_reels), blockReels) { blockReels = it }
+                AccessibleSwitchRow(stringResource(R.string.modes_customize_yt_study), youtubeStudy) { youtubeStudy = it }
+                AccessibleSwitchRow(stringResource(R.string.modes_customize_browser_allowlist), browserAllowlist) { browserAllowlist = it }
+                AccessibleSwitchRow(stringResource(R.string.modes_customize_safe_browsing), blockUnsafe) { blockUnsafe = it }
+                AccessibleSwitchRow(stringResource(R.string.modes_customize_dnd), dndSuggested) { dndSuggested = it }
 
                 OutlinedTextField(
                     value = domainsText,
                     onValueChange = { domainsText = it },
-                    label = { Text("Domains (comma-separated)") },
+                    label = { Text(stringResource(R.string.modes_customize_domains_hint)) },
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Text("Target apps (${selectedApps.size})", style = MaterialTheme.typography.labelLarge)
-                apps.take(20).forEach { app ->
-                    val checked = app.pkg in selectedApps
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                selectedApps = if (checked) selectedApps - app.pkg else selectedApps + app.pkg
-                            }
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                AccessibleSwitchRow(stringResource(R.string.modes_customize_schedule_enable), scheduleEnabled) { scheduleEnabled = it }
+                if (scheduleEnabled) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { pickingScheduleStart = true }, modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.time_start_prefix, "%02d:%02d".format(scheduleStartMin / 60, scheduleStartMin % 60)))
+                        }
+                        OutlinedButton(onClick = { pickingScheduleEnd = true }, modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.time_end_prefix, "%02d:%02d".format(scheduleEndMin / 60, scheduleEndMin % 60)))
+                        }
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        DayOfWeek.entries.forEach { dow ->
+                            FilterChip(
+                                selected = dow in scheduleDays,
+                                onClick = {
+                                    scheduleDays = if (dow in scheduleDays) scheduleDays - dow else scheduleDays + dow
+                                },
+                                label = { Text(dow.getDisplayName(TextStyle.SHORT, Locale.getDefault())) }
+                            )
+                        }
+                    }
+                    if (invalidSchedule) {
                         Text(
-                            text = if (checked) "✓ ${app.label}" else "○ ${app.label}",
+                            text = stringResource(R.string.time_equal_error),
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.error
                         )
                     }
                 }
+
+                OutlinedButton(
+                    onClick = { showAppPicker = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.modes_customize_choose_apps_fmt, selectedApps.size))
+                }
+                OutlinedButton(
+                    onClick = { showPausePicker = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.modes_customize_choose_pause_apps_fmt, pauseApps.size))
+                }
+
+                Text(stringResource(R.string.modes_customize_app_limits_title), style = MaterialTheme.typography.labelLarge)
+                OutlinedButton(
+                    onClick = { showLimitTargetPicker = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.modes_customize_app_limits_add))
+                }
+                val cappedPkgs = (appLimitsMin.keys + appLaunchLimits.keys).distinct().sorted()
+                cappedPkgs.forEach { pkg ->
+                    val mins = appLimitsMin[pkg] ?: 0
+                    val opens = appLaunchLimits[pkg] ?: 0
+                    val label = appLabelMap[pkg] ?: pkg
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = stringResource(R.string.modes_customize_app_limit_fmt, label, mins, opens),
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = { editingLimitPkg = pkg }) {
+                            Text(stringResource(R.string.modes_edit))
+                        }
+                    }
+                }
+
                 if (onDelete != null) {
                     TextButton(onClick = onDelete) {
                         Icon(Icons.Default.Delete, contentDescription = null)
                         Spacer(Modifier.width(4.dp))
-                        Text("Delete custom mode", color = MaterialTheme.colorScheme.error)
+                        Text(stringResource(R.string.modes_customize_delete), color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
         },
         confirmButton = {
             Button(
+                enabled = !invalidEmptyAllowlist && !invalidSchedule,
                 onClick = {
                     val cleanDomains = domainsText.split(',').map { it.trim() }.filter { it.isNotBlank() }.toSet()
                     onSave(
                         mode.copy(
                             name = name.trim().ifBlank { mode.name }.take(40),
-                            durationMin = duration.coerceIn(5, 360),
+                            iconKey = iconKey,
+                            colorHex = colorHex,
+                            durationMin = duration.coerceIn(5, 720),
                             allowlistMode = allowlist,
                             strictMode = strict,
+                            allowPauseResume = allowPause,
                             blockShorts = blockShorts,
                             blockReels = blockReels,
+                            youtubeStudyOnly = youtubeStudy,
+                            browserAllowlistMode = browserAllowlist,
                             blockUnsafeDomains = blockUnsafe,
                             dndSuggested = dndSuggested,
                             apps = selectedApps,
-                            domains = cleanDomains
+                            mindfulPauseApps = pauseApps,
+                            appLimitsMin = appLimitsMin,
+                            appLaunchLimits = appLaunchLimits,
+                            domains = cleanDomains,
+                            scheduleEnabled = scheduleEnabled,
+                            scheduleStartMin = scheduleStartMin,
+                            scheduleEndMin = scheduleEndMin,
+                            scheduleDays = scheduleDays
                         )
                     )
                 }
@@ -525,40 +760,210 @@ private fun ModeCustomizeDialog(
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
         }
     )
+
+    if (showAppPicker) {
+        SearchableAppPickerDialog(
+            title = stringResource(R.string.modes_customize_choose_apps_fmt, selectedApps.size),
+            apps = apps,
+            selectedPackages = selectedApps,
+            onTogglePackage = { pkg ->
+                selectedApps = if (pkg in selectedApps) selectedApps - pkg else selectedApps + pkg
+            },
+            onClearAll = { selectedApps = emptySet() },
+            onDismiss = { showAppPicker = false }
+        )
+    }
+
+    if (showPausePicker) {
+        SearchableAppPickerDialog(
+            title = stringResource(R.string.modes_customize_choose_pause_apps_fmt, pauseApps.size),
+            apps = apps,
+            selectedPackages = pauseApps,
+            onTogglePackage = { pkg ->
+                pauseApps = if (pkg in pauseApps) pauseApps - pkg else pauseApps + pkg
+            },
+            onClearAll = { pauseApps = emptySet() },
+            onDismiss = { showPausePicker = false }
+        )
+    }
+
+    if (showLimitTargetPicker) {
+        SearchableAppPickerDialog(
+            title = stringResource(R.string.modes_customize_app_limits_add),
+            apps = apps,
+            selectedPackages = appLimitsMin.keys + appLaunchLimits.keys,
+            singleSelect = true,
+            onTogglePackage = { pkg -> editingLimitPkg = pkg },
+            onDismiss = { showLimitTargetPicker = false }
+        )
+    }
+
+    editingLimitPkg?.let { targetPkg ->
+        val targetLabel = appLabelMap[targetPkg] ?: targetPkg
+        var mins by remember(targetPkg) { mutableIntStateOf(appLimitsMin[targetPkg] ?: 0) }
+        var opens by remember(targetPkg) { mutableIntStateOf(appLaunchLimits[targetPkg] ?: 0) }
+        AlertDialog(
+            onDismissRequest = { editingLimitPkg = null },
+            title = { Text(targetLabel) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.block_daily_limit), style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(0, 15, 30, 60, 120).forEach { m ->
+                            FilterChip(
+                                selected = mins == m,
+                                onClick = { mins = m },
+                                label = { Text(if (m == 0) stringResource(R.string.limit_off) else stringResource(R.string.focus_min_short_fmt, m)) }
+                            )
+                        }
+                    }
+                    Text(stringResource(R.string.modes_customize_app_limits_title), style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(0, 5, 10, 20, 30).forEach { o ->
+                            FilterChip(
+                                selected = opens == o,
+                                onClick = { opens = o },
+                                label = { Text(if (o == 0) stringResource(R.string.limit_off) else "$o") }
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        appLimitsMin = appLimitsMin.toMutableMap().apply {
+                            if (mins <= 0) remove(targetPkg) else put(targetPkg, mins)
+                        }
+                        appLaunchLimits = appLaunchLimits.toMutableMap().apply {
+                            if (opens <= 0) remove(targetPkg) else put(targetPkg, opens)
+                        }
+                        editingLimitPkg = null
+                    }
+                ) { Text(stringResource(R.string.ok)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingLimitPkg = null }) { Text(stringResource(R.string.cancel)) }
+            }
+        )
+    }
+
+    if (pickingScheduleStart) {
+        val state = rememberTimePickerState(scheduleStartMin / 60, scheduleStartMin % 60, is24Hour = true)
+        AlertDialog(
+            onDismissRequest = { pickingScheduleStart = false },
+            title = { Text(stringResource(R.string.time_start_prefix, "")) },
+            text = { TimePicker(state = state) },
+            confirmButton = {
+                Button(onClick = {
+                    scheduleStartMin = state.hour * 60 + state.minute
+                    pickingScheduleStart = false
+                }) { Text(stringResource(R.string.ok)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pickingScheduleStart = false }) { Text(stringResource(R.string.cancel)) }
+            }
+        )
+    }
+
+    if (pickingScheduleEnd) {
+        val state = rememberTimePickerState(scheduleEndMin / 60, scheduleEndMin % 60, is24Hour = true)
+        AlertDialog(
+            onDismissRequest = { pickingScheduleEnd = false },
+            title = { Text(stringResource(R.string.time_end_prefix, "")) },
+            text = { TimePicker(state = state) },
+            confirmButton = {
+                Button(onClick = {
+                    scheduleEndMin = state.hour * 60 + state.minute
+                    pickingScheduleEnd = false
+                }) { Text(stringResource(R.string.ok)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pickingScheduleEnd = false }) { Text(stringResource(R.string.cancel)) }
+            }
+        )
+    }
 }
 
 @Composable
 private fun CreateCustomModeDialog(
+    apps: List<InstalledAppInfo>,
     onDismiss: () -> Unit,
-    onCreate: (String, Int, Boolean) -> Unit
+    onCreate: (name: String, iconKey: String, colorHex: String, durationMin: Int, apps: Set<String>, allowlist: Boolean, strict: Boolean) -> Unit
 ) {
     var name by remember { mutableStateOf("") }
+    var iconKey by remember { mutableStateOf("tune") }
+    var colorHex by remember { mutableStateOf("#34644E") }
     var duration by remember { mutableIntStateOf(30) }
+    var allowlist by remember { mutableStateOf(false) }
     var strict by remember { mutableStateOf(false) }
+    var selectedApps by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showAppPicker by remember { mutableStateOf(false) }
+    val invalidAllowlist = allowlist && selectedApps.isEmpty()
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.modes_new_custom)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .imePadding()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Mode name") },
+                    label = { Text(stringResource(R.string.modes_customize_name_hint)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Text("Duration: $duration min", style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.modes_customize_color), style = MaterialTheme.typography.labelLarge)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(MODE_COLOR_PALETTE, key = { it }) { hex ->
+                        val swatchColor = remember(hex) { runCatching { Color(hex.toColorInt()) }.getOrDefault(Color(0xFF1E5641)) }
+                        val selected = colorHex.equals(hex, ignoreCase = true)
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(swatchColor)
+                                .clickable { colorHex = hex },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (selected) {
+                                Icon(Icons.Default.Check, contentDescription = hex, tint = Color.White, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+                Text(stringResource(R.string.modes_customize_duration_fmt, duration), style = MaterialTheme.typography.bodyMedium)
                 Slider(
                     value = duration.toFloat(),
-                    onValueChange = { duration = (it / 5f).roundToInt() * 5 },
-                    valueRange = 5f..180f
+                    onValueChange = { duration = ((it / 5f).roundToInt() * 5).coerceIn(5, 720) },
+                    valueRange = 5f..720f
                 )
-                AccessibleSwitchRow("Strict exit delay", strict) { strict = it }
+                AccessibleSwitchRow(stringResource(R.string.modes_customize_allowlist), allowlist) { allowlist = it }
+                if (invalidAllowlist) {
+                    Text(
+                        text = stringResource(R.string.modes_customize_empty_allowlist_warn),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+                AccessibleSwitchRow(stringResource(R.string.modes_customize_strict), strict) { strict = it }
+                OutlinedButton(onClick = { showAppPicker = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.modes_customize_choose_apps_fmt, selectedApps.size))
+                }
             }
         },
         confirmButton = {
-            Button(onClick = { onCreate(name, duration, strict) }, enabled = name.isNotBlank()) {
+            Button(
+                onClick = { onCreate(name, iconKey, colorHex, duration, selectedApps, allowlist, strict) },
+                enabled = name.isNotBlank() && !invalidAllowlist
+            ) {
                 Text(stringResource(R.string.ok))
             }
         },
@@ -566,6 +971,19 @@ private fun CreateCustomModeDialog(
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
         }
     )
+
+    if (showAppPicker) {
+        SearchableAppPickerDialog(
+            title = stringResource(R.string.modes_customize_choose_apps_fmt, selectedApps.size),
+            apps = apps,
+            selectedPackages = selectedApps,
+            onTogglePackage = { pkg ->
+                selectedApps = if (pkg in selectedApps) selectedApps - pkg else selectedApps + pkg
+            },
+            onClearAll = { selectedApps = emptySet() },
+            onDismiss = { showAppPicker = false }
+        )
+    }
 }
 
 fun modeIconFor(key: String): ImageVector = when (key) {

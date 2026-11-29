@@ -9,6 +9,7 @@ import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
 import android.os.Build
 import android.os.CancellationSignal
+import android.os.SystemClock
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,14 +22,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChildCare
 import androidx.compose.material.icons.filled.Lock
@@ -48,8 +53,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -60,10 +67,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
@@ -76,11 +83,16 @@ import com.stillfocus.app.Store
 import com.stillfocus.app.StoreSnapshot
 import com.stillfocus.app.ui.components.AccessibleSwitchRow
 import com.stillfocus.app.ui.components.BotanicalCard
+import com.stillfocus.app.ui.components.SearchableAppPickerDialog
 import com.stillfocus.core.FAMILY_LINK_PKG
 import com.stillfocus.core.UserAgeContext
 import com.stillfocus.core.YOUTUBE_KIDS_PKG
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import java.time.DayOfWeek
+import java.time.format.TextStyle
+import java.util.Locale
 
 @Composable
 fun KidsModeScreen(
@@ -124,7 +136,7 @@ fun KidsModeScreen(
                         Icon(Icons.Default.PlayCircle, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("YouTube Kids", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            Text(stringResource(R.string.kids_yt_kids_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
                             Text(
                                 text = stringResource(R.string.kids_yt_disclaimer_short),
                                 style = MaterialTheme.typography.bodySmall,
@@ -138,7 +150,7 @@ fun KidsModeScreen(
                                 ?: Intent(Intent.ACTION_VIEW, "https://play.google.com/store/apps/details?id=$YOUTUBE_KIDS_PKG".toUri())
                                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             runCatching { context.startActivity(launch) }
-                                .onFailure { onNotice("Install official YouTube Kids from Google Play") }
+                                .onFailure { onNotice(context.getString(R.string.kids_install_yt_kids_notice)) }
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -158,9 +170,11 @@ fun KidsModeScreen(
             items(approvedPackages, key = { it }) { pkg ->
                 val info = appMap[pkg]
                 val installedAi = runCatching { context.packageManager.getApplicationInfo(pkg, 0) }.getOrNull()
+                val ytKidsName = stringResource(R.string.kids_yt_kids_title)
+                val familyLinkName = stringResource(R.string.kids_family_link_title)
                 val friendlyFallback = when (pkg) {
-                    YOUTUBE_KIDS_PKG -> "YouTube Kids"
-                    "com.google.android.apps.kids.familylink" -> "Google Family Link"
+                    YOUTUBE_KIDS_PKG -> ytKidsName
+                    "com.google.android.apps.kids.familylink" -> familyLinkName
                     else -> pkg.substringAfterLast('.').replaceFirstChar { it.uppercase() }
                 }
                 val label = info?.label ?: installedAi?.let {
@@ -191,9 +205,9 @@ fun KidsModeScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             val capText = when {
-                                !canLaunch -> "Not installed"
-                                limitMin > 0 -> "${usedMin}m / ${limitMin}m today"
-                                else -> "Approved app"
+                                !canLaunch -> stringResource(R.string.kids_status_not_installed)
+                                limitMin > 0 -> stringResource(R.string.kids_status_usage_fmt, usedMin, limitMin)
+                                else -> stringResource(R.string.kids_status_approved)
                             }
                             Text(capText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -204,10 +218,10 @@ fun KidsModeScreen(
                                 if (launch != null) {
                                     runCatching { context.startActivity(launch) }
                                 } else {
-                                    onNotice("App not installed")
+                                    onNotice(context.getString(R.string.kids_open_missing_notice))
                                 }
                             }
-                        ) { Text(if (canLaunch) "Open" else "Missing") }
+                        ) { Text(stringResource(if (canLaunch) R.string.action_open else R.string.action_missing)) }
                     }
                 }
             }
@@ -234,7 +248,7 @@ fun KidsModeScreen(
             onAuthenticated = {
                 showUnlockDialog = false
                 store.updateParentConfigAsync { it.copy(kidsModeActive = false) }
-                onNotice("Exited Kids Mode")
+                onNotice(context.getString(R.string.kids_exited_notice))
             }
         )
     }
@@ -253,11 +267,35 @@ fun ParentAreaContent(
     val context = LocalContext.current
     val parentConfig = snap.parentConfig
     var unlocked by remember { mutableStateOf(!snap.parentPinSet) }
+    var lastUnlockActionMs by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     var showPinPrompt by remember { mutableStateOf(false) }
     var showSetupPin by remember { mutableStateOf(false) }
+    var showRemovePinConfirm by remember { mutableStateOf(false) }
     var newRecoveryDisplay by remember { mutableStateOf<String?>(null) }
     var showSchoolPicker by remember { mutableStateOf(false) }
     var showBedtimePicker by remember { mutableStateOf(false) }
+    var showApprovedPicker by remember { mutableStateOf(false) }
+    var showTempPassPicker by remember { mutableStateOf(false) }
+
+    fun touchUnlock() {
+        lastUnlockActionMs = SystemClock.elapsedRealtime()
+    }
+
+    LaunchedEffect(unlocked, lastUnlockActionMs, snap.parentPinSet) {
+        if (unlocked && snap.parentPinSet) {
+            delay(300_000L)
+            unlocked = false
+        }
+    }
+
+    val strongBioAvailable = remember {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return@remember false
+        val bm = context.getSystemService(BiometricManager::class.java)
+        bm?.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) ==
+            BiometricManager.BIOMETRIC_SUCCESS
+    }
+
+    val appMap = remember(apps) { apps.associateBy { it.pkg } }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         BotanicalCard(containerColor = MaterialTheme.colorScheme.secondaryContainer) {
@@ -286,8 +324,9 @@ fun ParentAreaContent(
                         FilterChip(
                             selected = parentConfig.ageContext == ctx,
                             onClick = {
+                                touchUnlock()
                                 store.updateParentConfigAsync { it.copy(ageContext = ctx) }
-                                onNotice("Age profile: $label")
+                                onNotice(context.getString(R.string.parent_age_set_fmt, label))
                             },
                             label = { Text(label) }
                         )
@@ -296,34 +335,68 @@ fun ParentAreaContent(
             }
 
             BotanicalCard {
-                Text("Caregiver Lock & Recovery", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.parent_lock_recovery_title), style = MaterialTheme.typography.titleMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    Button(onClick = { showSetupPin = true }, modifier = Modifier.weight(1f)) {
-                        Text(if (snap.parentPinSet) "Change PIN" else stringResource(R.string.parent_pin_setup))
+                    Button(
+                        onClick = {
+                            touchUnlock()
+                            showSetupPin = true
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(stringResource(if (snap.parentPinSet) R.string.parent_pin_change else R.string.parent_pin_setup))
                     }
                     if (snap.parentPinSet && unlocked) {
                         OutlinedButton(
                             onClick = { unlocked = false },
                             modifier = Modifier.weight(1f)
-                        ) { Text("Lock area") }
+                        ) { Text(stringResource(R.string.parent_lock_area_btn)) }
                     }
                 }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                if (snap.parentPinSet && unlocked) {
+                    TextButton(
+                        onClick = {
+                            touchUnlock()
+                            if (parentConfig.kidsModeActive) {
+                                onNotice(context.getString(R.string.parent_pin_remove_kids_error))
+                            } else {
+                                showRemovePinConfirm = true
+                            }
+                        }
+                    ) {
+                        Text(stringResource(R.string.parent_pin_remove), color = MaterialTheme.colorScheme.error)
+                    }
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     AccessibleSwitchRow(
                         label = stringResource(R.string.parent_pin_biometric),
-                        checked = parentConfig.biometricEnabled
+                        subtitle = if (strongBioAvailable) stringResource(R.string.parent_biometric_disclosure)
+                        else stringResource(R.string.parent_biometric_unavailable),
+                        checked = parentConfig.biometricEnabled && strongBioAvailable
                     ) { enabled ->
-                        store.updateParentConfigAsync { it.copy(biometricEnabled = enabled) }
+                        touchUnlock()
+                        if (!strongBioAvailable && enabled) {
+                            onNotice(context.getString(R.string.parent_biometric_unavailable))
+                        } else {
+                            store.updateParentConfigAsync { it.copy(biometricEnabled = enabled) }
+                        }
                     }
+                } else {
+                    Text(
+                        text = stringResource(R.string.parent_biometric_unavailable),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
                 AccessibleSwitchRow(
                     label = stringResource(R.string.mode_kids_title),
                     subtitle = stringResource(R.string.kids_subhead),
                     checked = parentConfig.kidsModeActive
                 ) { active ->
+                    touchUnlock()
                     if (active && !snap.parentPinSet) {
                         showSetupPin = true
-                        onNotice("Set a Parent PIN first before activating Kids Mode")
+                        onNotice(context.getString(R.string.parent_pin_required_notice))
                     } else {
                         store.updateParentConfigAsync { it.copy(kidsModeActive = active) }
                     }
@@ -333,119 +406,239 @@ fun ParentAreaContent(
             BotanicalCard {
                 Text(stringResource(R.string.parent_yt_kids_guide_title), style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.parent_yt_kids_guide_body), style = MaterialTheme.typography.bodySmall)
-                AccessibleSwitchRow("Allow YouTube Kids in Kids Mode", parentConfig.allowYouTubeKids) { enabled ->
+                AccessibleSwitchRow(stringResource(R.string.parent_yt_kids_allow), parentConfig.allowYouTubeKids) { enabled ->
+                    touchUnlock()
                     store.updateParentConfigAsync { it.copy(allowYouTubeKids = enabled) }
                 }
-                AccessibleSwitchRow("Mark YouTube Kids Approved Content review complete", parentConfig.youtubeKidsGuidedDone) { done ->
+                AccessibleSwitchRow(stringResource(R.string.parent_yt_kids_reviewed), parentConfig.youtubeKidsGuidedDone) { done ->
+                    touchUnlock()
                     store.updateParentConfigAsync { it.copy(youtubeKidsGuidedDone = done) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(
                         onClick = {
+                            touchUnlock()
                             val launch = context.packageManager.getLaunchIntentForPackage(YOUTUBE_KIDS_PKG)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                 ?: Intent(Intent.ACTION_VIEW, "https://play.google.com/store/apps/details?id=$YOUTUBE_KIDS_PKG".toUri())
                                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             runCatching { context.startActivity(launch) }
                         },
                         modifier = Modifier.weight(1f)
-                    ) { Text("YouTube Kids") }
+                    ) { Text(stringResource(R.string.kids_yt_kids_title)) }
                     OutlinedButton(
                         onClick = {
+                            touchUnlock()
                             val launch = context.packageManager.getLaunchIntentForPackage(FAMILY_LINK_PKG)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                 ?: Intent(Intent.ACTION_VIEW, "https://play.google.com/store/apps/details?id=$FAMILY_LINK_PKG".toUri())
                                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             runCatching { context.startActivity(launch) }
                         },
                         modifier = Modifier.weight(1f)
-                    ) { Text("Family Link") }
+                    ) { Text(stringResource(R.string.kids_family_link_title)) }
                 }
             }
 
             BotanicalCard {
-                Text("Kids Browser, Schedules & Health", style = MaterialTheme.typography.titleMedium)
-                AccessibleSwitchRow("Restrict unapproved browsers in Kids Mode", parentConfig.restrictBrowser) { v ->
+                Text(stringResource(R.string.parent_controls_title), style = MaterialTheme.typography.titleMedium)
+                AccessibleSwitchRow(stringResource(R.string.parent_restrict_browser), parentConfig.restrictBrowser) { v ->
+                    touchUnlock()
                     store.updateParentConfigAsync { it.copy(restrictBrowser = v) }
                 }
-                AccessibleSwitchRow("Safe Browsing adult/unsafe filter", parentConfig.safeBrowsing) { v ->
+                AccessibleSwitchRow(stringResource(R.string.parent_safe_browsing), parentConfig.safeBrowsing) { v ->
+                    touchUnlock()
                     store.updateParentConfigAsync { it.copy(safeBrowsing = v) }
                 }
+                val schoolStartStr = "%02d:%02d".format(parentConfig.schoolStartMin / 60, parentConfig.schoolStartMin % 60)
+                val schoolEndStr = "%02d:%02d".format(parentConfig.schoolEndMin / 60, parentConfig.schoolEndMin % 60)
+                val schoolDaysLabel = DayOfWeek.entries
+                    .filterIndexed { i, _ -> (parentConfig.schoolDaysMask and (1 shl i)) != 0 }
+                    .joinToString(", ") { it.getDisplayName(TextStyle.SHORT, Locale.getDefault()) }
                 AccessibleSwitchRow(
-                    label = "School-time schedule (${"%02d:%02d".format(parentConfig.schoolStartMin / 60, parentConfig.schoolStartMin % 60)}–${"%02d:%02d".format(parentConfig.schoolEndMin / 60, parentConfig.schoolEndMin % 60)})",
+                    label = stringResource(R.string.parent_school_schedule_fmt, schoolStartStr, schoolEndStr),
+                    subtitle = schoolDaysLabel,
                     checked = parentConfig.schoolEnabled
                 ) { v ->
+                    touchUnlock()
                     store.updateParentConfigAsync { it.copy(schoolEnabled = v) }
                 }
-                OutlinedButton(onClick = { showSchoolPicker = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Configure School-Time hours")
+                OutlinedButton(
+                    onClick = {
+                        touchUnlock()
+                        showSchoolPicker = true
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.parent_school_config_btn))
                 }
+                val bedStartStr = "%02d:%02d".format(parentConfig.bedtimeStartMin / 60, parentConfig.bedtimeStartMin % 60)
+                val bedEndStr = "%02d:%02d".format(parentConfig.bedtimeEndMin / 60, parentConfig.bedtimeEndMin % 60)
+                val bedDaysLabel = DayOfWeek.entries
+                    .filterIndexed { i, _ -> (parentConfig.bedtimeDaysMask and (1 shl i)) != 0 }
+                    .joinToString(", ") { it.getDisplayName(TextStyle.SHORT, Locale.getDefault()) }
                 AccessibleSwitchRow(
-                    label = "Bedtime lock (${"%02d:%02d".format(parentConfig.bedtimeStartMin / 60, parentConfig.bedtimeStartMin % 60)}–${"%02d:%02d".format(parentConfig.bedtimeEndMin / 60, parentConfig.bedtimeEndMin % 60)})",
+                    label = stringResource(R.string.parent_bedtime_schedule_fmt, bedStartStr, bedEndStr),
+                    subtitle = bedDaysLabel,
                     checked = parentConfig.bedtimeEnabled
                 ) { v ->
+                    touchUnlock()
                     store.updateParentConfigAsync { it.copy(bedtimeEnabled = v) }
                 }
-                OutlinedButton(onClick = { showBedtimePicker = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Configure Bedtime hours")
+                OutlinedButton(
+                    onClick = {
+                        touchUnlock()
+                        showBedtimePicker = true
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.parent_bedtime_config_btn))
                 }
+                val okLabel = stringResource(R.string.parent_health_ok)
+                val offLabel = stringResource(R.string.parent_health_off)
                 Text(
-                    text = "Permission Health: Accessibility=${if (permitted) "OK" else "OFF"} · Usage=${if (usageAllowed) "OK" else "OFF"}",
+                    text = stringResource(
+                        R.string.parent_health_fmt,
+                        if (permitted) okLabel else offLabel,
+                        if (usageAllowed) okLabel else offLabel
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
             BotanicalCard {
-                Text("Parent-Approved Apps (${parentConfig.approvedApps.size})", style = MaterialTheme.typography.titleMedium)
-                apps.take(25).forEach { app ->
-                    val approved = app.pkg in parentConfig.approvedApps
-                    val cap = parentConfig.appLimitsMin[app.pkg] ?: 0
+                Text(stringResource(R.string.parent_checklist_title), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = stringResource(R.string.parent_checklist_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            BotanicalCard {
+                Text(stringResource(R.string.parent_approved_apps_fmt, parentConfig.approvedApps.size), style = MaterialTheme.typography.titleMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = {
+                            touchUnlock()
+                            showApprovedPicker = true
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(stringResource(R.string.parent_manage_approved_apps, parentConfig.approvedApps.size, apps.size))
+                    }
+                }
+                OutlinedButton(
+                    onClick = {
+                        touchUnlock()
+                        showTempPassPicker = true
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.parent_grant_temp_pass))
+                }
+
+                val approvedList = remember(parentConfig.approvedApps, context.packageName) {
+                    parentConfig.approvedApps.filter { it != context.packageName }.sorted()
+                }
+                approvedList.forEach { pkg ->
+                    val label = appMap[pkg]?.label ?: when (pkg) {
+                        YOUTUBE_KIDS_PKG -> stringResource(R.string.kids_yt_kids_title)
+                        FAMILY_LINK_PKG -> stringResource(R.string.kids_family_link_title)
+                        else -> pkg
+                    }
+                    val cap = parentConfig.appLimitsMin[pkg] ?: 0
                     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    val nextSet = if (approved) parentConfig.approvedApps - app.pkg else parentConfig.approvedApps + app.pkg
-                                    store.updateParentConfigAsync { it.copy(approvedApps = nextSet) }
-                                }
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = if (approved) "✓ ${app.label}" else "○ ${app.label}",
+                                text = label,
                                 modifier = Modifier.weight(1f),
-                                fontWeight = if (approved) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (approved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
-                            Text(if (cap > 0) "${cap}m/d" else "", style = MaterialTheme.typography.bodySmall)
-                        }
-                        if (approved) {
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf(0 to "No cap", 15 to "15m", 30 to "30m", 60 to "60m").forEach { (m, l) ->
-                                    FilterChip(
-                                        selected = cap == m,
-                                        onClick = {
-                                            store.updateParentConfigAsync { pc ->
-                                                val nextMap = pc.appLimitsMin.toMutableMap()
-                                                if (m <= 0) nextMap.remove(app.pkg) else nextMap[app.pkg] = m
-                                                pc.copy(appLimitsMin = nextMap)
-                                            }
-                                        },
-                                        label = { Text(l) }
-                                    )
+                            Text(
+                                text = if (cap > 0) stringResource(R.string.focus_min_short_fmt, cap) else stringResource(R.string.parent_no_cap),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            TextButton(
+                                onClick = {
+                                    touchUnlock()
+                                    store.updateParentConfigAsync { pc -> pc.copy(approvedApps = pc.approvedApps - pkg) }
                                 }
+                            ) {
+                                Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(
+                                0 to stringResource(R.string.parent_no_cap),
+                                15 to stringResource(R.string.focus_min_short_fmt, 15),
+                                30 to stringResource(R.string.focus_min_short_fmt, 30),
+                                60 to stringResource(R.string.focus_min_short_fmt, 60)
+                            ).forEach { (m, l) ->
                                 FilterChip(
-                                    selected = false,
+                                    selected = cap == m,
                                     onClick = {
-                                        store.grantParentExceptionAsync(app.pkg, 15)
-                                        onNotice("Granted 15m exception for ${app.label}")
+                                        touchUnlock()
+                                        store.updateParentConfigAsync { pc ->
+                                            val nextMap = pc.appLimitsMin.toMutableMap()
+                                            if (m <= 0) nextMap.remove(pkg) else nextMap[pkg] = m
+                                            pc.copy(appLimitsMin = nextMap)
+                                        }
                                     },
-                                    label = { Text("+15m pass") }
+                                    label = { Text(l) }
                                 )
                             }
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    touchUnlock()
+                                    store.grantParentExceptionAsync(pkg, 15)
+                                    onNotice(context.getString(R.string.parent_exception_granted_fmt, label))
+                                },
+                                label = { Text(stringResource(R.string.parent_plus_15m_pass)) }
+                            )
                         }
                     }
                 }
             }
         }
+    }
+
+    if (showApprovedPicker) {
+        SearchableAppPickerDialog(
+            title = stringResource(R.string.parent_approved_apps_fmt, parentConfig.approvedApps.size),
+            apps = apps,
+            selectedPackages = parentConfig.approvedApps,
+            onTogglePackage = { pkg ->
+                touchUnlock()
+                store.updateParentConfigAsync { pc ->
+                    val nextSet = if (pkg in pc.approvedApps) pc.approvedApps - pkg else pc.approvedApps + pkg
+                    pc.copy(approvedApps = nextSet)
+                }
+            },
+            onDismiss = { showApprovedPicker = false }
+        )
+    }
+
+    if (showTempPassPicker) {
+        SearchableAppPickerDialog(
+            title = stringResource(R.string.parent_grant_temp_pass),
+            apps = apps,
+            selectedPackages = emptySet(),
+            singleSelect = true,
+            onTogglePackage = { pkg ->
+                touchUnlock()
+                val label = appMap[pkg]?.label ?: pkg
+                store.grantParentExceptionAsync(pkg, 15)
+                onNotice(context.getString(R.string.parent_exception_granted_fmt, label))
+            },
+            onDismiss = { showTempPassPicker = false }
+        )
     }
 
     if (showPinPrompt) {
@@ -455,6 +648,7 @@ fun ParentAreaContent(
             onDismiss = { showPinPrompt = false },
             onAuthenticated = {
                 unlocked = true
+                touchUnlock()
                 showPinPrompt = false
             }
         )
@@ -469,10 +663,33 @@ fun ParentAreaContent(
                     newRecoveryDisplay = recovery
                     showSetupPin = false
                     unlocked = true
+                    touchUnlock()
                     store.refreshSnapshotAsync()
                 } else {
-                    onNotice("Use 4–8 numeric digits")
+                    onNotice(context.getString(R.string.parent_pin_invalid_digits))
                 }
+            }
+        )
+    }
+
+    if (showRemovePinConfirm) {
+        AlertDialog(
+            onDismissRequest = { showRemovePinConfirm = false },
+            title = { Text(stringResource(R.string.parent_pin_remove_confirm_title)) },
+            text = { Text(stringResource(R.string.parent_pin_remove_confirm_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showRemovePinConfirm = false
+                        store.vault.clearParentPin()
+                        store.updateParentConfigAsync { it.copy(kidsModeActive = false, biometricEnabled = false) }
+                        unlocked = true
+                        onNotice(context.getString(R.string.parent_pin_removed_notice))
+                    }
+                ) { Text(stringResource(R.string.parent_pin_remove), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRemovePinConfirm = false }) { Text(stringResource(R.string.cancel)) }
             }
         )
     }
@@ -480,17 +697,17 @@ fun ParentAreaContent(
     newRecoveryDisplay?.let { rec ->
         AlertDialog(
             onDismissRequest = { newRecoveryDisplay = null },
-            title = { Text("Save Parent Recovery Code") },
+            title = { Text(stringResource(R.string.parent_recovery_save_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Keep this code offline to reset a forgotten Parent PIN:", style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.parent_recovery_save_desc), style = MaterialTheme.typography.bodySmall)
                     SelectionContainer {
                         Text(rec, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
                     OutlinedButton(onClick = {
                         val cm = context.getSystemService(ClipboardManager::class.java)
                         cm?.setPrimaryClip(ClipData.newPlainText("FocusUp Parent Recovery", rec))
-                        onNotice("Recovery code copied")
+                        onNotice(context.getString(R.string.parent_recovery_copied))
                     }) { Text(stringResource(R.string.access_copy)) }
                 }
             },
@@ -502,12 +719,16 @@ fun ParentAreaContent(
 
     if (showSchoolPicker) {
         SimpleRangeDialog(
-            title = "School-Time Hours",
+            title = stringResource(R.string.parent_school_dialog_title),
             initStart = parentConfig.schoolStartMin,
             initEnd = parentConfig.schoolEndMin,
+            initDaysMask = parentConfig.schoolDaysMask,
             onDismiss = { showSchoolPicker = false },
-            onConfirm = { s, e ->
-                store.updateParentConfigAsync { it.copy(schoolStartMin = s, schoolEndMin = e, schoolEnabled = true) }
+            onConfirm = { s, e, days ->
+                touchUnlock()
+                store.updateParentConfigAsync {
+                    it.copy(schoolStartMin = s, schoolEndMin = e, schoolDaysMask = days, schoolEnabled = true)
+                }
                 showSchoolPicker = false
             }
         )
@@ -515,12 +736,16 @@ fun ParentAreaContent(
 
     if (showBedtimePicker) {
         SimpleRangeDialog(
-            title = "Bedtime Lock Hours",
+            title = stringResource(R.string.parent_bedtime_dialog_title),
             initStart = parentConfig.bedtimeStartMin,
             initEnd = parentConfig.bedtimeEndMin,
+            initDaysMask = parentConfig.bedtimeDaysMask,
             onDismiss = { showBedtimePicker = false },
-            onConfirm = { s, e ->
-                store.updateParentConfigAsync { it.copy(bedtimeStartMin = s, bedtimeEndMin = e, bedtimeEnabled = true) }
+            onConfirm = { s, e, days ->
+                touchUnlock()
+                store.updateParentConfigAsync {
+                    it.copy(bedtimeStartMin = s, bedtimeEndMin = e, bedtimeDaysMask = days, bedtimeEnabled = true)
+                }
                 showBedtimePicker = false
             }
         )
@@ -540,21 +765,28 @@ fun ParentPinDialog(
     var recoveryCodeInput by remember { mutableStateOf("") }
     var newPinInput by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf("") }
+    var lockoutSecs by remember { mutableLongStateOf(store.vault.currentPinLockoutRemainingSeconds()) }
 
     val canUseBio = remember(biometricAllowed) {
-        if (!biometricAllowed || Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return@remember false
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val bm = context.getSystemService(BiometricManager::class.java)
-            bm?.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.BIOMETRIC_WEAK) ==
-                BiometricManager.BIOMETRIC_SUCCESS
-        } else true
+        if (!biometricAllowed || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return@remember false
+        val bm = context.getSystemService(BiometricManager::class.java)
+        bm?.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) ==
+            BiometricManager.BIOMETRIC_SUCCESS
     }
+    val canAttemptBioNow = canUseBio && lockoutSecs == 0L && store.vault.canAttemptBiometric()
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (recoveryMode) stringResource(R.string.parent_pin_forgot) else stringResource(R.string.parent_pin_enter)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 380.dp)
+                    .imePadding()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 if (!recoveryMode) {
                     OutlinedTextField(
                         value = pinInput,
@@ -565,19 +797,31 @@ fun ParentPinDialog(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    if (canUseBio && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    if (canUseBio && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        val promptTitle = stringResource(R.string.parent_bio_prompt_title)
+                        val promptNeg = stringResource(R.string.parent_bio_prompt_neg)
                         OutlinedButton(
+                            enabled = canAttemptBioNow,
                             onClick = {
+                                if (!store.vault.canAttemptBiometric()) {
+                                    lockoutSecs = store.vault.currentPinLockoutRemainingSeconds()
+                                    errorMsg = context.getString(R.string.parent_bio_locked_out)
+                                    return@OutlinedButton
+                                }
                                 val prompt = BiometricPrompt.Builder(context)
-                                    .setTitle("FocusUp Parent Unlock")
-                                    .setNegativeButton("Use PIN", ContextCompat.getMainExecutor(context)) { _, _ -> }
+                                    .setTitle(promptTitle)
+                                    .setNegativeButton(promptNeg, ContextCompat.getMainExecutor(context)) { _, _ -> }
                                     .build()
                                 prompt.authenticate(
                                     CancellationSignal(),
                                     ContextCompat.getMainExecutor(context),
                                     object : BiometricPrompt.AuthenticationCallback() {
                                         override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
-                                            onAuthenticated()
+                                            if (store.vault.canAttemptBiometric()) {
+                                                onAuthenticated()
+                                            } else {
+                                                errorMsg = context.getString(R.string.parent_bio_locked_out)
+                                            }
                                         }
                                         override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
                                             errorMsg = errString?.toString().orEmpty()
@@ -587,6 +831,13 @@ fun ParentPinDialog(
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) { Text(stringResource(R.string.parent_pin_biometric)) }
+                        if (!canAttemptBioNow && lockoutSecs > 0L) {
+                            Text(
+                                text = stringResource(R.string.parent_bio_locked_out),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
                     }
                     TextButton(onClick = { recoveryMode = true; errorMsg = "" }) {
                         Text(stringResource(R.string.parent_pin_forgot))
@@ -595,14 +846,14 @@ fun ParentPinDialog(
                     OutlinedTextField(
                         value = recoveryCodeInput,
                         onValueChange = { recoveryCodeInput = it },
-                        label = { Text("Recovery code (e.g. AB34-CD56-...)") },
+                        label = { Text(stringResource(R.string.parent_recovery_code_hint)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = newPinInput,
                         onValueChange = { if (it.length <= 8 && it.all(Char::isDigit)) newPinInput = it },
-                        label = { Text("New 4–8 digit PIN") },
+                        label = { Text(stringResource(R.string.parent_new_pin_hint)) },
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                         singleLine = true,
@@ -620,15 +871,30 @@ fun ParentPinDialog(
                     if (!recoveryMode) {
                         when (val res = store.vault.verifyParentPin(pinInput)) {
                             PinVerifyResult.Success, PinVerifyResult.NotConfigured -> onAuthenticated()
-                            is PinVerifyResult.Wrong -> errorMsg = "Wrong PIN (${res.attemptsRemaining} tries left before cooldown)"
-                            is PinVerifyResult.LockedOut -> errorMsg = "Too many attempts. Wait ${res.remainingSeconds}s."
+                            is PinVerifyResult.Wrong -> {
+                                lockoutSecs = store.vault.currentPinLockoutRemainingSeconds()
+                                errorMsg = context.getString(R.string.parent_pin_wrong_fmt, res.attemptsRemaining)
+                            }
+                            is PinVerifyResult.LockedOut -> {
+                                lockoutSecs = res.remainingSeconds
+                                errorMsg = context.getString(R.string.parent_pin_locked_fmt, res.remainingSeconds)
+                            }
+                            PinVerifyResult.VaultError -> {
+                                errorMsg = context.getString(R.string.parent_pin_vault_error)
+                            }
                         }
                     } else {
                         val (res, _) = store.vault.resetPinWithRecovery(recoveryCodeInput, newPinInput)
                         when (res) {
                             PinVerifyResult.Success -> onAuthenticated()
-                            is PinVerifyResult.LockedOut -> errorMsg = "Locked out for ${res.remainingSeconds}s."
-                            else -> errorMsg = "Invalid recovery code or PIN (4–8 digits required)."
+                            is PinVerifyResult.LockedOut -> {
+                                lockoutSecs = res.remainingSeconds
+                                errorMsg = context.getString(R.string.parent_pin_locked_fmt, res.remainingSeconds)
+                            }
+                            PinVerifyResult.VaultError -> {
+                                errorMsg = context.getString(R.string.parent_pin_vault_error)
+                            }
+                            else -> errorMsg = context.getString(R.string.parent_recovery_invalid)
                         }
                     }
                 }
@@ -651,7 +917,14 @@ private fun SetupPinDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.parent_pin_setup)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 360.dp)
+                    .imePadding()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Text(stringResource(R.string.parent_pin_disclaimer), style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(
                     value = pin1,
@@ -665,7 +938,7 @@ private fun SetupPinDialog(
                 OutlinedTextField(
                     value = pin2,
                     onValueChange = { if (it.length <= 8 && it.all(Char::isDigit)) pin2 = it },
-                    label = { Text("Confirm PIN") },
+                    label = { Text(stringResource(R.string.parent_confirm_pin_hint)) },
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                     singleLine = true,
@@ -685,37 +958,76 @@ private fun SetupPinDialog(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun SimpleRangeDialog(
     title: String,
     initStart: Int,
     initEnd: Int,
+    initDaysMask: Int,
     onDismiss: () -> Unit,
-    onConfirm: (Int, Int) -> Unit
+    onConfirm: (Int, Int, Int) -> Unit
 ) {
+    val context = LocalContext.current
     var pickingStart by remember { mutableStateOf(true) }
     val startPicker = rememberTimePickerState(initStart / 60, initStart % 60, is24Hour = true)
     val endPicker = rememberTimePickerState(initEnd / 60, initEnd % 60, is24Hour = true)
+    var daysMask by remember { mutableIntStateOf(if (initDaysMask == 0) 127 else initDaysMask) }
+    var errorMsg by remember { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    DayOfWeek.entries.forEachIndexed { idx, dow ->
+                        FilterChip(
+                            selected = (daysMask and (1 shl idx)) != 0,
+                            onClick = {
+                                daysMask = daysMask xor (1 shl idx)
+                                errorMsg = ""
+                            },
+                            label = { Text(dow.getDisplayName(TextStyle.SHORT, Locale.getDefault())) }
+                        )
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = pickingStart,
-                        onClick = { pickingStart = true },
-                        label = { Text("Start %02d:%02d".format(startPicker.hour, startPicker.minute)) }
+                        onClick = { pickingStart = true; errorMsg = "" },
+                        label = {
+                            Text(
+                                stringResource(
+                                    R.string.time_start_prefix,
+                                    "%02d:%02d".format(startPicker.hour, startPicker.minute)
+                                )
+                            )
+                        }
                     )
                     FilterChip(
                         selected = !pickingStart,
-                        onClick = { pickingStart = false },
-                        label = { Text("End %02d:%02d".format(endPicker.hour, endPicker.minute)) }
+                        onClick = { pickingStart = false; errorMsg = "" },
+                        label = {
+                            Text(
+                                stringResource(
+                                    R.string.time_end_prefix,
+                                    "%02d:%02d".format(endPicker.hour, endPicker.minute)
+                                )
+                            )
+                        }
                     )
                 }
                 if (pickingStart) TimePicker(state = startPicker) else TimePicker(state = endPicker)
+                if (errorMsg.isNotBlank()) {
+                    Text(errorMsg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
             }
         },
         confirmButton = {
@@ -723,7 +1035,11 @@ private fun SimpleRangeDialog(
                 onClick = {
                     val s = startPicker.hour * 60 + startPicker.minute
                     val e = endPicker.hour * 60 + endPicker.minute
-                    if (s != e) onConfirm(s, e)
+                    if (s == e || daysMask == 0) {
+                        errorMsg = context.getString(R.string.time_equal_error)
+                    } else {
+                        onConfirm(s, e, daysMask)
+                    }
                 }
             ) { Text(stringResource(R.string.ok)) }
         },

@@ -51,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -80,6 +81,7 @@ fun PlanScreen(
     snap: StoreSnapshot,
     onNotice: (String) -> Unit
 ) {
+    val context = LocalContext.current
     var taskInput by remember { mutableStateOf("") }
     var taskSubject by remember(snap.subjects) { mutableStateOf(snap.subjects.firstOrNull() ?: "General") }
     var taskPriority by remember { mutableIntStateOf(1) }
@@ -292,7 +294,7 @@ fun PlanScreen(
                         chapterTitle = ""
                     },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text(stringResource(R.string.plan_add_subject)) }
+                ) { Text(stringResource(R.string.plan_add_chapter)) }
 
                 snap.chapters.forEach { ch ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -323,7 +325,7 @@ fun PlanScreen(
                 Button(
                     onClick = {
                         val today = LocalDate.now()
-                        val goal = store.prefs.getInt("goal", 120)
+                        val goal = snap.dailyGoalMin
                         val inputs = snap.subjects.map { subj ->
                             val nearestExam = snap.exams
                                 .filter { it.subject == subj }
@@ -338,7 +340,7 @@ fun PlanScreen(
                             )
                         }
                         generatedTimetable = generateStudyTimetable(inputs, goal, today)
-                        onNotice("Generated local study timetable (${generatedTimetable.size} blocks)")
+                        onNotice(context.getString(R.string.plan_timetable_generated_fmt, generatedTimetable.size))
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(stringResource(R.string.plan_timetable_btn)) }

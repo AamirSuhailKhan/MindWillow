@@ -1,5 +1,11 @@
 package com.stillfocus.app
 
+import com.stillfocus.app.ui.components.formatClockDuration
+import com.stillfocus.core.ActiveModeClock
+import com.stillfocus.core.ModeCatalog
+import com.stillfocus.core.ModeCategory
+import com.stillfocus.core.ModeConfig
+import com.stillfocus.core.SessionExitPolicy
 import com.stillfocus.core.UserAgeContext
 import com.stillfocus.core.YOUTUBE_KIDS_PKG
 import com.stillfocus.core.blockReason
@@ -101,5 +107,70 @@ class AppLogicTest {
         assertEquals(25, snap.modes.size)
         assertTrue(snap.history.isEmpty())
         assertTrue(snap.unlockedAchievements.isEmpty())
+    }
+
+    @Test
+    fun unifiedSnapshotReflectsActivePausedStopwatchAndStrictStates() {
+        val strictMode = ModeCatalog.defaultModes().first { it.id == "exam" }.copy(strictMode = true)
+        val runningClock = ActiveModeClock(
+            startWall = 1_000L,
+            startElapsed = 1_000L,
+            durationMs = 360 * 60_000L,
+            bootCount = 1,
+            paused = true,
+            pausedAtElapsed = 61_000L,
+            accumulatedPauseMs = 0L,
+            stopwatchMode = true
+        )
+        val snap = StoreSnapshot(
+            modes = listOf(strictMode),
+            activeMode = ActiveModeState(modeId = "exam", clock = runningClock, subject = "Polity")
+        )
+        assertTrue(snap.isSessionActive())
+        assertTrue(snap.isPaused())
+        assertTrue(snap.isStopwatch())
+        assertTrue(snap.isStrictActive())
+
+        val exitDecision = SessionExitPolicy.evaluateTermination(
+            strictMode = snap.isStrictActive(),
+            kidsLocked = false,
+            parentAuthenticated = false,
+            unlockAtWallMs = 11_000L,
+            nowWallMs = 1_000L
+        )
+        assertFalse(exitDecision.allowedNow)
+        assertEquals(10L, exitDecision.strictDelaySeconds)
+    }
+
+    @Test
+    fun digitalMinimalistAndEmptyAllowlistGuardPreventAccidentalDeviceLockout() {
+        val minimalist = ModeCatalog.defaultModes().first { it.id == "digital_minimalist" }
+        assertFalse(minimalist.allowlistMode)
+        assertTrue(minimalist.apps.isNotEmpty())
+        assertFalse(minimalist.hasInvalidEmptyAllowlist())
+
+        val brokenCustom = ModeConfig(
+            id = "custom_broken",
+            templateKey = "custom",
+            name = "Broken Allowlist",
+            iconKey = "tune",
+            colorHex = "#34644E",
+            category = ModeCategory.CUSTOM,
+            allowlistMode = true,
+            apps = emptySet()
+        )
+        assertTrue(brokenCustom.hasInvalidEmptyAllowlist())
+        assertFalse(brokenCustom.sanitizeForSave().allowlistMode)
+    }
+
+    @Test
+    fun clockDurationFormatsLongSessionsAndSecurityEnumsStayDistinct() {
+        assertEquals("25:00", formatClockDuration(25 * 60L))
+        assertEquals("3:00:00", formatClockDuration(180 * 60L))
+        assertEquals("8:00:00", formatClockDuration(480 * 60L))
+        assertEquals(2, VaultHealthState.entries.size)
+        assertEquals(2, BackupImportMode.entries.size)
+        val err: PinVerifyResult = PinVerifyResult.VaultError
+        assertTrue(err is PinVerifyResult.VaultError)
     }
 }

@@ -45,7 +45,6 @@ import com.stillfocus.app.PendingSpend
 import com.stillfocus.app.R
 import com.stillfocus.app.SoundMode
 import com.stillfocus.app.StoreSnapshot
-import com.stillfocus.app.bootCount
 import com.stillfocus.app.ui.components.AccessibleSwitchRow
 import com.stillfocus.app.ui.components.BotanicalCard
 import com.stillfocus.app.ui.components.ChoiceDropdownRow
@@ -53,12 +52,16 @@ import com.stillfocus.app.ui.components.FocusRing
 import com.stillfocus.app.ui.components.GardenIllustration
 import com.stillfocus.app.ui.components.RecoveryBanner
 import com.stillfocus.app.ui.components.StatTile
+import com.stillfocus.app.ui.components.formatClockDuration
+import com.stillfocus.app.ui.components.localizedModeName
 import com.stillfocus.core.MINUTE_MS
+import com.stillfocus.core.SessionExitPolicy
 import com.stillfocus.core.gardenSummary
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -87,6 +90,7 @@ fun FocusScreen(
     onStopwatchChange: (Boolean) -> Unit = {},
     onStartFocus: () -> Unit,
     onStartBreak: () -> Unit,
+    onPauseResume: () -> Unit = {},
     onEndSession: () -> Unit,
     onSoundChange: (SoundMode) -> Unit,
     onSetupBlocking: () -> Unit,
@@ -96,6 +100,11 @@ fun FocusScreen(
 ) {
     val context = LocalContext.current
     val session = snap.active
+    val activeModeState = snap.activeMode
+    val activeModeObj = activeModeState?.let { st -> snap.modes.firstOrNull { it.id == st.modeId } }
+    val isRunningSession = snap.isSessionActive()
+    val isBreakSession = session?.kind == "break" && activeModeState == null
+    val isPaused = snap.isPaused()
     var confirmStop by remember { mutableStateOf(false) }
     var unlockAt by remember { mutableLongStateOf(0L) }
 
@@ -115,19 +124,19 @@ fun FocusScreen(
     val garden = remember(totalFocusMs) { gardenSummary(totalFocusMs) }
 
     val headerTitle = when {
-        session == null -> stringResource(R.string.focus_headline_idle)
-        session.kind == "break" -> stringResource(R.string.focus_headline_break)
+        !isRunningSession -> stringResource(R.string.focus_headline_idle)
+        isBreakSession -> stringResource(R.string.focus_headline_break)
         else -> stringResource(R.string.focus_headline_running)
     }
 
     Text(headerTitle, style = MaterialTheme.typography.headlineLarge)
     Text(
-        text = "${today.format(DateTimeFormatter.ofPattern("EEEE, d MMM"))}  •  ${stringResource(R.string.focus_subtitle_idle)}",
+        text = "${today.format(DateTimeFormatter.ofPattern("EEEE, d MMM", Locale.getDefault()))}  •  ${stringResource(R.string.focus_subtitle_idle)}",
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
 
-    if (pendingRecovery != null && session == null) {
+    if (pendingRecovery != null && !isRunningSession) {
         RecoveryBanner(
             pending = pendingRecovery,
             onResume = onResumeRecovery,
@@ -145,22 +154,32 @@ fun FocusScreen(
         }
     }
 
-    val activeStopwatch = snap.activeMode?.clock?.takeIf { it.stopwatchMode }
+    val isStopwatch = snap.isStopwatch()
     val displayMs = when {
-        activeStopwatch != null -> activeStopwatch.elapsed(
+        isRunningSession -> snap.effectiveRemainingMs(
+            context,
             nowTickMs,
-            android.os.SystemClock.elapsedRealtime(),
-            bootCount(context)
+            android.os.SystemClock.elapsedRealtime()
         )
-        session != null -> session.remaining(context)
         stopwatchMode -> 0L
         else -> selectedMinutes * MINUTE_MS
     }
-    val seconds = ((displayMs + if (activeStopwatch != null || stopwatchMode) 0L else 999L) / 1000L).coerceAtLeast(0L)
+    val seconds = ((displayMs + if (isStopwatch || (!isRunningSession && stopwatchMode)) 0L else 999L) / 1000L).coerceAtLeast(0L)
+    val totalTargetMs = (activeModeState?.clock?.durationMs ?: session?.duration ?: 1L).coerceAtLeast(1L)
     val ringProgress = when {
-        activeStopwatch != null || (session == null && stopwatchMode) -> 1f
-        session == null -> 1f
-        else -> displayMs.toFloat() / session.duration.coerceAtLeast(1L)
+        isStopwatch || (!isRunningSession && stopwatchMode) -> 1f
+        !isRunningSession -> 1f
+        else -> displayMs.toFloat() / totalTargetMs
+    }
+    val ringSubjectLabel = when {
+        activeModeObj != null -> localizedModeName(activeModeObj)
+        session != null -> session.subject
+        else -> stringResource(R.string.focus_ready)
+    }
+    val ringKindLabel = when {
+        isPaused -> stringResource(R.string.mode_paused_badge)
+        isBreakSession -> stringResource(R.string.focus_break_label)
+        else -> stringResource(R.string.focus_deep_work)
     }
 
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -169,13 +188,11 @@ fun FocusScreen(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 BotanicalCard(Modifier.weight(1f)) {
                     TimerRingBlock(
-                        isRunning = session != null,
-                        isBreak = session?.kind == "break",
+                        isRunning = isRunningSession && !isPaused,
+                        isBreak = isBreakSession,
                         reduceMotion = reduceMotion,
-                        subjectLabel = session?.subject ?: stringResource(R.string.focus_ready),
-                        kindLabel = if (session == null) stringResource(R.string.focus_deep_work)
-                        else if (session.kind == "break") stringResource(R.string.focus_break_label)
-                        else stringResource(R.string.focus_deep_work),
+                        subjectLabel = ringSubjectLabel,
+                        kindLabel = ringKindLabel,
                         seconds = seconds,
                         progress = ringProgress
                     )
@@ -183,7 +200,10 @@ fun FocusScreen(
                 BotanicalCard(Modifier.weight(1.1f)) {
                     FocusControlsBlock(
                         snap = snap,
-                        session = session,
+                        isRunningSession = isRunningSession,
+                        isBreakSession = isBreakSession,
+                        isPaused = isPaused,
+                        canPauseResume = activeModeObj?.allowPauseResume == true,
                         selectedMinutes = selectedMinutes,
                         selectedSubject = selectedSubject,
                         strictMode = strictMode,
@@ -201,9 +221,11 @@ fun FocusScreen(
                         onStopwatchChange = onStopwatchChange,
                         onStartFocus = onStartFocus,
                         onStartBreak = onStartBreak,
+                        onPauseResume = onPauseResume,
                         onRequestEnd = {
                             confirmStop = true
-                            unlockAt = System.currentTimeMillis() + if (session?.strict == true) 10_000L else 0L
+                            unlockAt = System.currentTimeMillis() +
+                                if (snap.isStrictActive()) SessionExitPolicy.STRICT_EXIT_DELAY_MS else 0L
                         },
                         onSoundChange = onSoundChange,
                         onOpenMore = onOpenMore
@@ -213,20 +235,21 @@ fun FocusScreen(
         } else {
             BotanicalCard {
                 TimerRingBlock(
-                    isRunning = session != null,
-                    isBreak = session?.kind == "break",
+                    isRunning = isRunningSession && !isPaused,
+                    isBreak = isBreakSession,
                     reduceMotion = reduceMotion,
-                    subjectLabel = session?.subject ?: stringResource(R.string.focus_ready),
-                    kindLabel = if (session == null) stringResource(R.string.focus_deep_work)
-                    else if (session.kind == "break") stringResource(R.string.focus_break_label)
-                    else stringResource(R.string.focus_deep_work),
+                    subjectLabel = ringSubjectLabel,
+                    kindLabel = ringKindLabel,
                     seconds = seconds,
                     progress = ringProgress
                 )
                 Spacer(Modifier.height(4.dp))
                 FocusControlsBlock(
                     snap = snap,
-                    session = session,
+                    isRunningSession = isRunningSession,
+                    isBreakSession = isBreakSession,
+                    isPaused = isPaused,
+                    canPauseResume = activeModeObj?.allowPauseResume == true,
                     selectedMinutes = selectedMinutes,
                     selectedSubject = selectedSubject,
                     strictMode = strictMode,
@@ -244,9 +267,11 @@ fun FocusScreen(
                     onStopwatchChange = onStopwatchChange,
                     onStartFocus = onStartFocus,
                     onStartBreak = onStartBreak,
+                    onPauseResume = onPauseResume,
                     onRequestEnd = {
                         confirmStop = true
-                        unlockAt = System.currentTimeMillis() + if (session?.strict == true) 10_000L else 0L
+                        unlockAt = System.currentTimeMillis() +
+                            if (snap.isStrictActive()) SessionExitPolicy.STRICT_EXIT_DELAY_MS else 0L
                     },
                     onSoundChange = onSoundChange,
                     onOpenMore = onOpenMore
@@ -286,7 +311,7 @@ fun FocusScreen(
         GardenIllustration(garden = garden, height = 88.dp)
     }
 
-    if (confirmStop && session != null) {
+    if (confirmStop && isRunningSession) {
         val waitSecs = (((unlockAt - nowTickMs) + 999L) / 1000L).coerceAtLeast(0L)
         AlertDialog(
             onDismissRequest = { confirmStop = false },
@@ -327,7 +352,7 @@ private fun TimerRingBlock(
     seconds: Long,
     progress: Float
 ) {
-    val formatted = "%02d:%02d".format(seconds / 60, seconds % 60)
+    val formatted = formatClockDuration(seconds)
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -363,7 +388,10 @@ private fun TimerRingBlock(
 @Composable
 private fun FocusControlsBlock(
     snap: StoreSnapshot,
-    session: com.stillfocus.app.Session?,
+    isRunningSession: Boolean,
+    isBreakSession: Boolean,
+    isPaused: Boolean,
+    canPauseResume: Boolean,
     selectedMinutes: Int,
     selectedSubject: String,
     strictMode: Boolean,
@@ -381,12 +409,13 @@ private fun FocusControlsBlock(
     onStopwatchChange: (Boolean) -> Unit,
     onStartFocus: () -> Unit,
     onStartBreak: () -> Unit,
+    onPauseResume: () -> Unit,
     onRequestEnd: () -> Unit,
     onSoundChange: (SoundMode) -> Unit,
     onOpenMore: () -> Unit
 ) {
     val haptics = LocalHapticFeedback.current
-    if (session == null) {
+    if (!isRunningSession) {
         AccessibleSwitchRow(
             label = stringResource(R.string.focus_stopwatch_toggle),
             checked = stopwatchMode,
@@ -402,7 +431,7 @@ private fun FocusControlsBlock(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                listOf(15, 25, 50, 90).forEach { preset ->
+                listOf(15, 25, 50, 90, 180, 360).forEach { preset ->
                     FilterChip(
                         selected = selectedMinutes == preset,
                         onClick = {
@@ -420,8 +449,8 @@ private fun FocusControlsBlock(
             )
             Slider(
                 value = selectedMinutes.toFloat(),
-                onValueChange = { onMinutesChange(it.roundToInt().coerceIn(5, 180)) },
-                valueRange = 5f..180f
+                onValueChange = { onMinutesChange(it.roundToInt().coerceIn(5, 720)) },
+                valueRange = 5f..720f
             )
         }
 
@@ -494,7 +523,7 @@ private fun FocusControlsBlock(
             Text(stringResource(R.string.focus_break_btn))
         }
     } else {
-        if (session.kind == "focus") {
+        if (!isBreakSession) {
             Text(stringResource(R.string.focus_sound_title), style = MaterialTheme.typography.labelLarge)
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
@@ -514,6 +543,14 @@ private fun FocusControlsBlock(
                         label = { Text(label) }
                     )
                 }
+            }
+        }
+        if (canPauseResume) {
+            OutlinedButton(
+                onClick = onPauseResume,
+                modifier = Modifier.fillMaxWidth().height(48.dp)
+            ) {
+                Text(stringResource(if (isPaused) R.string.modes_resume else R.string.modes_pause))
             }
         }
         Button(

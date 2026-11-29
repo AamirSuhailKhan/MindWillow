@@ -43,6 +43,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -72,6 +75,7 @@ import com.stillfocus.app.ui.screens.MoreScreen
 import com.stillfocus.app.ui.screens.OnboardingScreen
 import com.stillfocus.app.ui.screens.PlanScreen
 import com.stillfocus.app.ui.screens.StatsScreen
+import com.stillfocus.app.ui.components.formatClockDuration
 import com.stillfocus.app.ui.theme.StillFocusTheme
 import com.stillfocus.core.UserAgeContext
 import kotlinx.coroutines.Dispatchers
@@ -144,19 +148,25 @@ class MainActivity : ComponentActivity() {
         var selectedSubject by rememberSaveable { mutableStateOf("General") }
         var strictMode by rememberSaveable { mutableStateOf(false) }
         var advancedMode by rememberSaveable { mutableStateOf(false) }
-        var pomodoroCycle by rememberSaveable { mutableStateOf(false) }
+        var pomodoroCycle by rememberSaveable { mutableStateOf(store.snapshot.value.pomodoroEnabled) }
         var stopwatchMode by rememberSaveable { mutableStateOf(false) }
         var starting by remember { mutableStateOf(false) }
         var activeSound by remember { mutableStateOf(SoundMode.OFF) }
-        var prevActiveSession by remember { mutableStateOf<Session?>(null) }
-        var manualStopSessionId by remember { mutableStateOf<Long?>(null) }
+        var handledNaturalFocusId by remember { mutableLongStateOf(store.snapshot.value.lastNaturalFocusEventId) }
         var completedFocusSubject by remember { mutableStateOf<String?>(null) }
+        val snackbarHostState = remember { SnackbarHostState() }
 
         var tick by remember { mutableLongStateOf(System.currentTimeMillis()) }
         LaunchedEffect(Unit) {
             while (true) {
                 tick = System.currentTimeMillis()
                 delay(1000L)
+            }
+        }
+        LaunchedEffect(notice) {
+            if (notice.isNotBlank()) {
+                snackbarHostState.showSnackbar(notice, duration = SnackbarDuration.Short)
+                notice = ""
             }
         }
 
@@ -201,27 +211,33 @@ class MainActivity : ComponentActivity() {
                 selectedSubject = snap.subjects.firstOrNull() ?: "General"
             }
         }
-
-        LaunchedEffect(session?.id) {
-            val prev = prevActiveSession
-            if (prev != null && session == null && prev.kind == "focus" && manualStopSessionId != prev.id) {
-                if (pomodoroCycle) {
-                    withContext(Dispatchers.IO) {
-                        store.start(5, "Break", strict = false, premium = false, kind = "break")
+        LaunchedEffect(snap.pomodoroEnabled) {
+            pomodoroCycle = snap.pomodoroEnabled
+        }
+        LaunchedEffect(snap.lastNaturalFocusEventId) {
+            if (snap.lastNaturalFocusEventId > handledNaturalFocusId) {
+                handledNaturalFocusId = snap.lastNaturalFocusEventId
+                if (!snap.isSessionActive()) {
+                    if (pomodoroCycle) {
+                        withContext(Dispatchers.IO) {
+                            store.start(5, "Break", strict = false, premium = false, kind = "break")
+                        }
+                    } else {
+                        completedFocusSubject = snap.lastNaturalFocusSubject ?: "General"
                     }
-                } else {
-                    completedFocusSubject = prev.subject
                 }
             }
-            prevActiveSession = session
-            if (session == null) {
+        }
+        LaunchedEffect(snap.activeMode, snap.active) {
+            if (!snap.isSessionActive()) {
                 audio.stop()
                 activeSound = SoundMode.OFF
-                manualStopSessionId = null
             }
         }
         LaunchedEffect(tick) {
-            if (session != null && session.remaining(this@MainActivity) == 0L) {
+            if (snap.isSessionActive() && !snap.isPaused() && !snap.isStopwatch() &&
+                snap.effectiveRemainingMs(this@MainActivity, tick) == 0L
+            ) {
                 store.refreshSnapshotAsync()
             }
         }
@@ -232,6 +248,7 @@ class MainActivity : ComponentActivity() {
         StillFocusTheme(darkTheme = dark) {
             Scaffold(
                 containerColor = MaterialTheme.colorScheme.background,
+                snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
                 bottomBar = {
                     if (!intro && !kidsLocked) {
                         val navItems = listOf(
@@ -275,26 +292,6 @@ class MainActivity : ComponentActivity() {
                         return@Scaffold
                     }
 
-                    AnimatedVisibility(visible = notice.isNotBlank()) {
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp, vertical = 6.dp),
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(notice, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                                TextButton(onClick = { notice = "" }) {
-                                    Text(stringResource(R.string.ok))
-                                }
-                            }
-                        }
-                    }
-
                     if (kidsLocked) {
                         KidsModeScreen(
                             store = store,
@@ -307,33 +304,40 @@ class MainActivity : ComponentActivity() {
                     }
 
                     // Active session mini-strip when browsing other tabs
-                    AnimatedVisibility(visible = session != null && tab != 1) {
-                        session?.let { s ->
-                            val secs = ((s.remaining(this@MainActivity) + 999L) / 1000L).coerceAtLeast(0L)
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 20.dp, vertical = 6.dp),
-                                shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                onClick = { tab = 1 }
+                    val showMiniStrip = snap.isSessionActive() && tab != 1 && !(tab == 0 && snap.activeMode != null)
+                    AnimatedVisibility(visible = showMiniStrip) {
+                        val ms = snap.effectiveRemainingMs(this@MainActivity, tick)
+                        val secs = ((ms + if (snap.isStopwatch()) 0L else 999L) / 1000L).coerceAtLeast(0L)
+                        val activeModeObj = snap.activeMode?.let { am -> snap.modes.firstOrNull { it.id == am.modeId } }
+                        val stripTitle = when {
+                            activeModeObj != null -> LocaleHelper.localizedModeName(this@MainActivity, activeModeObj)
+                            session != null -> session.subject
+                            else -> stringResource(R.string.focus_headline_running)
+                        }
+                        val pausedSuffix = if (snap.isPaused()) " · ${stringResource(R.string.mode_paused_badge)}" else ""
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 6.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            onClick = { tab = 1 }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "${s.subject} · %02d:%02d".format(secs / 60, secs % 60),
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.nav_focus),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
+                                Text(
+                                    text = "$stripTitle$pausedSuffix · ${formatClockDuration(secs)}",
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                Text(
+                                    text = stringResource(R.string.nav_focus),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
                             }
                         }
                     }
@@ -352,7 +356,8 @@ class MainActivity : ComponentActivity() {
                                 nowTickMs = tick,
                                 onActivateMode = { mode ->
                                     store.startModeAsync(mode.id, subject = selectedSubject)
-                                    notice = "${mode.name} activated (${mode.durationMin}m)"
+                                    val modeLabel = LocaleHelper.localizedModeName(this@MainActivity, mode)
+                                    notice = getString(R.string.modes_notice_activated_fmt, modeLabel, mode.durationMin)
                                 },
                                 onOpenKidsParent = {
                                     shieldSubTab = 3
@@ -396,14 +401,17 @@ class MainActivity : ComponentActivity() {
                                     onSubjectChange = { selectedSubject = it },
                                     onStrictChange = { strictMode = it },
                                     onAdvancedChange = { advancedMode = it },
-                                    onPomodoroCycleChange = { pomodoroCycle = it },
+                                    onPomodoroCycleChange = {
+                                        pomodoroCycle = it
+                                        store.setPrefBooleanAsync("pomodoro_cycle", it)
+                                    },
                                     onStopwatchChange = { stopwatchMode = it },
                                     onStartFocus = {
                                         starting = true
                                         lifecycleScope.launch {
                                             val ok = when {
                                                 stopwatchMode && !advancedMode -> withContext(Dispatchers.IO) {
-                                                    store.startModeLocked("study", selectedSubject, 180, stopwatchMode = true)
+                                                    store.startModeLocked("study", selectedSubject, 180, stopwatchMode = true, strictOverride = strictMode)
                                                 }
                                                 !advancedMode -> withContext(Dispatchers.IO) {
                                                     store.start(selectedMinutes, selectedSubject, strictMode, premium = false)
@@ -423,11 +431,13 @@ class MainActivity : ComponentActivity() {
                                             store.start(5, "Break", strict = false, premium = false, kind = "break")
                                         }
                                     },
+                                    onPauseResume = {
+                                        if (snap.isPaused()) store.resumeActiveModeAsync()
+                                        else store.pauseActiveModeAsync()
+                                    },
                                     onEndSession = {
-                                        session?.let {
-                                            manualStopSessionId = it.id
-                                            store.finishAsync(it)
-                                        }
+                                        if (session != null) store.finishAsync(session)
+                                        else store.finishActiveModeAsync(complete = false)
                                     },
                                     onSoundChange = { mode ->
                                         audio.setMode(mode)
@@ -505,16 +515,15 @@ class MainActivity : ComponentActivity() {
                                         goalMinutes = goalMinutes,
                                         onDarkChange = {
                                             dark = it
-                                            store.prefs.edit { putBoolean("dark", it) }
+                                            store.setPrefBooleanAsync("dark", it)
                                         },
                                         onReduceMotionChange = {
                                             reduceMotion = it
-                                            store.prefs.edit { putBoolean("reduce_motion", it) }
+                                            store.setPrefBooleanAsync("reduce_motion", it)
                                         },
                                         onGoalChange = {
                                             goalMinutes = it
-                                            store.prefs.edit { putInt("goal", it) }
-                                            store.refreshSnapshotAsync()
+                                            store.setPrefIntAsync("goal", it)
                                         },
                                         onLanguageChange = { langCode ->
                                             store.prefs.edit { putString("lang", langCode) }
