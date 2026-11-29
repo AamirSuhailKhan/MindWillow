@@ -7,9 +7,13 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.util.AttributeSet
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.Button
 import android.widget.LinearLayout
@@ -21,8 +25,82 @@ data class OverlayHandles(
     val root: View,
     val remainingView: TextView,
     val haloAnimator: ObjectAnimator?,
+    val appReasonView: TextView? = null,
+    val settingsButton: Button? = null,
+    val emergencyButton: Button? = null,
     val cleanup: () -> Unit = {}
 )
+
+/**
+ * Custom accessible pill view overriding performClick cleanly to eliminate
+ * ClickableViewAccessibility warnings while supporting drag-vs-tap semantics.
+ */
+class PillTouchTextView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null
+) : TextView(context, attrs) {
+    var onDragDelta: ((Int, Int) -> Unit)? = null
+    var onDragFinished: (() -> Unit)? = null
+    var onSingleTap: (() -> Unit)? = null
+
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private var downRawX = 0f
+    private var downRawY = 0f
+    private var lastRawX = 0f
+    private var lastRawY = 0f
+    private var dragging = false
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downRawX = event.rawX
+                downRawY = event.rawY
+                lastRawX = event.rawX
+                lastRawY = event.rawY
+                dragging = false
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val totalDx = event.rawX - downRawX
+                val totalDy = event.rawY - downRawY
+                if (!dragging && kotlin.math.hypot(totalDx.toDouble(), totalDy.toDouble()) > touchSlop) {
+                    dragging = true
+                }
+                if (dragging) {
+                    val stepDx = (event.rawX - lastRawX).toInt()
+                    val stepDy = (event.rawY - lastRawY).toInt()
+                    lastRawX = event.rawX
+                    lastRawY = event.rawY
+                    onDragDelta?.invoke(stepDx, stepDy)
+                }
+                return true
+            }
+            MotionEvent.ACTION_UP -> {
+                val wasDragging = dragging
+                dragging = false
+                if (wasDragging) {
+                    onDragFinished?.invoke()
+                } else {
+                    performClick()
+                }
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                val wasDragging = dragging
+                dragging = false
+                if (wasDragging) onDragFinished?.invoke()
+                return true
+            }
+        }
+        return super.onTouchEvent(event)
+    }
+
+    override fun performClick(): Boolean {
+        super.performClick()
+        onSingleTap?.invoke()
+        return true
+    }
+}
 
 object BlockingOverlay {
     fun build(
@@ -54,17 +132,17 @@ object BlockingOverlay {
 
         card.addView(createLabel(context, ::px, context.getString(R.string.overlay_brand), 12f, "#204A39", bold = true))
         card.addView(createLabel(context, ::px, context.getString(R.string.overlay_headline), 25f, "#203C30", topMarginDp = 8, bold = true))
-        card.addView(
-            createLabel(
-                context,
-                ::px,
-                if (appName.isNotBlank()) "$appName \u00B7 $reasonText" else reasonText,
-                15f,
-                "#204A39",
-                topMarginDp = 8,
-                bold = true
-            )
+
+        val appReasonView = createLabel(
+            context,
+            ::px,
+            if (appName.isNotBlank()) "$appName \u00B7 $reasonText" else reasonText,
+            15f,
+            "#204A39",
+            topMarginDp = 8,
+            bold = true
         )
+        card.addView(appReasonView)
 
         val remainingView = createLabel(context, ::px, remainingText.orEmpty(), 14f, "#204A39", topMarginDp = 6, bold = true).apply {
             visibility = if (remainingText.isNullOrBlank()) View.GONE else View.VISIBLE
@@ -85,39 +163,64 @@ object BlockingOverlay {
                 onClick = onReturnHome
             )
         )
-        card.addView(
-            styledButton(
-                context = context,
-                px = ::px,
-                label = if (showEmergency) context.getString(R.string.overlay_open_settings)
-                else context.getString(R.string.overlay_open_parent_area),
-                bgHex = "#EFEFE8",
-                textColor = "#203C30".toColorInt(),
-                strokeHex = "#D6DACD",
-                cornerDp = 18,
-                topDp = 10,
-                onClick = onOpenSettings
-            )
+        val settingsButton = styledButton(
+            context = context,
+            px = ::px,
+            label = if (showEmergency) context.getString(R.string.overlay_open_settings)
+            else context.getString(R.string.overlay_open_parent_area),
+            bgHex = "#EFEFE8",
+            textColor = "#203C30".toColorInt(),
+            strokeHex = "#D6DACD",
+            cornerDp = 18,
+            topDp = 10,
+            onClick = onOpenSettings
         )
-        if (showEmergency) {
-            card.addView(
-                styledButton(
-                    context = context,
-                    px = ::px,
-                    label = context.getString(R.string.overlay_emergency),
-                    bgHex = "#00000000",
-                    textColor = "#5D6E62".toColorInt(),
-                    strokeHex = "#C8D0C2",
-                    cornerDp = 18,
-                    topDp = 10,
-                    onClick = onEmergency
-                )
-            )
+        card.addView(settingsButton)
+
+        val emergencyButton = styledButton(
+            context = context,
+            px = ::px,
+            label = context.getString(R.string.overlay_emergency),
+            bgHex = "#00000000",
+            textColor = "#5D6E62".toColorInt(),
+            strokeHex = "#C8D0C2",
+            cornerDp = 18,
+            topDp = 10,
+            onClick = onEmergency
+        ).apply {
+            visibility = if (showEmergency) View.VISIBLE else View.GONE
         }
+        card.addView(emergencyButton)
 
         scroll.addView(card)
         root.addView(scroll)
-        return OverlayHandles(root, remainingView, haloAnimator)
+        return OverlayHandles(
+            root = root,
+            remainingView = remainingView,
+            haloAnimator = haloAnimator,
+            appReasonView = appReasonView,
+            settingsButton = settingsButton,
+            emergencyButton = emergencyButton
+        )
+    }
+
+    fun updateDecisionInPlace(
+        handles: OverlayHandles,
+        context: Context,
+        appName: String,
+        reasonText: String,
+        remainingText: String?,
+        showEmergency: Boolean
+    ) {
+        handles.appReasonView?.text = if (appName.isNotBlank()) "$appName \u00B7 $reasonText" else reasonText
+        handles.remainingView.text = remainingText.orEmpty()
+        handles.remainingView.visibility = if (remainingText.isNullOrBlank()) View.GONE else View.VISIBLE
+        handles.settingsButton?.text = if (showEmergency) {
+            context.getString(R.string.overlay_open_settings)
+        } else {
+            context.getString(R.string.overlay_open_parent_area)
+        }
+        handles.emergencyButton?.visibility = if (showEmergency) View.VISIBLE else View.GONE
     }
 
     fun buildKidsYouTubeRedirect(
@@ -200,6 +303,7 @@ object BlockingOverlay {
     fun buildMindfulPause(
         context: Context,
         appName: String,
+        deadlineElapsedMs: Long,
         reduceMotion: Boolean = false,
         onReturnHome: () -> Unit,
         onContinue: () -> Unit
@@ -228,7 +332,16 @@ object BlockingOverlay {
         card.addView(createLabel(context, ::px, context.getString(R.string.pause_headline), 25f, "#203C30", topMarginDp = 8, bold = true))
         card.addView(createLabel(context, ::px, context.getString(R.string.pause_subhead_fmt, displayApp), 15f, "#5D6E62", topMarginDp = 8))
 
-        val countdownView = createLabel(context, ::px, context.getString(R.string.pause_countdown_fmt, 5), 16f, "#946421", topMarginDp = 10, bold = true)
+        fun initialSecs(): Int = ((deadlineElapsedMs - SystemClock.elapsedRealtime() + 999L) / 1000L).toInt().coerceIn(0, 5)
+        val countdownView = createLabel(
+            context,
+            ::px,
+            context.getString(R.string.pause_countdown_fmt, initialSecs().coerceAtLeast(1)),
+            16f,
+            "#946421",
+            topMarginDp = 10,
+            bold = true
+        )
         card.addView(countdownView)
 
         card.addView(
@@ -254,29 +367,38 @@ object BlockingOverlay {
             cornerDp = 18,
             topDp = 10,
             onClick = onContinue
-        ).apply {
-            isEnabled = false
-            alpha = 0.65f
-        }
+        )
         card.addView(continueBtn)
 
+        fun applyPauseTick() {
+            val secs = initialSecs()
+            if (secs > 0) {
+                countdownView.visibility = View.VISIBLE
+                countdownView.text = context.getString(R.string.pause_countdown_fmt, secs)
+                continueBtn.isEnabled = false
+                continueBtn.alpha = 0.65f
+                continueBtn.setTextColor("#7B877E".toColorInt())
+            } else {
+                countdownView.visibility = View.GONE
+                continueBtn.isEnabled = true
+                continueBtn.alpha = 1f
+                continueBtn.setTextColor("#203C30".toColorInt())
+            }
+        }
+        applyPauseTick()
+
         val timerHandler = Handler(Looper.getMainLooper())
-        var secondsLeft = 5
         val ticker = object : Runnable {
             override fun run() {
-                secondsLeft--
-                if (secondsLeft > 0) {
-                    countdownView.text = context.getString(R.string.pause_countdown_fmt, secondsLeft)
-                    timerHandler.postDelayed(this, 1000L)
-                } else {
-                    countdownView.visibility = View.GONE
-                    continueBtn.isEnabled = true
-                    continueBtn.alpha = 1f
-                    continueBtn.setTextColor("#203C30".toColorInt())
+                applyPauseTick()
+                if (initialSecs() > 0) {
+                    timerHandler.postDelayed(this, 250L)
                 }
             }
         }
-        timerHandler.postDelayed(ticker, 1000L)
+        if (initialSecs() > 0) {
+            timerHandler.postDelayed(ticker, 250L)
+        }
 
         scroll.addView(card)
         root.addView(scroll)
@@ -294,75 +416,25 @@ object BlockingOverlay {
         onDragDelta: (dx: Int, dy: Int) -> Unit = { _, _ -> },
         onDragFinished: () -> Unit = {},
         onTap: () -> Unit
-    ): TextView {
+    ): PillTouchTextView {
         val dp = context.resources.displayMetrics.density
         fun px(v: Int): Int = (v * dp).toInt()
-        val touchSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop
-        var downRawX = 0f
-        var downRawY = 0f
-        var lastRawX = 0f
-        var lastRawY = 0f
-        var dragging = false
-        return object : TextView(context) {
-            override fun performClick(): Boolean {
-                super.performClick()
-                return true
-            }
-        }.apply {
+        return PillTouchTextView(context).apply {
             text = labelText
             textSize = 12f
             setTextColor("#F8F7F2".toColorInt())
             setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setPadding(px(14), px(8), px(14), px(8))
+            setPadding(px(14), px(9), px(14), px(9))
+            minimumHeight = px(40)
             background = GradientDrawable().apply {
                 setColor("#EB204A39".toColorInt())
                 cornerRadius = px(22).toFloat()
                 setStroke(px(1), "#99C5D8B3".toColorInt())
             }
             contentDescription = labelText
-            setOnClickListener { onTap() }
-            setOnTouchListener { v, event ->
-                when (event.actionMasked) {
-                    android.view.MotionEvent.ACTION_DOWN -> {
-                        downRawX = event.rawX
-                        downRawY = event.rawY
-                        lastRawX = event.rawX
-                        lastRawY = event.rawY
-                        dragging = false
-                        true
-                    }
-                    android.view.MotionEvent.ACTION_MOVE -> {
-                        val totalDx = event.rawX - downRawX
-                        val totalDy = event.rawY - downRawY
-                        if (!dragging && kotlin.math.hypot(totalDx.toDouble(), totalDy.toDouble()) > touchSlop) {
-                            dragging = true
-                        }
-                        if (dragging) {
-                            val stepDx = (event.rawX - lastRawX).toInt()
-                            val stepDy = (event.rawY - lastRawY).toInt()
-                            lastRawX = event.rawX
-                            lastRawY = event.rawY
-                            onDragDelta(stepDx, stepDy)
-                        }
-                        true
-                    }
-                    android.view.MotionEvent.ACTION_UP -> {
-                        if (dragging) {
-                            onDragFinished()
-                        } else {
-                            v.performClick()
-                        }
-                        dragging = false
-                        true
-                    }
-                    android.view.MotionEvent.ACTION_CANCEL -> {
-                        if (dragging) onDragFinished()
-                        dragging = false
-                        true
-                    }
-                    else -> false
-                }
-            }
+            this.onDragDelta = onDragDelta
+            this.onDragFinished = onDragFinished
+            this.onSingleTap = onTap
         }
     }
 

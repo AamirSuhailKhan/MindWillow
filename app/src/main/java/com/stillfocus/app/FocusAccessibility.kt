@@ -6,7 +6,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.res.Configuration
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -17,7 +19,7 @@ import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
-import android.widget.TextView
+import android.view.accessibility.AccessibilityWindowInfo
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.net.toUri
@@ -25,6 +27,12 @@ import com.stillfocus.core.BlockAction
 import com.stillfocus.core.MINUTE_MS
 import com.stillfocus.core.ModeConfig
 import com.stillfocus.core.ModePolicyEngine
+import com.stillfocus.core.ObservedWindowType
+import com.stillfocus.core.OverlayActionDirective
+import com.stillfocus.core.OverlayLifecycleController
+import com.stillfocus.core.OverlayObservation
+import com.stillfocus.core.OverlayResolution
+import com.stillfocus.core.OverlayRestrictionKey
 import com.stillfocus.core.PolicyContext
 import com.stillfocus.core.PolicyDecision
 import com.stillfocus.core.UserAgeContext
@@ -32,8 +40,8 @@ import com.stillfocus.core.YOUTUBE_KIDS_PKG
 import com.stillfocus.core.YOUTUBE_PKG
 import com.stillfocus.core.extractBrowserHost
 import com.stillfocus.core.isLikelyBrowserPackage
+import com.stillfocus.core.isStandaloneSessionId
 import com.stillfocus.core.isSupportedBrowser
-import com.stillfocus.core.safePackage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -48,21 +56,21 @@ class FocusAccessibility : AccessibilityService() {
     private val store by lazy { Store.get(this) }
     private val handler = Handler(Looper.getMainLooper())
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val overlayController = OverlayLifecycleController()
 
     private var stateCollector: Job? = null
+    private var appsCollector: Job? = null
     private var overlayHandles: OverlayHandles? = null
-    private var floatingPill: TextView? = null
+    private var floatingPill: PillTouchTextView? = null
     private var floatingPillParams: WindowManager.LayoutParams? = null
     private var floatingPillDragging = false
-    private var blockedPkg = ""
-    private var blockedAction: BlockAction? = null
-    private var blockedReason = ""
-    private var blockedRemainingLabel: String? = null
-    private var blockedLang = ""
 
     private val bypassUntilByPkg = HashMap<String, Long>()
     private val pausePassUntilByPkg = HashMap<String, Long>()
     private var safePackages: Set<String> = emptySet()
+
+    @Volatile
+    private var cachedInstalledUserPkgs: Set<String>? = null
 
     @Volatile
     private var lastUsageRefreshMs = 0L
@@ -83,7 +91,7 @@ class FocusAccessibility : AccessibilityService() {
 
     private val pulse = object : Runnable {
         override fun run() {
-            runCatching { evaluate() }.onFailure { removeOverlay(); removeFloatingPill() }
+            runCatching { evaluate() }.onFailure { teardownAllOverlays() }
             scheduleNextTick()
         }
     }
@@ -94,12 +102,11 @@ class FocusAccessibility : AccessibilityService() {
                 Intent.ACTION_SCREEN_OFF -> {
                     screenInteractive = false
                     handler.removeCallbacks(pulse)
-                    removeOverlay()
-                    removeFloatingPill()
+                    teardownAllOverlays()
                 }
                 Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
                     screenInteractive = true
-                    runCatching { evaluate() }.onFailure { removeOverlay(); removeFloatingPill() }
+                    runCatching { evaluate() }.onFailure { teardownAllOverlays() }
                     scheduleNextTick()
                 }
             }
@@ -108,10 +115,14 @@ class FocusAccessibility : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        AppRuntimeState.isAccessibilityBound = true
+        AppRuntimeState.isAccessibilityInterrupted = false
         safePackages = protectedPackages(this)
         screenInteractive = getSystemService(PowerManager::class.java)?.isInteractive ?: true
-        serviceInfo = serviceInfo.apply {
-            flags = flags or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
+        serviceInfo = serviceInfo?.apply {
+            flags = flags or
+                AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
+                AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
         }
         ContextCompat.registerReceiver(
             this,
@@ -123,14 +134,28 @@ class FocusAccessibility : AccessibilityService() {
             },
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
+        appsCollector?.cancel()
+        appsCollector = serviceScope.launch {
+            store.installedApps.collect { list ->
+                if (list.isNotEmpty()) {
+                    cachedInstalledUserPkgs = list.map { it.pkg }.toSet()
+                }
+            }
+        }
         stateCollector?.cancel()
         stateCollector = serviceScope.launch {
             store.snapshot.collect { snap ->
                 syncDnd(snap)
-                runCatching { evaluate() }.onFailure { removeOverlay(); removeFloatingPill() }
+                runCatching { evaluate() }.onFailure { teardownAllOverlays() }
                 scheduleNextTick()
             }
         }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        clampFloatingPillToScreen()
+        runCatching { evaluate() }
     }
 
     private fun syncDnd(snap: StoreSnapshot) {
@@ -144,17 +169,20 @@ class FocusAccessibility : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null || !screenInteractive) return
         val eventPkg = event.packageName?.toString().orEmpty()
-        if (eventPkg == packageName) return
-
-        val snap = store.snapshot.value
-        val hasAnyWork = hasActiveWork(snap)
-        if (!hasAnyWork) {
-            removeOverlay()
-            removeFloatingPill()
+        // When FocusUp's own foreground Activity comes up, allow evaluation so overlays hide immediately,
+        // while content events generated inside our attached overlay window never trigger false teardowns.
+        if (eventPkg == packageName && !AppRuntimeState.isMainActivityForeground && overlayHandles != null) {
             return
         }
 
-        val isWindowChange = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+        val snap = store.snapshot.value
+        if (!hasActiveWork(snap)) {
+            teardownAllOverlays()
+            return
+        }
+
+        val isWindowChange = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+            event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED
         if (!isWindowChange) {
             val now = SystemClock.elapsedRealtime()
             val needsContentScan = needsContentScanForPkg(eventPkg, snap)
@@ -163,7 +191,7 @@ class FocusAccessibility : AccessibilityService() {
             }
         }
 
-        runCatching { evaluate() }.onFailure { removeOverlay(); removeFloatingPill() }
+        runCatching { evaluate() }.onFailure { teardownAllOverlays() }
     }
 
     private fun hasActiveWork(snap: StoreSnapshot): Boolean {
@@ -172,11 +200,12 @@ class FocusAccessibility : AccessibilityService() {
             snap.parentConfig.toKidsPolicyConfig().schoolSchedule?.active(nowLocal) == true ||
             snap.parentConfig.toKidsPolicyConfig().bedtimeSchedule?.active(nowLocal) == true
         if (kidsActive) return true
+        if (AppRuntimeState.isShieldTemporarilyPaused && !snap.isStrictActive()) return false
         if (snap.activeMode != null) return true
         if (snap.active != null && snap.active.remaining(this) > 0L) return true
         if (snap.modes.any { it.isScheduledActive(nowLocal) }) return true
         if (Store.isScheduleActive(snap.plans, nowLocal)) return true
-        return snap.rules.any { it.limit > 0 || it.pause } ||
+        return snap.rules.any { it.blocked || it.limit > 0 || it.pause } ||
             snap.modes.any { !it.futureScoped && it.enabled && (it.appLimitsMin.isNotEmpty() || it.appLaunchLimits.isNotEmpty() || it.mindfulPauseApps.isNotEmpty()) } ||
             snap.enabledBrowserCategories.isNotEmpty() ||
             snap.legacyDomains.isNotEmpty() ||
@@ -227,17 +256,102 @@ class FocusAccessibility : AccessibilityService() {
         }
     }
 
-    private fun evaluate() {
-        if (!screenInteractive) {
-            removeOverlay()
-            removeFloatingPill()
-            return
+    private fun observeCurrentWindows(
+        snap: StoreSnapshot,
+        nowElapsed: Long
+    ): Pair<OverlayObservation, AccessibilityNodeInfo?> {
+        val activeRoot = runCatching { rootInActiveWindow }.getOrNull()
+        val activeRootPkg = activeRoot?.packageName?.toString()?.trim()?.takeIf { it.isNotBlank() }
+        val activeWinType = runCatching { activeRoot?.window?.type }.getOrNull()
+
+        val allWindows = runCatching { windows }.getOrNull().orEmpty()
+            .sortedByDescending { runCatching { it.layer }.getOrDefault(0) }
+
+        val screenHeightPx = resources.displayMetrics.heightPixels.coerceAtLeast(1)
+        var topAppWindow: AccessibilityWindowInfo? = null
+        var topAppPkg: String? = null
+        var ownOverlayVisible = overlayHandles != null
+        var systemShadeExpanded = false
+
+        val winRect = Rect()
+        for (win in allWindows) {
+            val type = runCatching { win.type }.getOrDefault(-1)
+            val winRoot = runCatching { win.root }.getOrNull()
+            val winPkg = winRoot?.packageName?.toString()?.trim()?.takeIf { it.isNotBlank() }
+
+            if (type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY && winPkg == packageName) {
+                ownOverlayVisible = true
+            }
+            if (type == AccessibilityWindowInfo.TYPE_APPLICATION && topAppPkg == null && winPkg != null) {
+                topAppPkg = winPkg
+                topAppWindow = win
+            }
+            if (type == AccessibilityWindowInfo.TYPE_SYSTEM) {
+                val isFocusedOrActive = runCatching { win.isFocused || win.isActive }.getOrDefault(false)
+                if (isFocusedOrActive && (winPkg == "com.android.systemui" || winPkg == "android")) {
+                    runCatching { win.getBoundsInScreen(winRect) }
+                    if (winRect.height() >= (screenHeightPx * 0.35f).toInt()) {
+                        systemShadeExpanded = true
+                    }
+                }
+            }
         }
+
+        val focusedWindowType = when {
+            systemShadeExpanded ||
+                (activeWinType == AccessibilityWindowInfo.TYPE_SYSTEM &&
+                    (activeRootPkg == "com.android.systemui" || activeRootPkg == "android")) -> {
+                ObservedWindowType.SYSTEM_SHADE_OR_LOCKSCREEN
+            }
+            activeWinType == AccessibilityWindowInfo.TYPE_INPUT_METHOD -> ObservedWindowType.INPUT_METHOD
+            (activeRootPkg == packageName && !AppRuntimeState.isMainActivityForeground && ownOverlayVisible) ||
+                activeWinType == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY -> {
+                ObservedWindowType.OWN_ACCESSIBILITY_OVERLAY
+            }
+            activeRootPkg != null -> ObservedWindowType.APPLICATION
+            else -> ObservedWindowType.UNKNOWN
+        }
+
+        val obs = OverlayObservation(
+            screenInteractive = screenInteractive,
+            hasActiveWork = hasActiveWork(snap),
+            ownPkg = packageName,
+            ownActivityResumed = AppRuntimeState.isMainActivityForeground,
+            activeWindowPkg = activeRootPkg,
+            topApplicationPkg = topAppPkg,
+            focusedWindowType = focusedWindowType,
+            systemShadeExpanded = systemShadeExpanded,
+            nowElapsedMs = nowElapsed
+        )
+
+        val contentRoot = when {
+            activeRoot != null && activeRootPkg != null && activeRootPkg != packageName &&
+                activeWinType != AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY &&
+                activeWinType != AccessibilityWindowInfo.TYPE_INPUT_METHOD -> activeRoot
+            else -> runCatching { topAppWindow?.root }.getOrNull()
+        }
+        return obs to contentRoot
+    }
+
+    private fun evaluate() {
         val snap = store.snapshot.value
-        if (!hasActiveWork(snap)) {
-            removeOverlay()
-            removeFloatingPill()
-            return
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val (obs, contentRoot) = observeCurrentWindows(snap, nowElapsed)
+
+        val pkg = when (val resolution = overlayController.resolveObservation(obs)) {
+            is OverlayResolution.TeardownAll -> {
+                teardownAllOverlays()
+                return
+            }
+            is OverlayResolution.HideOwnActivity,
+            is OverlayResolution.HideSystemWindow -> {
+                removeOverlayOnly()
+                removeFloatingPill()
+                return
+            }
+            is OverlayResolution.HoldTransient,
+            is OverlayResolution.IgnoreUnknown -> return
+            is OverlayResolution.EvaluateApp -> resolution.targetPkg
         }
 
         val rawSession = snap.active
@@ -248,17 +362,6 @@ class FocusAccessibility : AccessibilityService() {
             rawSession
         }
 
-        val root = rootInActiveWindow ?: return
-        val pkg = root.packageName?.toString().orEmpty()
-        if (pkg.isBlank()) return
-
-        if (pkg == packageName || !safePackage(pkg, packageName, safePackages)) {
-            removeOverlay()
-            removeFloatingPill()
-            return
-        }
-
-        val nowElapsed = SystemClock.elapsedRealtime()
         val nowWall = System.currentTimeMillis()
         val nowLocal = LocalDateTime.now()
         val boot = bootCount(this)
@@ -269,7 +372,7 @@ class FocusAccessibility : AccessibilityService() {
         }
 
         val activeModeObj: ModeConfig? = snap.activeMode?.let { am ->
-            snap.modes.firstOrNull { it.id == am.modeId }
+            if (isStandaloneSessionId(am.modeId)) null else snap.modes.firstOrNull { it.id == am.modeId }
         }
         val activeScheduleModes = snap.modes.filter { it.isScheduledActive(nowLocal) }
         val hasLaunchLimits = activeModeObj?.appLaunchLimits?.isNotEmpty() == true ||
@@ -293,11 +396,11 @@ class FocusAccessibility : AccessibilityService() {
             lastBrowserTitle = ""
         }
 
-        if (needsContentScanForPkg(pkg, snap)) {
+        if (contentRoot != null && needsContentScanForPkg(pkg, snap)) {
             lastContentScanMs = nowElapsed
             val collectYtText = activeModeObj?.youtubeStudyOnly == true ||
                 activeScheduleModes.any { it.youtubeStudyOnly }
-            scanNodes(root, maxNodes = 180) { node ->
+            scanNodes(contentRoot, maxNodes = 180) { node ->
                 val fullId = node.viewIdResourceName
                 if (fullId != null) {
                     ids.add(fullId)
@@ -383,31 +486,94 @@ class FocusAccessibility : AccessibilityService() {
             enabledBrowserCategories = snap.enabledBrowserCategories,
             approvedYouTubeItems = snap.youtubeItems,
             blockYouTubeHomeRecommendations = snap.ytBlockHome,
-            blockYouTubeComments = snap.ytBlockComments
+            blockYouTubeComments = snap.ytBlockComments,
+            installedUserPackages = cachedInstalledUserPkgs
         )
 
         val decision = ModePolicyEngine.evaluate(policyCtx)
         val uiCtx = LocaleHelper.wrapContext(this)
+        val currentLang = store.prefs.getString("lang", LocaleHelper.LANG_SYSTEM).orEmpty()
 
-        when (decision.action) {
-            BlockAction.ALLOW -> {
-                removeOverlay()
-                updateFloatingTimerPill(uiCtx, snap, nowWall, nowElapsed, boot)
+        if (decision.action == BlockAction.ALLOW) {
+            removeOverlayOnly()
+            overlayController.clearMindfulCountdown()
+            updateFloatingTimerPill(uiCtx, snap, nowWall, nowElapsed, boot)
+            return
+        }
+
+        removeFloatingPill()
+        val newKey = OverlayRestrictionKey(
+            pkg = pkg,
+            action = decision.action,
+            reasonCode = decision.reasonCode,
+            modeName = decision.modeName,
+            strict = decision.strict,
+            enforceWithoutEmergency = decision.enforceWithoutEmergency,
+            langTag = currentLang
+        )
+        val remainingMs = decision.remainingMs ?: legacySession?.remaining(this)
+        val remainingLabel = remainingMs?.let {
+            uiCtx.getString(R.string.overlay_remaining_fmt, ((it + 59_999L) / MINUTE_MS).toInt())
+        }
+
+        when (val directive = overlayController.nextOverlayDirective(newKey, remainingLabel)) {
+            is OverlayActionDirective.Remove -> {
+                removeOverlayOnly()
             }
-            BlockAction.MINDFUL_PAUSE -> {
-                removeFloatingPill()
-                showMindfulPauseOverlay(uiCtx, pkg)
+            is OverlayActionDirective.KeepOrUpdateRemaining -> {
+                val existing = overlayHandles
+                if (existing != null && directive.remainingText != overlayController.lastRemainingLabel) {
+                    if (newKey.action != BlockAction.MINDFUL_PAUSE && newKey.action != BlockAction.KIDS_YOUTUBE_REDIRECT) {
+                        existing.remainingView.text = directive.remainingText.orEmpty()
+                        existing.remainingView.visibility =
+                            if (directive.remainingText.isNullOrBlank()) View.GONE else View.VISIBLE
+                    }
+                    overlayController.onOverlayAttached(newKey, directive.remainingText)
+                }
             }
-            BlockAction.KIDS_YOUTUBE_REDIRECT -> {
-                removeFloatingPill()
-                showKidsYouTubeOverlay(uiCtx, pkg)
+            is OverlayActionDirective.UpdateContentInPlace -> {
+                val existing = overlayHandles
+                if (existing != null) {
+                    val appLabel = resolveAppLabel(pkg)
+                    val reason = localizedReasonFor(uiCtx, decision)
+                    BlockingOverlay.updateDecisionInPlace(
+                        handles = existing,
+                        context = uiCtx,
+                        appName = appLabel,
+                        reasonText = reason,
+                        remainingText = directive.remainingText,
+                        showEmergency = !decision.enforceWithoutEmergency
+                    )
+                    overlayController.onOverlayAttached(directive.key, directive.remainingText)
+                } else {
+                    attachOverlayForDirective(uiCtx, pkg, decision, newKey, remainingLabel, nowElapsed)
+                }
             }
-            else -> {
-                removeFloatingPill()
-                showDecisionOverlay(uiCtx, pkg, decision, legacySession)
+            is OverlayActionDirective.ShowNew -> {
+                attachOverlayForDirective(uiCtx, pkg, decision, directive.key, directive.remainingText, nowElapsed)
             }
         }
     }
+
+    private fun attachOverlayForDirective(
+        uiCtx: Context,
+        pkg: String,
+        decision: PolicyDecision,
+        key: OverlayRestrictionKey,
+        remainingLabel: String?,
+        nowElapsed: Long
+    ) {
+        when (decision.action) {
+            BlockAction.MINDFUL_PAUSE -> showMindfulPauseOverlay(uiCtx, pkg, key, nowElapsed)
+            BlockAction.KIDS_YOUTUBE_REDIRECT -> showKidsYouTubeOverlay(uiCtx, pkg, key)
+            else -> showDecisionOverlay(uiCtx, pkg, decision, key, remainingLabel)
+        }
+    }
+
+    private fun resolveAppLabel(pkg: String): String = runCatching {
+        val info = packageManager.getApplicationInfo(pkg, 0)
+        packageManager.getApplicationLabel(info).toString()
+    }.getOrDefault("")
 
     private fun formatPillDuration(ms: Long): String {
         val totalSec = (ms / 1000L).coerceAtLeast(0L)
@@ -419,6 +585,19 @@ class FocusAccessibility : AccessibilityService() {
         } else {
             "%02d:%02d".format(mins, secs)
         }
+    }
+
+    private fun clampFloatingPillToScreen() {
+        val pill = floatingPill ?: return
+        val params = floatingPillParams ?: return
+        val wm = getSystemService(WindowManager::class.java) ?: return
+        val dm = resources.displayMetrics
+        val minY = (32 * dm.density).toInt()
+        val maxX = (dm.widthPixels - pill.width.coerceAtLeast(80) - (12 * dm.density).toInt()).coerceAtLeast(0)
+        val maxY = (dm.heightPixels - pill.height.coerceAtLeast(48) - (24 * dm.density).toInt()).coerceAtLeast(minY)
+        params.x = params.x.coerceIn(0, maxX)
+        params.y = params.y.coerceIn(minY, maxY)
+        runCatching { wm.updateViewLayout(pill, params) }
     }
 
     private fun updateFloatingTimerPill(uiCtx: Context, snap: StoreSnapshot, nowWall: Long, nowElapsed: Long, boot: Int) {
@@ -435,18 +614,18 @@ class FocusAccessibility : AccessibilityService() {
                 } else {
                     activeState.clock.remaining(nowWall, nowElapsed, boot)
                 }
-                val modeObj = snap.modes.firstOrNull { it.id == activeState.modeId }
-                val label = if (modeObj != null) {
-                    LocaleHelper.localizedModeName(uiCtx, modeObj).take(12)
-                } else {
-                    uiCtx.getString(R.string.focus_headline_running).take(12)
+                val modeObj = if (isStandaloneSessionId(activeState.modeId)) null else snap.modes.firstOrNull { it.id == activeState.modeId }
+                val label = when {
+                    modeObj != null -> LocaleHelper.localizedModeName(uiCtx, modeObj).take(12)
+                    activeState.clock.stopwatchMode -> uiCtx.getString(R.string.focus_stopwatch_title).take(12)
+                    else -> activeState.subject.ifBlank { uiCtx.getString(R.string.focus_session_label_default) }.take(12)
                 }
-                val prefix = if (activeState.clock.paused) "⏸ " else ""
+                val prefix = if (activeState.clock.paused) "\u23F8 " else ""
                 "$prefix$label ${formatPillDuration(ms)}"
             }
             legacy != null && legacy.kind == "focus" -> {
                 val ms = legacy.remaining(this)
-                "Focus ${formatPillDuration(ms)}"
+                "${legacy.subject.take(10)} ${formatPillDuration(ms)}"
             }
             else -> null
         }
@@ -456,14 +635,15 @@ class FocusAccessibility : AccessibilityService() {
             return
         }
 
-        val defaultX = (16 * resources.displayMetrics.density).toInt()
-        val defaultY = (44 * resources.displayMetrics.density).toInt()
+        val defaultX = (20 * resources.displayMetrics.density).toInt()
+        val defaultY = (56 * resources.displayMetrics.density).toInt()
         val wm = getSystemService(WindowManager::class.java) ?: return
 
         val currentPill = floatingPill
         val currentParams = floatingPillParams
         if (currentPill != null && currentParams != null) {
             currentPill.text = pillText
+            currentPill.contentDescription = pillText
             if (!floatingPillDragging && !store.prefs.contains("floating_x") &&
                 (currentParams.x != defaultX || currentParams.y != defaultY)
             ) {
@@ -475,8 +655,9 @@ class FocusAccessibility : AccessibilityService() {
         }
 
         val dm = resources.displayMetrics
-        val savedX = store.prefs.getInt("floating_x", defaultX).coerceIn(0, (dm.widthPixels - 80).coerceAtLeast(0))
-        val savedY = store.prefs.getInt("floating_y", defaultY).coerceIn(0, (dm.heightPixels - 80).coerceAtLeast(0))
+        val minY = (32 * dm.density).toInt()
+        val savedX = store.prefs.getInt("floating_x", defaultX).coerceIn((12 * dm.density).toInt(), (dm.widthPixels - 96).coerceAtLeast(12))
+        val savedY = store.prefs.getInt("floating_y", defaultY).coerceIn(minY, (dm.heightPixels - 96).coerceAtLeast(minY))
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -491,16 +672,16 @@ class FocusAccessibility : AccessibilityService() {
             y = savedY
         }
 
-        lateinit var pill: TextView
+        lateinit var pill: PillTouchTextView
         pill = BlockingOverlay.buildFloatingPill(
             context = uiCtx,
             labelText = pillText,
             onDragDelta = { dx, dy ->
                 floatingPillDragging = true
                 val maxX = (resources.displayMetrics.widthPixels - pill.width.coerceAtLeast(60)).coerceAtLeast(0)
-                val maxY = (resources.displayMetrics.heightPixels - pill.height.coerceAtLeast(40)).coerceAtLeast(0)
-                params.x = (params.x - dx).coerceIn(0, maxX)
-                params.y = (params.y + dy).coerceIn(0, maxY)
+                val maxY = (resources.displayMetrics.heightPixels - pill.height.coerceAtLeast(48) - (24 * resources.displayMetrics.density).toInt()).coerceAtLeast(minY)
+                params.x = (params.x - dx).coerceIn((12 * resources.displayMetrics.density).toInt(), maxX.coerceAtLeast((12 * resources.displayMetrics.density).toInt()))
+                params.y = (params.y + dy).coerceIn(minY, maxY)
                 runCatching { wm.updateViewLayout(pill, params) }
             },
             onDragFinished = {
@@ -512,9 +693,10 @@ class FocusAccessibility : AccessibilityService() {
             },
             onTap = {
                 startActivity(
-                    Intent(this@FocusAccessibility, MainActivity::class.java).addFlags(
-                        Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-                    )
+                    Intent(this@FocusAccessibility, MainActivity::class.java).apply {
+                        putExtra("open_tab", 1)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    }
                 )
             }
         )
@@ -534,39 +716,16 @@ class FocusAccessibility : AccessibilityService() {
         floatingPillDragging = false
     }
 
-    private fun showDecisionOverlay(uiCtx: Context, pkg: String, decision: PolicyDecision, legacySession: Session?) {
+    private fun showDecisionOverlay(
+        uiCtx: Context,
+        pkg: String,
+        decision: PolicyDecision,
+        key: OverlayRestrictionKey,
+        remainingLabel: String?
+    ) {
+        removeOverlayOnly()
         val reason = localizedReasonFor(uiCtx, decision)
-        val remainingMs = decision.remainingMs ?: legacySession?.remaining(this)
-        val remainingLabel = remainingMs?.let {
-            uiCtx.getString(R.string.overlay_remaining_fmt, ((it + 59_999L) / MINUTE_MS).toInt())
-        }
-        val currentLang = store.prefs.getString("lang", LocaleHelper.LANG_SYSTEM).orEmpty()
-        val existing = overlayHandles
-        if (existing != null &&
-            blockedAction == decision.action &&
-            blockedPkg == pkg &&
-            blockedReason == reason &&
-            blockedLang == currentLang
-        ) {
-            if (blockedRemainingLabel != remainingLabel) {
-                blockedRemainingLabel = remainingLabel
-                existing.remainingView.text = remainingLabel.orEmpty()
-                existing.remainingView.visibility = if (remainingLabel.isNullOrBlank()) View.GONE else View.VISIBLE
-            }
-            return
-        }
-
-        removeOverlay()
-        blockedPkg = pkg
-        blockedAction = decision.action
-        blockedReason = reason
-        blockedRemainingLabel = remainingLabel
-        blockedLang = currentLang
-
-        val appLabel = runCatching {
-            val info = packageManager.getApplicationInfo(pkg, 0)
-            packageManager.getApplicationLabel(info).toString()
-        }.getOrDefault("")
+        val appLabel = resolveAppLabel(pkg)
 
         val handles = BlockingOverlay.build(
             context = uiCtx,
@@ -577,15 +736,15 @@ class FocusAccessibility : AccessibilityService() {
             reduceMotion = isReducedMotion(),
             onReturnHome = {
                 bypassUntilByPkg[pkg] = SystemClock.elapsedRealtime() + HOME_BYPASS_MS
-                removeOverlay()
+                removeOverlayOnly()
                 performGlobalAction(GLOBAL_ACTION_HOME)
             },
             onEmergency = {
                 bypassUntilByPkg[pkg] = SystemClock.elapsedRealtime() + EMERGENCY_BYPASS_MS
-                removeOverlay()
+                removeOverlayOnly()
             },
             onOpenSettings = {
-                removeOverlay()
+                removeOverlayOnly()
                 startActivity(
                     Intent(this@FocusAccessibility, MainActivity::class.java).apply {
                         if (decision.enforceWithoutEmergency) {
@@ -596,35 +755,25 @@ class FocusAccessibility : AccessibilityService() {
                 )
             }
         )
-        attachOverlay(handles)
+        attachOverlay(handles, key, remainingLabel)
     }
 
-    private fun showKidsYouTubeOverlay(uiCtx: Context, pkg: String) {
-        val currentLang = store.prefs.getString("lang", LocaleHelper.LANG_SYSTEM).orEmpty()
-        if (overlayHandles != null && blockedAction == BlockAction.KIDS_YOUTUBE_REDIRECT && blockedPkg == pkg && blockedLang == currentLang) {
-            return
-        }
-        removeOverlay()
-        blockedPkg = pkg
-        blockedAction = BlockAction.KIDS_YOUTUBE_REDIRECT
-        blockedReason = "kids_youtube_redirect"
-        blockedRemainingLabel = null
-        blockedLang = currentLang
-
+    private fun showKidsYouTubeOverlay(uiCtx: Context, pkg: String, key: OverlayRestrictionKey) {
+        removeOverlayOnly()
         val launchYtKids = packageManager.getLaunchIntentForPackage(YOUTUBE_KIDS_PKG)
         val handles = BlockingOverlay.buildKidsYouTubeRedirect(
             context = uiCtx,
             ytKidsInstalled = launchYtKids != null,
             reduceMotion = isReducedMotion(),
             onOpenYouTubeKids = {
-                removeOverlay()
+                removeOverlayOnly()
                 val intent = launchYtKids?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     ?: Intent(Intent.ACTION_VIEW, "https://play.google.com/store/apps/details?id=$YOUTUBE_KIDS_PKG".toUri())
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 runCatching { startActivity(intent) }.onFailure { performGlobalAction(GLOBAL_ACTION_HOME) }
             },
             onOpenParentArea = {
-                removeOverlay()
+                removeOverlayOnly()
                 startActivity(
                     Intent(this@FocusAccessibility, MainActivity::class.java).apply {
                         putExtra("open_tab", 4)
@@ -633,45 +782,42 @@ class FocusAccessibility : AccessibilityService() {
                 )
             },
             onReturnHome = {
-                removeOverlay()
+                bypassUntilByPkg[pkg] = SystemClock.elapsedRealtime() + HOME_BYPASS_MS
+                removeOverlayOnly()
                 performGlobalAction(GLOBAL_ACTION_HOME)
             }
         )
-        attachOverlay(handles)
+        attachOverlay(handles, key, null)
     }
 
-    private fun showMindfulPauseOverlay(uiCtx: Context, pkg: String) {
-        val currentLang = store.prefs.getString("lang", LocaleHelper.LANG_SYSTEM).orEmpty()
-        if (overlayHandles != null && blockedAction == BlockAction.MINDFUL_PAUSE && blockedPkg == pkg && blockedLang == currentLang) {
-            return
-        }
-        removeOverlay()
-        blockedPkg = pkg
-        blockedAction = BlockAction.MINDFUL_PAUSE
-        blockedReason = "mindful_pause"
-        blockedRemainingLabel = null
-        blockedLang = currentLang
-
-        val appLabel = runCatching {
-            val info = packageManager.getApplicationInfo(pkg, 0)
-            packageManager.getApplicationLabel(info).toString()
-        }.getOrDefault("")
+    private fun showMindfulPauseOverlay(
+        uiCtx: Context,
+        pkg: String,
+        key: OverlayRestrictionKey,
+        nowElapsed: Long
+    ) {
+        removeOverlayOnly()
+        val deadlineElapsed = overlayController.getOrInitMindfulDeadline(pkg, nowElapsed, MINDFUL_PAUSE_DURATION_MS)
+        val appLabel = resolveAppLabel(pkg)
 
         val handles = BlockingOverlay.buildMindfulPause(
             context = uiCtx,
             appName = appLabel,
+            deadlineElapsedMs = deadlineElapsed,
             reduceMotion = isReducedMotion(),
             onReturnHome = {
                 bypassUntilByPkg[pkg] = SystemClock.elapsedRealtime() + HOME_BYPASS_MS
-                removeOverlay()
+                overlayController.clearMindfulCountdown()
+                removeOverlayOnly()
                 performGlobalAction(GLOBAL_ACTION_HOME)
             },
             onContinue = {
                 pausePassUntilByPkg[pkg] = SystemClock.elapsedRealtime() + PAUSE_PASS_MS
-                removeOverlay()
+                overlayController.clearMindfulCountdown()
+                removeOverlayOnly()
             }
         )
-        attachOverlay(handles)
+        attachOverlay(handles, key, null)
     }
 
     private fun localizedReasonFor(uiCtx: Context, decision: PolicyDecision): String {
@@ -689,7 +835,7 @@ class FocusAccessibility : AccessibilityService() {
             "schedule_boundary" -> uiCtx.getString(R.string.reason_schedule)
             else -> uiCtx.getString(R.string.reason_focus)
         }
-        return if (!decision.modeName.isNullOrBlank()) "${decision.modeName} · $base" else base
+        return if (!decision.modeName.isNullOrBlank()) "${decision.modeName} \u00B7 $base" else base
     }
 
     private fun isReducedMotion(): Boolean {
@@ -718,10 +864,11 @@ class FocusAccessibility : AccessibilityService() {
         }
     }
 
-    private fun attachOverlay(handles: OverlayHandles) {
+    private fun attachOverlay(handles: OverlayHandles, key: OverlayRestrictionKey, remainingLabel: String?) {
         val wm = getSystemService(WindowManager::class.java) ?: run {
             handles.haloAnimator?.cancel()
             handles.cleanup()
+            overlayController.onOverlayDetached()
             return
         }
         val params = WindowManager.LayoutParams(
@@ -733,50 +880,52 @@ class FocusAccessibility : AccessibilityService() {
             PixelFormat.TRANSLUCENT
         )
         runCatching { wm.addView(handles.root, params) }
-            .onSuccess { overlayHandles = handles }
+            .onSuccess {
+                overlayHandles = handles
+                overlayController.onOverlayAttached(key, remainingLabel)
+            }
             .onFailure {
                 handles.haloAnimator?.cancel()
                 handles.cleanup()
-                blockedPkg = ""
-                blockedAction = null
-                blockedReason = ""
-                blockedRemainingLabel = null
-                blockedLang = ""
+                overlayController.onOverlayDetached()
             }
     }
 
-    private fun removeOverlay() {
+    private fun removeOverlayOnly() {
         overlayHandles?.let { handles ->
             handles.haloAnimator?.cancel()
             handles.cleanup()
             runCatching { getSystemService(WindowManager::class.java)?.removeViewImmediate(handles.root) }
         }
         overlayHandles = null
-        blockedPkg = ""
-        blockedAction = null
-        blockedReason = ""
-        blockedRemainingLabel = null
-        blockedLang = ""
+        overlayController.onOverlayDetached()
+    }
+
+    private fun teardownAllOverlays() {
+        removeOverlayOnly()
+        removeFloatingPill()
+        overlayController.clearMindfulCountdown()
     }
 
     override fun onInterrupt() {
-        removeOverlay()
-        removeFloatingPill()
+        AppRuntimeState.isAccessibilityInterrupted = true
+        teardownAllOverlays()
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
-        removeOverlay()
-        removeFloatingPill()
+        AppRuntimeState.isAccessibilityBound = false
+        teardownAllOverlays()
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
+        AppRuntimeState.isAccessibilityBound = false
         runCatching { unregisterReceiver(screenReceiver) }
+        appsCollector?.cancel()
         stateCollector?.cancel()
         serviceScope.cancel()
         handler.removeCallbacksAndMessages(null)
-        removeOverlay()
-        removeFloatingPill()
+        teardownAllOverlays()
         super.onDestroy()
     }
 
@@ -790,6 +939,7 @@ class FocusAccessibility : AccessibilityService() {
         private const val HOME_BYPASS_MS = 1500L
         private const val EMERGENCY_BYPASS_MS = 60_000L
         private const val PAUSE_PASS_MS = 5 * 60_000L
+        private const val MINDFUL_PAUSE_DURATION_MS = 5_000L
 
         private val SHORT_VIDEO_PACKAGES = setOf(
             "com.instagram.android",

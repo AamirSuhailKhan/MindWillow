@@ -615,6 +615,34 @@
     <string name="onboarding_goal_title">Daily focus intention</string>
     <string name="onboarding_lang_title">Choose language</string>
 
+    <!-- Milestone 2: Shield health, Safe Allowlist & Strict Transitions -->
+    <string name="shield_interrupted_title">Shield needs reconnection</string>
+    <string name="shield_interrupted_desc">Android or your device battery manager paused the blocking service. Open Accessibility settings and toggle FocusUp off and on to resume protection.</string>
+    <string name="shield_paused_title">Shield temporarily paused</string>
+    <string name="shield_paused_desc">Non-strict app blocks are paused until you resume protection.</string>
+    <string name="shield_resume_btn">Resume protection</string>
+    <string name="shield_manage_title">Manage Digital Shield</string>
+    <string name="shield_manage_desc">FocusUp uses Android Accessibility settings to enforce your boundaries. You can pause non-strict blocks temporarily here or turn the service off in Android Settings.</string>
+    <string name="shield_pause_temp_btn">Pause Shield temporarily</string>
+    <string name="shield_open_a11y_settings">Open Accessibility settings</string>
+    <string name="disclosure_restricted_note">Installing a test build directly on Android 13–16 may show a \"Restricted setting\" lock in Accessibility. Open App Info first, tap the 3-dot menu, select \"Allow restricted settings\", then return to enable FocusUp.</string>
+    <string name="disclosure_open_app_info">Open App Info</string>
+    <string name="allowlist_review_title_fmt">Review %1$s access</string>
+    <string name="allowlist_review_empty_desc">None of the pre-selected apps for this mode are installed on your phone. Starting now without adding at least one installed app would block all other apps.</string>
+    <string name="allowlist_review_ready_desc">Only the approved apps below and essential phone controls stay accessible while this mode runs.</string>
+    <string name="allowlist_installed_label">Installed &amp; available:</string>
+    <string name="allowlist_missing_label">Not installed on device:</string>
+    <string name="allowlist_system_label">Protected essentials: Phone, Settings, Keyboard, Launcher &amp; FocusUp</string>
+    <string name="allowlist_pick_apps_cta">Choose installed apps</string>
+    <string name="allowlist_confirm_start_cta">Confirm &amp; start mode</string>
+    <string name="modes_switch_title">Switch active session?</string>
+    <string name="modes_switch_desc_fmt">End current session and start %1$s (%2$d min)?</string>
+    <string name="modes_switch_confirm">Switch now</string>
+    <string name="modes_strict_switch_desc_fmt">Strict Commitment is active. Finish the 10-second delay to switch to %1$s (%2$d min).</string>
+    <string name="modes_kids_locked_notice">Kids Mode is active. Ask a parent to unlock in Kids / Parent area.</string>
+    <string name="focus_stopwatch_title">Stopwatch</string>
+    <string name="focus_session_label_default">Focus session</string>
+
     <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowBackground">#F8F7F2</item>

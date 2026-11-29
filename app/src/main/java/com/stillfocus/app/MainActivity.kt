@@ -81,7 +81,11 @@ import com.stillfocus.app.ui.screens.StatsScreen
 import com.stillfocus.app.ui.components.formatClockDuration
 import com.stillfocus.app.ui.theme.LocalFocusExtras
 import com.stillfocus.app.ui.theme.StillFocusTheme
+import com.stillfocus.core.ModeConfig
+import com.stillfocus.core.StrictExitProof
+import com.stillfocus.core.TransitionResult
 import com.stillfocus.core.UserAgeContext
+import com.stillfocus.core.isStandaloneSessionId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -337,9 +341,14 @@ class MainActivity : ComponentActivity() {
                     AnimatedVisibility(visible = showMiniStrip) {
                         val ms = snap.effectiveRemainingMs(this@MainActivity, tick)
                         val secs = ((ms + if (snap.isStopwatch()) 0L else 999L) / 1000L).coerceAtLeast(0L)
-                        val activeModeObj = snap.activeMode?.let { am -> snap.modes.firstOrNull { it.id == am.modeId } }
+                        val activeModeObj = snap.activeMode?.let { am ->
+                            if (isStandaloneSessionId(am.modeId)) null else snap.modes.firstOrNull { it.id == am.modeId }
+                        }
                         val stripTitle = when {
                             activeModeObj != null -> LocaleHelper.localizedModeName(this@MainActivity, activeModeObj)
+                            snap.isStopwatch() -> "${stringResource(R.string.focus_stopwatch_title)} \u00B7 ${snap.activeMode?.subject ?: selectedSubject}"
+                            snap.activeMode?.modeId == com.stillfocus.core.STANDALONE_BREAK_ID || session?.kind == "break" -> stringResource(R.string.focus_break_label)
+                            snap.activeMode != null -> snap.activeMode!!.subject
                             session != null -> session.subject
                             else -> stringResource(R.string.focus_headline_running)
                         }
@@ -383,10 +392,25 @@ class MainActivity : ComponentActivity() {
                                 snap = snap,
                                 apps = apps,
                                 nowTickMs = tick,
-                                onActivateMode = { mode ->
-                                    store.startModeAsync(mode.id, subject = selectedSubject)
+                                onActivateMode = { mode: ModeConfig, replaceConfirmed: Boolean, proof: StrictExitProof? ->
                                     val modeLabel = LocaleHelper.localizedModeName(this@MainActivity, mode)
-                                    notice = getString(R.string.modes_notice_activated_fmt, modeLabel, mode.durationMin)
+                                    val activatedMsg = getString(R.string.modes_notice_activated_fmt, modeLabel, mode.durationMin)
+                                    val kidsNotice = getString(R.string.modes_kids_locked_notice)
+                                    val emptyAllowNotice = getString(R.string.modes_notice_empty_allowlist)
+                                    val failedMsg = getString(R.string.notice_session_failed)
+                                    store.startModeAsync(
+                                        modeId = mode.id,
+                                        subject = selectedSubject,
+                                        replaceActiveConfirmed = replaceConfirmed,
+                                        strictExitProof = proof
+                                    ) { result ->
+                                        notice = when (result) {
+                                            TransitionResult.Allowed -> activatedMsg
+                                            TransitionResult.RequiresCaregiverPin -> kidsNotice
+                                            is TransitionResult.InvalidAllowlist -> emptyAllowNotice
+                                            else -> failedMsg
+                                        }
+                                    }
                                 },
                                 onOpenKidsParent = {
                                     shieldSubTab = 3
@@ -449,10 +473,24 @@ class MainActivity : ComponentActivity() {
                                         lifecycleScope.launch {
                                             val ok = when {
                                                 stopwatchMode && !advancedMode -> withContext(Dispatchers.IO) {
-                                                    store.startModeLocked("study", selectedSubject, 180, stopwatchMode = true, strictOverride = strictMode)
+                                                    store.tryStartStandaloneTimerLocked(
+                                                        minutes = 180,
+                                                        subject = selectedSubject,
+                                                        strict = strictMode,
+                                                        premium = false,
+                                                        kind = "focus",
+                                                        stopwatchMode = true
+                                                    ) == TransitionResult.Allowed
                                                 }
                                                 !advancedMode -> withContext(Dispatchers.IO) {
-                                                    store.start(selectedMinutes, selectedSubject, strictMode, premium = false)
+                                                    store.tryStartStandaloneTimerLocked(
+                                                        minutes = selectedMinutes,
+                                                        subject = selectedSubject,
+                                                        strict = strictMode,
+                                                        premium = false,
+                                                        kind = "focus",
+                                                        stopwatchMode = false
+                                                    ) == TransitionResult.Allowed
                                                 }
                                                 else -> money.authorizeAndStart(selectedMinutes, selectedSubject, strictMode)
                                             }
@@ -465,17 +503,23 @@ class MainActivity : ComponentActivity() {
                                         }
                                     },
                                     onStartBreak = {
+                                        val breakLabel = getString(R.string.focus_break_label)
                                         lifecycleScope.launch(Dispatchers.IO) {
-                                            store.start(5, "Break", strict = false, premium = false, kind = "break")
+                                            store.tryStartStandaloneTimerLocked(
+                                                minutes = 5,
+                                                subject = breakLabel,
+                                                strict = false,
+                                                premium = false,
+                                                kind = "break"
+                                            )
                                         }
                                     },
                                     onPauseResume = {
                                         if (snap.isPaused()) store.resumeActiveModeAsync()
                                         else store.pauseActiveModeAsync()
                                     },
-                                    onEndSession = {
-                                        if (session != null) store.finishAsync(session)
-                                        else store.finishActiveModeAsync(complete = false)
+                                    onEndSession = { proof ->
+                                        store.finishActiveModeAsync(complete = false, strictExitProof = proof)
                                     },
                                     onSoundChange = { mode ->
                                         audio.setMode(mode)
@@ -503,6 +547,7 @@ class MainActivity : ComponentActivity() {
                                 permitted = permitted,
                                 usageAllowed = usageAllowed,
                                 initialSubTab = shieldSubTab,
+                                resumeTick = resumeTick,
                                 onNotice = { notice = it }
                             )
 

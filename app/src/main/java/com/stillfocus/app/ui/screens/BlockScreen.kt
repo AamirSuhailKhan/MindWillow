@@ -70,6 +70,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.stillfocus.app.AppIconCache
+import com.stillfocus.app.AppRuntimeState
 import com.stillfocus.app.AppUsageInfo
 import com.stillfocus.app.InstalledAppInfo
 import com.stillfocus.app.R
@@ -86,6 +87,7 @@ import com.stillfocus.app.ui.theme.LocalFocusExtras
 import com.stillfocus.core.CURATED_STUDY_SHORTCUTS
 import com.stillfocus.core.DomainCategory
 import com.stillfocus.core.MINUTE_MS
+import com.stillfocus.core.ShieldOverallStatus
 import com.stillfocus.core.YouTubeRuleKind
 import com.stillfocus.core.normalizeDomainRule
 import com.stillfocus.core.parseYouTubeTarget
@@ -103,6 +105,7 @@ fun BlockScreen(
     permitted: Boolean,
     usageAllowed: Boolean,
     initialSubTab: Int = 0,
+    resumeTick: Int = 0,
     onNotice: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -110,15 +113,26 @@ fun BlockScreen(
     val extras = LocalFocusExtras.current
 
     var showDisclosure by remember { mutableStateOf(false) }
+    var showManageShield by remember { mutableStateOf(false) }
+    var shieldPauseTrigger by remember { mutableIntStateOf(0) }
     var subTab by remember(initialSubTab) { mutableIntStateOf(initialSubTab) }
     var search by remember { mutableStateOf("") }
     var appFilter by remember { mutableIntStateOf(0) } // 0 = All, 1 = Selected, 2 = Limits/Pause
     val allowlistMode = snap.legacyAllowlistMode
 
-    val batteryOptimized = remember(permitted) {
-        val pm = context.getSystemService(PowerManager::class.java)
-        pm != null && !pm.isIgnoringBatteryOptimizations(context.packageName)
+    val health = remember(
+        permitted,
+        usageAllowed,
+        resumeTick,
+        shieldPauseTrigger,
+        AppRuntimeState.isAccessibilityBound,
+        AppRuntimeState.isAccessibilityInterrupted,
+        AppRuntimeState.isShieldTemporarilyPaused
+    ) {
+        AppRuntimeState.computeShieldHealth(context)
     }
+
+    val batteryOptimized = !health.batteryOptimizationIgnored
 
     val usageMap = remember(usageList) { usageList.associateBy { it.pkg } }
     val ruleMap = remember(snap.rules) { snap.rules.associateBy { it.pkg } }
@@ -161,78 +175,96 @@ fun BlockScreen(
             }
         }
 
-        // Calm Status Card (Matcha ON / Soft Honey OFF)
+        // Calm Status Card (Matcha ON / Soft Honey Paused-Interrupted-OFF)
         item {
-            if (permitted) {
-                BotanicalCard(containerColor = extras.statusActiveBg) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            modifier = Modifier.weight(1f),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.surface),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.CheckCircle,
-                                    contentDescription = null,
-                                    tint = extras.statusActiveInk
-                                )
-                            }
-                            Column {
-                                Text(
-                                    text = stringResource(R.string.shield_protection_on),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = extras.statusActiveInk
-                                )
-                                Text(
-                                    text = stringResource(R.string.shield_summary_fmt, blockedCount),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = extras.statusActiveInk.copy(alpha = 0.85f)
-                                )
-                            }
-                        }
-                        Switch(
-                            checked = true,
-                            onCheckedChange = { showDisclosure = true }
-                        )
-                    }
-                    if (!usageAllowed) {
-                        OutlinedButton(
-                            onClick = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) },
-                            shape = RoundedCornerShape(24.dp),
-                            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
-                        ) {
-                            Text(stringResource(R.string.block_usage_cta))
+            when {
+                health.accessibilitySettingEnabled && health.temporarilyPaused -> {
+                    BotanicalCard(containerColor = extras.statusOffBg) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = stringResource(R.string.shield_paused_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = extras.statusOffInk
+                            )
+                            Text(
+                                text = stringResource(R.string.shield_paused_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = extras.statusOffInk.copy(alpha = 0.88f)
+                            )
+                            SanctuaryPrimaryButton(
+                                text = stringResource(R.string.shield_resume_btn),
+                                onClick = {
+                                    AppRuntimeState.isShieldTemporarilyPaused = false
+                                    shieldPauseTrigger++
+                                    store.refreshSnapshotAsync()
+                                }
+                            )
                         }
                     }
                 }
-            } else {
-                BotanicalCard(containerColor = extras.statusOffBg) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = stringResource(R.string.shield_protection_off),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = extras.statusOffInk
-                        )
-                        Text(
-                            text = stringResource(R.string.block_service_off),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = extras.statusOffInk.copy(alpha = 0.88f)
-                        )
-                        SanctuaryPrimaryButton(
-                            text = stringResource(R.string.shield_turn_on),
-                            onClick = { showDisclosure = true }
-                        )
+                health.overallStatus == ShieldOverallStatus.SERVICE_INTERRUPTED -> {
+                    BotanicalCard(containerColor = extras.statusOffBg) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = stringResource(R.string.shield_interrupted_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = extras.statusOffInk
+                            )
+                            Text(
+                                text = stringResource(R.string.shield_interrupted_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = extras.statusOffInk.copy(alpha = 0.88f)
+                            )
+                            SanctuaryPrimaryButton(
+                                text = stringResource(R.string.shield_open_a11y_settings),
+                                onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                            )
+                        }
+                    }
+                }
+                health.accessibilitySettingEnabled -> {
+                    BotanicalCard(containerColor = extras.statusActiveBg) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.surface),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.CheckCircle,
+                                        contentDescription = null,
+                                        tint = extras.statusActiveInk
+                                    )
+                                }
+                                Column {
+                                    Text(
+                                        text = stringResource(R.string.shield_protection_on),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = extras.statusActiveInk
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.shield_summary_fmt, blockedCount),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = extras.statusActiveInk.copy(alpha = 0.85f)
+                                    )
+                                }
+                            }
+                            Switch(
+                                checked = true,
+                                onCheckedChange = { showManageShield = true }
+                            )
+                        }
                         if (!usageAllowed) {
                             OutlinedButton(
                                 onClick = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) },
@@ -240,6 +272,55 @@ fun BlockScreen(
                                 modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
                             ) {
                                 Text(stringResource(R.string.block_usage_cta))
+                            }
+                        }
+                    }
+                }
+                else -> {
+                    BotanicalCard(containerColor = extras.statusOffBg) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = stringResource(R.string.shield_protection_off),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = extras.statusOffInk
+                            )
+                            Text(
+                                text = stringResource(R.string.block_service_off),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = extras.statusOffInk.copy(alpha = 0.88f)
+                            )
+                            SanctuaryPrimaryButton(
+                                text = stringResource(R.string.shield_turn_on),
+                                onClick = { showDisclosure = true }
+                            )
+                            if (health.likelySideloadRestricted) {
+                                Text(
+                                    text = stringResource(R.string.disclosure_restricted_note),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = extras.statusOffInk.copy(alpha = 0.9f)
+                                )
+                                OutlinedButton(
+                                    onClick = {
+                                        context.startActivity(
+                                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                                data = "package:${context.packageName}".toUri()
+                                            }
+                                        )
+                                    },
+                                    shape = RoundedCornerShape(24.dp),
+                                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+                                ) {
+                                    Text(stringResource(R.string.disclosure_open_app_info))
+                                }
+                            }
+                            if (!usageAllowed) {
+                                OutlinedButton(
+                                    onClick = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) },
+                                    shape = RoundedCornerShape(24.dp),
+                                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+                                ) {
+                                    Text(stringResource(R.string.block_usage_cta))
+                                }
                             }
                         }
                     }
@@ -604,7 +685,18 @@ fun BlockScreen(
         AlertDialog(
             onDismissRequest = { showDisclosure = false },
             title = { Text(stringResource(R.string.disclosure_title)) },
-            text = { Text(stringResource(R.string.disclosure_body)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.disclosure_body))
+                    if (health.likelySideloadRestricted) {
+                        Text(
+                            text = stringResource(R.string.disclosure_restricted_note),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -616,8 +708,63 @@ fun BlockScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDisclosure = false }) {
-                    Text(stringResource(R.string.disclosure_cancel))
+                Row {
+                    if (health.likelySideloadRestricted) {
+                        TextButton(
+                            onClick = {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                        data = "package:${context.packageName}".toUri()
+                                    }
+                                )
+                            }
+                        ) {
+                            Text(stringResource(R.string.disclosure_open_app_info))
+                        }
+                    }
+                    TextButton(onClick = { showDisclosure = false }) {
+                        Text(stringResource(R.string.disclosure_cancel))
+                    }
+                }
+            }
+        )
+    }
+
+    if (showManageShield) {
+        val strictOrKids = snap.parentConfig.kidsModeActive || snap.isStrictActive()
+        AlertDialog(
+            onDismissRequest = { showManageShield = false },
+            title = { Text(stringResource(R.string.shield_manage_title)) },
+            text = {
+                Text(stringResource(R.string.shield_manage_desc))
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showManageShield = false
+                        context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    }
+                ) {
+                    Text(stringResource(R.string.shield_open_a11y_settings))
+                }
+            },
+            dismissButton = {
+                Row {
+                    if (!strictOrKids) {
+                        TextButton(
+                            onClick = {
+                                showManageShield = false
+                                AppRuntimeState.isShieldTemporarilyPaused = true
+                                shieldPauseTrigger++
+                                store.refreshSnapshotAsync()
+                            }
+                        ) {
+                            Text(stringResource(R.string.shield_pause_temp_btn))
+                        }
+                    }
+                    TextButton(onClick = { showManageShield = false }) {
+                        Text(stringResource(R.string.cancel))
+                    }
                 }
             }
         )

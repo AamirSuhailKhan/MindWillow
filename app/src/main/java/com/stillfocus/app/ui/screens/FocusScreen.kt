@@ -78,7 +78,9 @@ import com.stillfocus.app.ui.theme.BodyFontFamily
 import com.stillfocus.app.ui.theme.LocalFocusExtras
 import com.stillfocus.core.MINUTE_MS
 import com.stillfocus.core.SessionExitPolicy
+import com.stillfocus.core.StrictExitProof
 import com.stillfocus.core.UserAgeContext
+import com.stillfocus.core.isStandaloneSessionId
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -108,7 +110,7 @@ fun FocusScreen(
     onStartFocus: () -> Unit,
     onStartBreak: () -> Unit,
     onPauseResume: () -> Unit = {},
-    onEndSession: () -> Unit,
+    onEndSession: (StrictExitProof?) -> Unit,
     onSoundChange: (SoundMode) -> Unit,
     onSetupBlocking: () -> Unit,
     onOpenMore: () -> Unit,
@@ -119,13 +121,17 @@ fun FocusScreen(
     val extras = LocalFocusExtras.current
     val session = snap.active
     val activeModeState = snap.activeMode
-    val activeModeObj = activeModeState?.let { st -> snap.modes.firstOrNull { it.id == st.modeId } }
+    val activeModeObj = activeModeState?.let { st ->
+        if (isStandaloneSessionId(st.modeId)) null else snap.modes.firstOrNull { it.id == st.modeId }
+    }
     val isRunningSession = snap.isSessionActive()
-    val isBreakSession = session?.kind == "break" && activeModeState == null
+    val isBreakSession = (session?.kind == "break" || activeModeState?.modeId == com.stillfocus.core.STANDALONE_BREAK_ID) && activeModeObj == null
     val isPaused = snap.isPaused()
 
     var confirmStop by remember { mutableStateOf(false) }
+    var strictIssuedAt by remember { mutableLongStateOf(0L) }
     var unlockAt by remember { mutableLongStateOf(0L) }
+    var stopTargetSessionId by remember { mutableLongStateOf(0L) }
     var showSubjectDialog by remember { mutableStateOf(false) }
     var showSoundDialog by remember { mutableStateOf(false) }
     var showAdvancedOptions by remember { mutableStateOf(false) }
@@ -265,12 +271,15 @@ fun FocusScreen(
         }
         val ringSubjectLabel = when {
             activeModeObj != null -> localizedModeName(activeModeObj)
+            isRunningSession && isBreakSession -> stringResource(R.string.focus_break_label)
+            isRunningSession && activeModeState != null -> activeModeState.subject
             session != null -> session.subject
             else -> selectedSubject
         }
         val ringKindLabel = when {
             isPaused -> stringResource(R.string.mode_paused_badge)
             isBreakSession -> stringResource(R.string.focus_break_label)
+            snap.isStopwatch() || (!isRunningSession && stopwatchMode) -> stringResource(R.string.focus_stopwatch_title)
             else -> stringResource(R.string.focus_deep_work)
         }
 
@@ -298,7 +307,7 @@ fun FocusScreen(
                             isRunningSession = isRunningSession,
                             isBreakSession = isBreakSession,
                             isPaused = isPaused,
-                            canPauseResume = activeModeObj?.allowPauseResume == true,
+                            canPauseResume = (activeModeObj?.allowPauseResume ?: (activeModeState != null)) && !isBreakSession,
                             selectedMinutes = selectedMinutes,
                             selectedSubject = selectedSubject,
                             strictMode = strictMode,
@@ -320,9 +329,11 @@ fun FocusScreen(
                             onStartBreak = onStartBreak,
                             onPauseResume = onPauseResume,
                             onRequestEnd = {
+                                val now = System.currentTimeMillis()
+                                strictIssuedAt = now
+                                stopTargetSessionId = snap.resolvedSessionId() ?: 0L
+                                unlockAt = now + if (snap.isStrictActive()) SessionExitPolicy.STRICT_EXIT_DELAY_MS else 0L
                                 confirmStop = true
-                                unlockAt = System.currentTimeMillis() +
-                                    if (snap.isStrictActive()) SessionExitPolicy.STRICT_EXIT_DELAY_MS else 0L
                             },
                             onOpenMore = onOpenMore
                         )
@@ -348,7 +359,7 @@ fun FocusScreen(
                         isRunningSession = isRunningSession,
                         isBreakSession = isBreakSession,
                         isPaused = isPaused,
-                        canPauseResume = activeModeObj?.allowPauseResume == true,
+                        canPauseResume = (activeModeObj?.allowPauseResume ?: (activeModeState != null)) && !isBreakSession,
                         selectedMinutes = selectedMinutes,
                         selectedSubject = selectedSubject,
                         strictMode = strictMode,
@@ -370,9 +381,11 @@ fun FocusScreen(
                         onStartBreak = onStartBreak,
                         onPauseResume = onPauseResume,
                         onRequestEnd = {
+                            val now = System.currentTimeMillis()
+                            strictIssuedAt = now
+                            stopTargetSessionId = snap.resolvedSessionId() ?: 0L
+                            unlockAt = now + if (snap.isStrictActive()) SessionExitPolicy.STRICT_EXIT_DELAY_MS else 0L
                             confirmStop = true
-                            unlockAt = System.currentTimeMillis() +
-                                if (snap.isStrictActive()) SessionExitPolicy.STRICT_EXIT_DELAY_MS else 0L
                         },
                         onOpenMore = onOpenMore
                     )
@@ -475,8 +488,15 @@ fun FocusScreen(
                 TextButton(
                     enabled = waitSecs == 0L,
                     onClick = {
+                        val proof = if (snap.isStrictActive()) {
+                            StrictExitProof(
+                                sessionId = stopTargetSessionId,
+                                issuedAtWallMs = strictIssuedAt,
+                                unlockAtWallMs = unlockAt
+                            )
+                        } else null
                         confirmStop = false
-                        onEndSession()
+                        onEndSession(proof)
                     }
                 ) {
                     Text(stringResource(R.string.focus_end_confirm))

@@ -614,4 +614,32 @@
     <string name="overlay_sanctuary_quote">आपने इस समय को सुरक्षित रखना चुना है।</string>
     <string name="onboarding_goal_title">दैनिक फ़ोकस लक्ष्य</string>
     <string name="onboarding_lang_title">भाषा चुनें</string>
+
+    <!-- Milestone 2: Shield health, Safe Allowlist & Strict Transitions (Hindi) -->
+    <string name="shield_interrupted_title">शील्ड को पुनः कनेक्ट करें</string>
+    <string name="shield_interrupted_desc">Android या फ़ोन की बैटरी सेटिंग ने ब्लॉकिंग सेवा को रोक दिया है। इसे फिर शुरू करने के लिए एक्सेसिबिलिटी सेटिंग्स खोलकर FocusUp को बंद कर पुनः चालू करें।</string>
+    <string name="shield_paused_title">शील्ड अस्थायी रूप से रुकी है</string>
+    <string name="shield_paused_desc">जब तक आप सुरक्षा फिर से शुरू न करें, गैर-कठोर ब्लॉक रुके रहेंगे।</string>
+    <string name="shield_resume_btn">सुरक्षा पुनः शुरू करें</string>
+    <string name="shield_manage_title">डिजिटल शील्ड प्रबंधित करें</string>
+    <string name="shield_manage_desc">FocusUp सीमाएँ लागू करने के लिए Android एक्सेसिबिलिटी का उपयोग करता है। आप यहाँ गैर-कठोर सुरक्षा अस्थायी रूप से रोक सकते हैं या Android सेटिंग्स में सेवा बंद कर सकते हैं।</string>
+    <string name="shield_pause_temp_btn">अस्थायी रूप से रोकें</string>
+    <string name="shield_open_a11y_settings">एक्सेसिबिलिटी सेटिंग्स खोलें</string>
+    <string name="disclosure_restricted_note">Android 13–16 पर सीधे इंस्टॉल की गई परीक्षण APK में \"Restricted setting\" दिख सकता है। पहले ऐप जानकारी खोलें, 3-डॉट मेनू में \"Allow restricted settings\" चुनें, फिर FocusUp चालू करें।</string>
+    <string name="disclosure_open_app_info">ऐप जानकारी खोलें</string>
+    <string name="allowlist_review_title_fmt">%1$s पहुँच की समीक्षा करें</string>
+    <string name="allowlist_review_empty_desc">इस मोड के लिए पूर्व-चयनित कोई भी ऐप आपके फ़ोन में इंस्टॉल नहीं है। कम से कम एक ऐप जोड़े बिना इसे शुरू करने से अन्य सभी ऐप्स अवरुद्ध हो सकते हैं।</string>
+    <string name="allowlist_review_ready_desc">इस मोड के दौरान केवल नीचे दिए अनुमत ऐप्स और आवश्यक फ़ोन सेवाएँ खुली रहेंगी।</string>
+    <string name="allowlist_installed_label">इंस्टॉल और उपलब्ध:</string>
+    <string name="allowlist_missing_label">डिवाइस पर इंस्टॉल नहीं:</string>
+    <string name="allowlist_system_label">सुरक्षित आवश्यक सेवाएँ: फ़ोन, सेटिंग्स, कीबोर्ड, लॉन्चर और FocusUp</string>
+    <string name="allowlist_pick_apps_cta">इंस्टॉल किए गए ऐप्स चुनें</string>
+    <string name="allowlist_confirm_start_cta">पुष्टि करें व मोड शुरू करें</string>
+    <string name="modes_switch_title">सक्रिय सत्र बदलें?</string>
+    <string name="modes_switch_desc_fmt">वर्तमान सत्र समाप्त कर %1$s (%2$d मिनट) शुरू करें?</string>
+    <string name="modes_switch_confirm">अभी बदलें</string>
+    <string name="modes_strict_switch_desc_fmt">कठोर संकल्प सक्रिय है। %1$s (%2$d मिनट) पर स्विच करने के लिए 10-सेकंड की प्रतीक्षा पूरी करें।</string>
+    <string name="modes_kids_locked_notice">किड्स मोड सक्रिय है। कृपया अभिभावक क्षेत्र में अनलॉक करें।</string>
+    <string name="focus_stopwatch_title">स्टॉपवॉच</string>
+    <string name="focus_session_label_default">फ़ोकस सत्र</string>
 </resources>

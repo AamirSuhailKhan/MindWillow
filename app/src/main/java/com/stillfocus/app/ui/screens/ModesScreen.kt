@@ -115,10 +115,14 @@ import com.stillfocus.app.ui.components.localizedCategoryName
 import com.stillfocus.app.ui.components.localizedModeName
 import com.stillfocus.app.ui.theme.LocalFocusExtras
 import com.stillfocus.app.ui.theme.modeCardTint
+import com.stillfocus.core.AllowlistValidationReport
 import com.stillfocus.core.MINUTE_MS
 import com.stillfocus.core.ModeCategory
 import com.stillfocus.core.ModeConfig
 import com.stillfocus.core.SessionExitPolicy
+import com.stillfocus.core.StrictExitProof
+import com.stillfocus.core.isStandaloneSessionId
+import com.stillfocus.core.validateAllowlist
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -128,6 +132,13 @@ import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 
+private data class StrictSwitchPrompt(
+    val targetMode: ModeConfig,
+    val sessionId: Long,
+    val issuedAtWallMs: Long,
+    val unlockAtWallMs: Long
+)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ModesScreen(
@@ -135,7 +146,7 @@ fun ModesScreen(
     snap: StoreSnapshot,
     apps: List<InstalledAppInfo>,
     nowTickMs: Long,
-    onActivateMode: (ModeConfig) -> Unit,
+    onActivateMode: (ModeConfig, Boolean, StrictExitProof?) -> Unit,
     onOpenKidsParent: () -> Unit,
     onNotice: (String) -> Unit,
     goalMinutes: Int = snap.dailyGoalMin,
@@ -153,7 +164,16 @@ fun ModesScreen(
     var showCreateCustom by remember { mutableStateOf(false) }
     var showFutureDialog by remember { mutableStateOf(false) }
     var confirmStop by remember { mutableStateOf(false) }
+    var stopIssuedAt by remember { mutableLongStateOf(0L) }
+    var stopSessionId by remember { mutableLongStateOf(0L) }
     var unlockAt by remember { mutableLongStateOf(0L) }
+    var pendingStrictSwitch by remember { mutableStateOf<StrictSwitchPrompt?>(null) }
+    var pendingReplaceMode by remember { mutableStateOf<ModeConfig?>(null) }
+    var pendingAllowlistReview by remember { mutableStateOf<Pair<ModeConfig, AllowlistValidationReport>?>(null) }
+
+    val installedPkgSet = remember(apps) {
+        apps.map { it.pkg }.toSet().takeIf { it.isNotEmpty() }
+    }
 
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now(zone)
@@ -202,7 +222,48 @@ fun ModesScreen(
     }
 
     val activeState = snap.activeMode
-    val activeModeObj = activeState?.let { st -> snap.modes.firstOrNull { it.id == st.modeId } }
+    val activeModeObj = activeState?.let { st ->
+        if (isStandaloneSessionId(st.modeId)) null else snap.modes.firstOrNull { it.id == st.modeId }
+    }
+
+    fun proceedTransitionAfterAllowlist(mode: ModeConfig) {
+        when {
+            snap.parentConfig.kidsModeActive -> {
+                onNotice(context.getString(R.string.modes_kids_locked_notice))
+                onOpenKidsParent()
+            }
+            snap.isSessionActive() && snap.isStrictActive() -> {
+                val now = System.currentTimeMillis()
+                pendingStrictSwitch = StrictSwitchPrompt(
+                    targetMode = mode,
+                    sessionId = snap.resolvedSessionId() ?: 0L,
+                    issuedAtWallMs = now,
+                    unlockAtWallMs = now + SessionExitPolicy.STRICT_EXIT_DELAY_MS
+                )
+            }
+            snap.isSessionActive() -> {
+                pendingReplaceMode = mode
+            }
+            else -> onActivateMode(mode, false, null)
+        }
+    }
+
+    fun requestActivateMode(mode: ModeConfig) {
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        when {
+            mode.futureScoped -> showFutureDialog = true
+            mode.id == "kids" -> onOpenKidsParent()
+            snap.parentConfig.kidsModeActive -> {
+                onNotice(context.getString(R.string.modes_kids_locked_notice))
+                onOpenKidsParent()
+            }
+            mode.allowlistMode -> {
+                val report = mode.validateAllowlist(installedPkgSet)
+                pendingAllowlistReview = mode to report
+            }
+            else -> proceedTransitionAfterAllowlist(mode)
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -269,8 +330,8 @@ fun ModesScreen(
             }
         }
 
-        // Live Running Mode Banner
-        if (activeState != null && activeModeObj != null) {
+        // Live Running Mode / Timer Banner
+        if (activeState != null) {
             item {
                 val boot = remember { bootCount(context) }
                 val secs = remember(nowTickMs, activeState) {
@@ -281,6 +342,12 @@ fun ModesScreen(
                     }
                     (ms / 1000L).coerceAtLeast(0L)
                 }
+                val bannerTitle = when {
+                    activeModeObj != null -> localizedModeName(activeModeObj)
+                    activeState.clock.stopwatchMode -> "${stringResource(R.string.focus_stopwatch_title)} \u00B7 ${activeState.subject}"
+                    else -> activeState.subject.ifBlank { stringResource(R.string.focus_session_label_default) }
+                }
+                val allowPause = activeModeObj?.allowPauseResume ?: true
                 BotanicalCard(containerColor = extras.matchaSoft) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -294,7 +361,7 @@ fun ModesScreen(
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                             Text(
-                                text = localizedModeName(activeModeObj),
+                                text = bannerTitle,
                                 style = MaterialTheme.typography.titleLarge,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
@@ -314,7 +381,7 @@ fun ModesScreen(
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (activeModeObj.allowPauseResume) {
+                        if (allowPause) {
                             OutlinedButton(
                                 onClick = {
                                     if (activeState.clock.paused) store.resumeActiveModeAsync()
@@ -337,7 +404,10 @@ fun ModesScreen(
                                 if (!snap.isStrictActive()) {
                                     store.finishActiveModeAsync(complete = false)
                                 } else {
-                                    unlockAt = System.currentTimeMillis() + SessionExitPolicy.STRICT_EXIT_DELAY_MS
+                                    val now = System.currentTimeMillis()
+                                    stopIssuedAt = now
+                                    stopSessionId = snap.resolvedSessionId() ?: 0L
+                                    unlockAt = now + SessionExitPolicy.STRICT_EXIT_DELAY_MS
                                     confirmStop = true
                                 }
                             },
@@ -390,14 +460,7 @@ fun ModesScreen(
                         text = stringResource(R.string.focus_cta_main),
                         reduceMotion = reduceMotion,
                         leadingIcon = Icons.Default.PlayArrow,
-                        onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            if (quickStudyMode.hasInvalidEmptyAllowlist()) {
-                                editingMode = quickStudyMode
-                            } else {
-                                onActivateMode(quickStudyMode)
-                            }
-                        }
+                        onClick = { requestActivateMode(quickStudyMode) }
                     )
                 }
             }
@@ -425,17 +488,7 @@ fun ModesScreen(
                             containerColor = bg,
                             contentColor = fg,
                             isActive = isActive,
-                            onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                when {
-                                    mode.id == "kids" -> onOpenKidsParent()
-                                    mode.hasInvalidEmptyAllowlist() -> {
-                                        onNotice(context.getString(R.string.modes_notice_empty_allowlist))
-                                        editingMode = mode
-                                    }
-                                    else -> onActivateMode(mode)
-                                }
-                            },
+                            onClick = { requestActivateMode(mode) },
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -506,18 +559,7 @@ fun ModesScreen(
                 ModeCardRow(
                     mode = mode,
                     isActive = activeState?.modeId == mode.id || (mode.id == "kids" && snap.parentConfig.kidsModeActive),
-                    onActivate = {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        when {
-                            mode.futureScoped -> showFutureDialog = true
-                            mode.id == "kids" -> onOpenKidsParent()
-                            mode.hasInvalidEmptyAllowlist() -> {
-                                onNotice(context.getString(R.string.modes_notice_empty_allowlist))
-                                editingMode = mode
-                            }
-                            else -> onActivateMode(mode)
-                        }
-                    },
+                    onActivate = { requestActivateMode(mode) },
                     onCustomize = {
                         if (mode.futureScoped) showFutureDialog = true
                         else if (mode.id == "kids") onOpenKidsParent()
@@ -585,14 +627,166 @@ fun ModesScreen(
                 TextButton(
                     enabled = waitSecs == 0L,
                     onClick = {
+                        val proof = StrictExitProof(
+                            sessionId = stopSessionId,
+                            issuedAtWallMs = stopIssuedAt,
+                            unlockAtWallMs = unlockAt
+                        )
                         confirmStop = false
-                        store.finishActiveModeAsync(complete = false)
+                        store.finishActiveModeAsync(complete = false, strictExitProof = proof)
                     }
                 ) { Text(stringResource(R.string.focus_end_confirm)) }
             },
             dismissButton = {
                 TextButton(onClick = { confirmStop = false }) {
                     Text(stringResource(R.string.focus_keep_going))
+                }
+            }
+        )
+    }
+
+    pendingStrictSwitch?.let { prompt ->
+        val waitSecs = (((prompt.unlockAtWallMs - nowTickMs) + 999L) / 1000L).coerceAtLeast(0L)
+        val targetName = localizedModeName(prompt.targetMode)
+        AlertDialog(
+            onDismissRequest = { pendingStrictSwitch = null },
+            title = { Text(stringResource(R.string.strict_exit_dialog_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        stringResource(
+                            R.string.modes_strict_switch_desc_fmt,
+                            targetName,
+                            prompt.targetMode.durationMin
+                        )
+                    )
+                    Text(
+                        if (waitSecs > 0L) pluralStringResource(R.plurals.focus_end_dialog_wait_fmt, waitSecs.toInt(), waitSecs.toInt())
+                        else stringResource(R.string.focus_end_dialog_ready),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = waitSecs == 0L,
+                    onClick = {
+                        val proof = StrictExitProof(
+                            sessionId = prompt.sessionId,
+                            issuedAtWallMs = prompt.issuedAtWallMs,
+                            unlockAtWallMs = prompt.unlockAtWallMs
+                        )
+                        pendingStrictSwitch = null
+                        onActivateMode(prompt.targetMode, true, proof)
+                    }
+                ) { Text(stringResource(R.string.modes_switch_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingStrictSwitch = null }) {
+                    Text(stringResource(R.string.focus_keep_going))
+                }
+            }
+        )
+    }
+
+    pendingReplaceMode?.let { target ->
+        val targetName = localizedModeName(target)
+        AlertDialog(
+            onDismissRequest = { pendingReplaceMode = null },
+            title = { Text(stringResource(R.string.modes_switch_title)) },
+            text = {
+                Text(stringResource(R.string.modes_switch_desc_fmt, targetName, target.durationMin))
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingReplaceMode = null
+                        onActivateMode(target, true, null)
+                    }
+                ) { Text(stringResource(R.string.modes_switch_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingReplaceMode = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
+    }
+
+    pendingAllowlistReview?.let { (mode, report) ->
+        val modeName = localizedModeName(mode)
+        val appLabelMap = remember(apps) { apps.associate { it.pkg to it.label } }
+        fun friendlyPkg(pkg: String): String = appLabelMap[pkg] ?: when (pkg) {
+            "com.amazon.kindle" -> "Amazon Kindle"
+            "com.google.android.apps.books" -> "Google Play Books"
+            "com.adobe.reader" -> "Adobe Acrobat"
+            else -> pkg.substringAfterLast('.').replaceFirstChar { it.uppercase() }
+        }
+        AlertDialog(
+            onDismissRequest = { pendingAllowlistReview = null },
+            title = { Text(stringResource(R.string.allowlist_review_title_fmt, modeName)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        stringResource(
+                            if (report.safeToActivate) R.string.allowlist_review_ready_desc
+                            else R.string.allowlist_review_empty_desc
+                        ),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    if (report.installedApprovedApps.isNotEmpty()) {
+                        Text(stringResource(R.string.allowlist_installed_label), style = MaterialTheme.typography.labelMedium)
+                        Text(
+                            report.installedApprovedApps.joinToString(", ") { friendlyPkg(it) },
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    if (report.unavailableApprovedApps.isNotEmpty()) {
+                        Text(stringResource(R.string.allowlist_missing_label), style = MaterialTheme.typography.labelMedium)
+                        Text(
+                            report.unavailableApprovedApps.joinToString(", ") { friendlyPkg(it) },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text(
+                        stringResource(R.string.allowlist_system_label),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            },
+            confirmButton = {
+                if (report.safeToActivate) {
+                    TextButton(
+                        onClick = {
+                            pendingAllowlistReview = null
+                            proceedTransitionAfterAllowlist(mode)
+                        }
+                    ) { Text(stringResource(R.string.allowlist_confirm_start_cta)) }
+                } else {
+                    TextButton(
+                        onClick = {
+                            pendingAllowlistReview = null
+                            editingMode = mode
+                        }
+                    ) { Text(stringResource(R.string.allowlist_pick_apps_cta)) }
+                }
+            },
+            dismissButton = {
+                Row {
+                    if (report.safeToActivate) {
+                        TextButton(
+                            onClick = {
+                                pendingAllowlistReview = null
+                                editingMode = mode
+                            }
+                        ) { Text(stringResource(R.string.allowlist_pick_apps_cta)) }
+                    }
+                    TextButton(onClick = { pendingAllowlistReview = null }) {
+                        Text(stringResource(R.string.cancel))
+                    }
                 }
             }
         )

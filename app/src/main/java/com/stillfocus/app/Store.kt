@@ -16,6 +16,7 @@ import android.view.inputmethod.InputMethodManager
 import androidx.core.content.edit
 import androidx.core.database.sqlite.transaction
 import com.stillfocus.core.ActiveModeClock
+import com.stillfocus.core.ActiveSessionDescriptor
 import com.stillfocus.core.DomainCategory
 import com.stillfocus.core.FocusClock
 import com.stillfocus.core.KidsPolicyConfig
@@ -23,14 +24,23 @@ import com.stillfocus.core.MINUTE_MS
 import com.stillfocus.core.ModeCatalog
 import com.stillfocus.core.ModeCategory
 import com.stillfocus.core.ModeConfig
+import com.stillfocus.core.STANDALONE_BREAK_ID
+import com.stillfocus.core.STANDALONE_FOCUS_ID
+import com.stillfocus.core.STANDALONE_STOPWATCH_ID
 import com.stillfocus.core.Schedule
 import com.stillfocus.core.SessionExitPolicy
+import com.stillfocus.core.SessionTransitionPolicy
+import com.stillfocus.core.StrictExitProof
+import com.stillfocus.core.TransitionAction
+import com.stillfocus.core.TransitionRequest
+import com.stillfocus.core.TransitionResult
 import com.stillfocus.core.UserAgeContext
 import com.stillfocus.core.YOUTUBE_KIDS_PKG
 import com.stillfocus.core.YouTubeRuleKind
 import com.stillfocus.core.YouTubeStudyItem
 import com.stillfocus.core.calculateStreak
 import com.stillfocus.core.gardenSummary
+import com.stillfocus.core.isStandaloneSessionId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -68,7 +78,8 @@ data class Session(
 data class ActiveModeState(
     val modeId: String,
     val clock: ActiveModeClock,
-    val subject: String
+    val subject: String,
+    val strict: Boolean = false
 )
 
 data class Task(
@@ -196,6 +207,7 @@ data class StoreSnapshot(
     val dailyGoalMin: Int = 120,
     val cachedSubscriptionUntilMs: Long = 0L,
     val vaultHealthy: Boolean = true,
+    val activeSessionId: Long? = null,
     val lastNaturalFocusEventId: Long = 0L,
     val lastNaturalFocusSubject: String? = null,
     val revision: Int = 0
@@ -217,9 +229,15 @@ data class StoreSnapshot(
     fun isPaused(): Boolean = activeMode?.clock?.paused == true
     fun isStopwatch(): Boolean = activeMode?.clock?.stopwatchMode == true
     fun isStrictActive(): Boolean {
-        val modeStrict = activeMode?.let { am -> modes.firstOrNull { it.id == am.modeId }?.strictMode } ?: false
-        return modeStrict || active?.strict == true
+        val amStrict = activeMode?.strict == true
+        val modeStrict = activeMode?.let { am ->
+            if (isStandaloneSessionId(am.modeId)) false
+            else modes.firstOrNull { it.id == am.modeId }?.strictMode
+        } ?: false
+        return amStrict || modeStrict || active?.strict == true
     }
+
+    fun resolvedSessionId(): Long? = activeSessionId ?: active?.id ?: activeMode?.clock?.startWall
 }
 
 fun daysFromMask(mask: Int): Set<DayOfWeek> =
@@ -230,7 +248,7 @@ fun maskFromDays(days: Set<DayOfWeek>): Int =
 
 fun bootCount(c: Context): Int = Settings.Global.getInt(c.contentResolver, Settings.Global.BOOT_COUNT, -1)
 
-class Store private constructor(context: Context) : SQLiteOpenHelper(context.applicationContext, "stillfocus.db", null, 5) {
+class Store private constructor(context: Context) : SQLiteOpenHelper(context.applicationContext, "stillfocus.db", null, 6) {
     private val appContext: Context = context.applicationContext
     val prefs: SharedPreferences = appContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
     val vault: SecureVault by lazy { SecureVault(appContext, prefs) }
@@ -332,7 +350,21 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                 }
             }
         }
+        if (oldVersion < 6) {
+            if (!hasColumn(db, "active_mode", "strict")) {
+                db.execSQL("ALTER TABLE active_mode ADD COLUMN strict INTEGER NOT NULL DEFAULT 0")
+            }
+        }
     }
+
+    private fun hasColumn(db: SQLiteDatabase, table: String, column: String): Boolean =
+        db.rawQuery("PRAGMA table_info($table)", null).use { c ->
+            val nameIdx = c.getColumnIndex("name")
+            while (c.moveToNext()) {
+                if (nameIdx >= 0 && c.getString(nameIdx) == column) return@use true
+            }
+            false
+        }
 
     private fun createV2Tables(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE IF NOT EXISTS exams(id INTEGER PRIMARY KEY AUTOINCREMENT,title TEXT NOT NULL,subject TEXT NOT NULL,exam_date TEXT NOT NULL)")
@@ -358,7 +390,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                 "id INTEGER PRIMARY KEY CHECK(id=1),mode_id TEXT NOT NULL,start_wall INTEGER NOT NULL,start_elapsed INTEGER NOT NULL," +
                 "duration_ms INTEGER NOT NULL,boot_count INTEGER NOT NULL,paused INTEGER NOT NULL DEFAULT 0," +
                 "paused_at_elapsed INTEGER NOT NULL DEFAULT 0,accumulated_pause_ms INTEGER NOT NULL DEFAULT 0," +
-                "stopwatch INTEGER NOT NULL DEFAULT 0,subject TEXT NOT NULL DEFAULT 'General')"
+                "stopwatch INTEGER NOT NULL DEFAULT 0,subject TEXT NOT NULL DEFAULT 'General',strict INTEGER NOT NULL DEFAULT 0)"
         )
         db.execSQL(
             "CREATE TABLE IF NOT EXISTS parent_config(" +
@@ -487,6 +519,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
             dailyGoalMin = prefs.getInt("goal", 120),
             cachedSubscriptionUntilMs = vault.readCachedSubscriptionUntil(),
             vaultHealthy = vault.isHealthy(),
+            activeSessionId = currentActive?.id ?: currentActiveMode?.clock?.startWall,
             lastNaturalFocusEventId = lastNaturalFocusEventId,
             lastNaturalFocusSubject = lastNaturalFocusSubject,
             revision = _snapshot.value.revision + 1
@@ -533,27 +566,68 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
     }
 
     @Synchronized
+    private fun readActiveModeStateRaw(): ActiveModeState? =
+        readableDatabase.rawQuery(
+            "SELECT mode_id,start_wall,start_elapsed,duration_ms,boot_count,paused,paused_at_elapsed,accumulated_pause_ms,stopwatch,subject,strict FROM active_mode WHERE id=1",
+            null
+        ).use {
+            if (!it.moveToFirst()) null else ActiveModeState(
+                modeId = it.getString(0),
+                clock = ActiveModeClock(
+                    startWall = it.getLong(1),
+                    startElapsed = it.getLong(2),
+                    durationMs = it.getLong(3),
+                    bootCount = it.getInt(4),
+                    paused = it.getInt(5) == 1,
+                    pausedAtElapsed = it.getLong(6),
+                    accumulatedPauseMs = it.getLong(7),
+                    stopwatchMode = it.getInt(8) == 1
+                ),
+                subject = it.getString(9),
+                strict = it.getInt(10) == 1
+            )
+        }
+
+    fun installedUserPackageSet(): Set<String>? =
+        _installedApps.value.map { it.pkg }.toSet().takeIf { it.isNotEmpty() }
+
+    @Synchronized
+    fun currentActiveSessionDescriptor(): ActiveSessionDescriptor? {
+        val openSession = readableDatabase.rawQuery("SELECT * FROM sessions WHERE finished IS NULL", null).use {
+            if (it.moveToFirst()) it.session() else null
+        }
+        val curMode = readActiveModeStateRaw()
+        val pc = parentConfig()
+        if (pc.kidsModeActive) {
+            return ActiveSessionDescriptor(
+                sessionId = openSession?.id ?: curMode?.clock?.startWall ?: -1L,
+                modeId = "kids",
+                strict = true,
+                kidsLocked = true,
+                allowPauseResume = false
+            )
+        }
+        if (openSession == null && curMode == null) return null
+        val modeObj = curMode?.let { cm ->
+            if (isStandaloneSessionId(cm.modeId)) null else modes().firstOrNull { it.id == cm.modeId }
+        }
+        val strict = curMode?.strict == true || modeObj?.strictMode == true || openSession?.strict == true
+        return ActiveSessionDescriptor(
+            sessionId = openSession?.id ?: curMode?.clock?.startWall ?: -1L,
+            modeId = curMode?.modeId,
+            strict = strict,
+            kidsLocked = false,
+            allowPauseResume = modeObj?.allowPauseResume ?: true
+        )
+    }
+
+    @Synchronized
     fun active(): Session? {
         val s = readableDatabase.rawQuery("SELECT * FROM sessions WHERE finished IS NULL", null).use {
             if (it.moveToFirst()) it.session() else null
         } ?: return null
 
-        val amState = readableDatabase.rawQuery(
-            "SELECT paused, paused_at_elapsed, accumulated_pause_ms, stopwatch, duration_ms, start_wall, start_elapsed, boot_count FROM active_mode WHERE id=1",
-            null
-        ).use {
-            if (!it.moveToFirst()) null else ActiveModeClock(
-                startWall = it.getLong(5),
-                startElapsed = it.getLong(6),
-                durationMs = it.getLong(4),
-                bootCount = it.getInt(7),
-                paused = it.getInt(0) == 1,
-                pausedAtElapsed = it.getLong(1),
-                accumulatedPauseMs = it.getLong(2),
-                stopwatchMode = it.getInt(3) == 1
-            )
-        }
-
+        val amState = readActiveModeStateRaw()?.clock
         if (amState != null) {
             if (!amState.stopwatchMode && !amState.paused &&
                 amState.remaining(System.currentTimeMillis(), SystemClock.elapsedRealtime(), bootCount(appContext)) == 0L
@@ -586,82 +660,149 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
     )
 
     @Synchronized
+    fun tryStartStandaloneTimerLocked(
+        minutes: Int,
+        subject: String,
+        strict: Boolean,
+        premium: Boolean = false,
+        kind: String = "focus",
+        stopwatchMode: Boolean = false,
+        replaceActiveConfirmed: Boolean = false,
+        strictExitProof: StrictExitProof? = null,
+        caregiverAuthenticated: Boolean = false
+    ): TransitionResult {
+        if (minutes !in 1..720) return TransitionResult.ModeNotFound
+        active()
+        activeModeState()
+        val nowWall = System.currentTimeMillis()
+        val activeDesc = currentActiveSessionDescriptor()
+        val decision = SessionTransitionPolicy.evaluate(
+            TransitionRequest(
+                action = TransitionAction.START_STANDALONE,
+                activeSession = activeDesc,
+                caregiverAuthenticated = caregiverAuthenticated,
+                replaceActiveConfirmed = replaceActiveConfirmed,
+                strictExitProof = strictExitProof,
+                nowWallMs = nowWall
+            )
+        )
+        if (decision != TransitionResult.Allowed) return decision
+
+        if (activeDesc != null) {
+            finishActiveModeLocked(complete = false)
+        }
+        if (kind == "focus") {
+            AppRuntimeState.isShieldTemporarilyPaused = false
+        }
+
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val boot = bootCount(appContext)
+        val cleanSubject = subject.trim().ifBlank { "General" }.take(60)
+        val sessionDurMs = if (stopwatchMode) 720 * MINUTE_MS else minutes * MINUTE_MS
+        val standaloneId = when {
+            kind == "break" -> STANDALONE_BREAK_ID
+            stopwatchMode -> STANDALONE_STOPWATCH_ID
+            else -> STANDALONE_FOCUS_ID
+        }
+
+        var inserted = false
+        writableDatabase.transaction {
+            delete("active_mode", null, null)
+            val rowId = insert(
+                "sessions",
+                null,
+                ContentValues().apply {
+                    put("start", nowWall)
+                    put("elapsed", nowElapsed)
+                    put("duration", sessionDurMs)
+                    put("boot", boot)
+                    put("subject", cleanSubject)
+                    put("strict", if (strict) 1 else 0)
+                    put("premium", if (premium) 1 else 0)
+                    put("kind", kind)
+                }
+            )
+            if (rowId != -1L) {
+                if (kind == "focus") {
+                    insertWithOnConflict(
+                        "active_mode",
+                        null,
+                        ContentValues().apply {
+                            put("id", 1)
+                            put("mode_id", standaloneId)
+                            put("start_wall", nowWall)
+                            put("start_elapsed", nowElapsed)
+                            put("duration_ms", sessionDurMs)
+                            put("boot_count", boot)
+                            put("paused", 0)
+                            put("paused_at_elapsed", 0L)
+                            put("accumulated_pause_ms", 0L)
+                            put("stopwatch", if (stopwatchMode) 1 else 0)
+                            put("subject", cleanSubject)
+                            put("strict", if (strict) 1 else 0)
+                        },
+                        SQLiteDatabase.CONFLICT_REPLACE
+                    )
+                }
+                inserted = true
+            }
+        }
+        if (!inserted) return TransitionResult.ModeNotFound
+        if (!stopwatchMode) {
+            FocusScheduler.scheduleCompletion(appContext, sessionDurMs)
+        } else {
+            FocusScheduler.cancelCompletion(appContext)
+        }
+        emitSnapshot()
+        return TransitionResult.Allowed
+    }
+
+    @Synchronized
     fun start(
         minutes: Int,
         subject: String,
         strict: Boolean,
         premium: Boolean,
         kind: String = "focus"
-    ): Boolean {
-        if (active() != null || activeModeState() != null || minutes !in 1..720) return false
+    ): Boolean = tryStartStandaloneTimerLocked(
+        minutes = minutes,
+        subject = subject,
+        strict = strict,
+        premium = premium,
+        kind = kind
+    ) == TransitionResult.Allowed
+
+    @Synchronized
+    fun tryFinishActiveLocked(
+        complete: Boolean = false,
+        strictExitProof: StrictExitProof? = null,
+        caregiverAuthenticated: Boolean = false
+    ): TransitionResult {
         val nowWall = System.currentTimeMillis()
-        val nowElapsed = SystemClock.elapsedRealtime()
-        val boot = bootCount(appContext)
-        val cleanSubject = subject.trim().ifBlank { "General" }.take(60)
-        val rowId = writableDatabase.insert(
-            "sessions",
-            null,
-            ContentValues().apply {
-                put("start", nowWall)
-                put("elapsed", nowElapsed)
-                put("duration", minutes * MINUTE_MS)
-                put("boot", boot)
-                put("subject", cleanSubject)
-                put("strict", if (strict) 1 else 0)
-                put("premium", if (premium) 1 else 0)
-                put("kind", kind)
-            }
-        )
-        if (rowId != -1L) {
-            if (kind == "focus") {
-                val modeId = if (premium) "deep_focus" else "study"
-                writableDatabase.insertWithOnConflict(
-                    "active_mode",
-                    null,
-                    ContentValues().apply {
-                        put("id", 1)
-                        put("mode_id", modeId)
-                        put("start_wall", nowWall)
-                        put("start_elapsed", nowElapsed)
-                        put("duration_ms", minutes * MINUTE_MS)
-                        put("boot_count", boot)
-                        put("paused", 0)
-                        put("paused_at_elapsed", 0L)
-                        put("accumulated_pause_ms", 0L)
-                        put("stopwatch", 0)
-                        put("subject", cleanSubject)
-                    },
-                    SQLiteDatabase.CONFLICT_REPLACE
+        val activeDesc = currentActiveSessionDescriptor()
+        if (!complete && activeDesc != null) {
+            val check = SessionTransitionPolicy.evaluate(
+                TransitionRequest(
+                    action = TransitionAction.FINISH_EARLY,
+                    activeSession = activeDesc,
+                    caregiverAuthenticated = caregiverAuthenticated,
+                    strictExitProof = strictExitProof,
+                    nowWallMs = nowWall
                 )
-                val targetMode = modes().firstOrNull { it.id == modeId }
-                if (targetMode?.dndSuggested == true && prefs.getBoolean("dnd_auto", false)) {
-                    DndHelper.applyFocusDnd(appContext, this, true)
-                }
-            }
-            FocusScheduler.scheduleCompletion(appContext, minutes * MINUTE_MS)
-            emitSnapshot()
-            return true
+            )
+            if (check != TransitionResult.Allowed) return check
         }
-        return false
+        finishActiveModeLocked(complete)
+        return TransitionResult.Allowed
     }
 
     @Synchronized
     fun finish(s: Session, complete: Boolean = false) {
-        val amState = readableDatabase.rawQuery(
-            "SELECT start_wall,start_elapsed,duration_ms,boot_count,paused,paused_at_elapsed,accumulated_pause_ms,stopwatch FROM active_mode WHERE id=1",
-            null
-        ).use {
-            if (!it.moveToFirst()) null else ActiveModeClock(
-                startWall = it.getLong(0),
-                startElapsed = it.getLong(1),
-                durationMs = it.getLong(2),
-                bootCount = it.getInt(3),
-                paused = it.getInt(4) == 1,
-                pausedAtElapsed = it.getLong(5),
-                accumulatedPauseMs = it.getLong(6),
-                stopwatchMode = it.getInt(7) == 1
-            )
+        if (!complete && s.strict) {
+            // Early termination of a strict session must pass a verified StrictExitProof
+            return
         }
+        val amState = readActiveModeStateRaw()?.clock
         val now = System.currentTimeMillis()
         val nowElapsed = SystemClock.elapsedRealtime()
         val boot = bootCount(appContext)
@@ -695,32 +836,23 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         emitSnapshot()
     }
 
-    fun finishAsync(s: Session) {
-        ioScope.launch { finish(s, complete = false) }
+    fun finishAsync(
+        s: Session,
+        strictExitProof: StrictExitProof? = null,
+        caregiverAuthenticated: Boolean = false
+    ) {
+        ioScope.launch {
+            if (!s.strict) {
+                finish(s, complete = false)
+            } else {
+                tryFinishActiveLocked(complete = false, strictExitProof = strictExitProof, caregiverAuthenticated = caregiverAuthenticated)
+            }
+        }
     }
 
     @Synchronized
     fun activeModeState(): ActiveModeState? {
-        val state = readableDatabase.rawQuery(
-            "SELECT mode_id,start_wall,start_elapsed,duration_ms,boot_count,paused,paused_at_elapsed,accumulated_pause_ms,stopwatch,subject FROM active_mode WHERE id=1",
-            null
-        ).use {
-            if (!it.moveToFirst()) return null
-            ActiveModeState(
-                modeId = it.getString(0),
-                clock = ActiveModeClock(
-                    startWall = it.getLong(1),
-                    startElapsed = it.getLong(2),
-                    durationMs = it.getLong(3),
-                    bootCount = it.getInt(4),
-                    paused = it.getInt(5) == 1,
-                    pausedAtElapsed = it.getLong(6),
-                    accumulatedPauseMs = it.getLong(7),
-                    stopwatchMode = it.getInt(8) == 1
-                ),
-                subject = it.getString(9)
-            )
-        }
+        val state = readActiveModeStateRaw() ?: return null
         if (!state.clock.stopwatchMode &&
             state.clock.remaining(System.currentTimeMillis(), SystemClock.elapsedRealtime(), bootCount(appContext)) == 0L
         ) {
@@ -735,33 +867,70 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         subject: String = "General",
         durationMinOverride: Int? = null,
         stopwatchMode: Boolean = false,
-        strictOverride: Boolean? = null
+        strictOverride: Boolean? = null,
+        replaceActiveConfirmed: Boolean = false,
+        strictExitProof: StrictExitProof? = null,
+        caregiverAuthenticated: Boolean = false,
+        onResult: ((TransitionResult) -> Unit)? = null
     ) {
-        ioScope.launch { startModeLocked(modeId, subject, durationMinOverride, stopwatchMode, strictOverride) }
+        ioScope.launch {
+            val res = tryStartModeLocked(
+                modeId = modeId,
+                subject = subject,
+                durationMinOverride = durationMinOverride,
+                stopwatchMode = stopwatchMode,
+                strictOverride = strictOverride,
+                replaceActiveConfirmed = replaceActiveConfirmed,
+                strictExitProof = strictExitProof,
+                caregiverAuthenticated = caregiverAuthenticated
+            )
+            onResult?.invoke(res)
+        }
     }
 
     @Synchronized
-    fun startModeLocked(
+    fun tryStartModeLocked(
         modeId: String,
         subject: String = "General",
         durationMinOverride: Int? = null,
         stopwatchMode: Boolean = false,
-        strictOverride: Boolean? = null
-    ): Boolean {
-        val rawMode = modes().firstOrNull { it.id == modeId } ?: return false
-        if (rawMode.futureScoped) return false
+        strictOverride: Boolean? = null,
+        replaceActiveConfirmed: Boolean = false,
+        strictExitProof: StrictExitProof? = null,
+        caregiverAuthenticated: Boolean = false,
+        installedPackagesOverride: Set<String>? = installedUserPackageSet()
+    ): TransitionResult {
+        val rawMode = modes().firstOrNull { it.id == modeId } ?: return TransitionResult.ModeNotFound
+        active()
+        activeModeState()
+        val nowWall = System.currentTimeMillis()
+        val activeDesc = currentActiveSessionDescriptor()
+        val action = if (activeDesc != null) TransitionAction.SWITCH_MODE else TransitionAction.START_MODE
+        val policyResult = SessionTransitionPolicy.evaluate(
+            TransitionRequest(
+                action = action,
+                targetMode = rawMode,
+                activeSession = activeDesc,
+                caregiverAuthenticated = caregiverAuthenticated,
+                replaceActiveConfirmed = replaceActiveConfirmed,
+                strictExitProof = strictExitProof,
+                installedUserPackages = installedPackagesOverride,
+                nowWallMs = nowWall
+            )
+        )
+        if (policyResult != TransitionResult.Allowed) return policyResult
+
         val mode = rawMode.sanitizeForSave()
-        if (readableDatabase.rawQuery("SELECT 1 FROM active_mode WHERE id=1", null).use { it.moveToFirst() } ||
-            readableDatabase.rawQuery("SELECT 1 FROM sessions WHERE finished IS NULL", null).use { it.moveToFirst() }
-        ) {
+        if (activeDesc != null) {
             finishActiveModeLocked(complete = false)
         }
+        AppRuntimeState.isShieldTemporarilyPaused = false
         val minutes = (durationMinOverride ?: mode.durationMin).coerceIn(1, 720)
-        val nowWall = System.currentTimeMillis()
         val nowElapsed = SystemClock.elapsedRealtime()
         val boot = bootCount(appContext)
         val cleanSubject = subject.trim().ifBlank { "General" }.take(60)
         val durationMs = minutes * MINUTE_MS
+        val effectiveStrict = strictOverride ?: mode.strictMode
         writableDatabase.transaction {
             delete("active_mode", null, null)
             insertWithOnConflict(
@@ -779,26 +948,27 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                     put("accumulated_pause_ms", 0L)
                     put("stopwatch", if (stopwatchMode) 1 else 0)
                     put("subject", cleanSubject)
+                    put("strict", if (effectiveStrict) 1 else 0)
                 },
                 SQLiteDatabase.CONFLICT_REPLACE
             )
-        }
-        if (modeId != "kids") {
-            val focusDur = if (stopwatchMode) 720 * MINUTE_MS else durationMs
-            writableDatabase.insert(
-                "sessions",
-                null,
-                ContentValues().apply {
-                    put("start", nowWall)
-                    put("elapsed", nowElapsed)
-                    put("duration", focusDur)
-                    put("boot", boot)
-                    put("subject", cleanSubject)
-                    put("strict", if (strictOverride ?: mode.strictMode) 1 else 0)
-                    put("premium", 0)
-                    put("kind", "focus")
-                }
-            )
+            if (modeId != "kids") {
+                val focusDur = if (stopwatchMode) 720 * MINUTE_MS else durationMs
+                insert(
+                    "sessions",
+                    null,
+                    ContentValues().apply {
+                        put("start", nowWall)
+                        put("elapsed", nowElapsed)
+                        put("duration", focusDur)
+                        put("boot", boot)
+                        put("subject", cleanSubject)
+                        put("strict", if (effectiveStrict) 1 else 0)
+                        put("premium", 0)
+                        put("kind", "focus")
+                    }
+                )
+            }
         }
         if (!stopwatchMode) {
             FocusScheduler.scheduleCompletion(appContext, durationMs)
@@ -809,22 +979,45 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
             DndHelper.applyFocusDnd(appContext, this, true)
         }
         emitSnapshot()
-        return true
-    }
-
-    fun pauseActiveModeAsync() {
-        ioScope.launch { pauseOrResumeActiveModeLocked(pause = true) }
-    }
-
-    fun resumeActiveModeAsync() {
-        ioScope.launch { pauseOrResumeActiveModeLocked(pause = false) }
+        return TransitionResult.Allowed
     }
 
     @Synchronized
-    private fun pauseOrResumeActiveModeLocked(pause: Boolean) {
-        val cur = activeModeState() ?: return
-        val mode = modes().firstOrNull { it.id == cur.modeId }
-        if (mode != null && !mode.allowPauseResume) return
+    fun startModeLocked(
+        modeId: String,
+        subject: String = "General",
+        durationMinOverride: Int? = null,
+        stopwatchMode: Boolean = false,
+        strictOverride: Boolean? = null
+    ): Boolean = tryStartModeLocked(
+        modeId = modeId,
+        subject = subject,
+        durationMinOverride = durationMinOverride,
+        stopwatchMode = stopwatchMode,
+        strictOverride = strictOverride
+    ) == TransitionResult.Allowed
+
+    fun pauseActiveModeAsync(caregiverAuthenticated: Boolean = false) {
+        ioScope.launch { pauseOrResumeActiveModeLocked(pause = true, caregiverAuthenticated = caregiverAuthenticated) }
+    }
+
+    fun resumeActiveModeAsync(caregiverAuthenticated: Boolean = false) {
+        ioScope.launch { pauseOrResumeActiveModeLocked(pause = false, caregiverAuthenticated = caregiverAuthenticated) }
+    }
+
+    @Synchronized
+    private fun pauseOrResumeActiveModeLocked(pause: Boolean, caregiverAuthenticated: Boolean = false): TransitionResult {
+        val cur = activeModeState() ?: return TransitionResult.Allowed
+        val activeDesc = currentActiveSessionDescriptor()
+        val check = SessionTransitionPolicy.evaluate(
+            TransitionRequest(
+                action = TransitionAction.PAUSE_RESUME,
+                activeSession = activeDesc,
+                caregiverAuthenticated = caregiverAuthenticated
+            )
+        )
+        if (check != TransitionResult.Allowed) return check
+        val mode = if (isStandaloneSessionId(cur.modeId)) null else modes().firstOrNull { it.id == cur.modeId }
         val nowElapsed = SystemClock.elapsedRealtime()
         val updated = if (pause) cur.clock.pause(nowElapsed) else cur.clock.resume(nowElapsed)
         writableDatabase.update(
@@ -850,33 +1043,26 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
             }
         }
         emitSnapshot()
+        return TransitionResult.Allowed
     }
 
-    fun finishActiveModeAsync(complete: Boolean = false) {
-        ioScope.launch { finishActiveModeLocked(complete) }
+    fun finishActiveModeAsync(
+        complete: Boolean = false,
+        strictExitProof: StrictExitProof? = null,
+        caregiverAuthenticated: Boolean = false
+    ) {
+        ioScope.launch {
+            tryFinishActiveLocked(
+                complete = complete,
+                strictExitProof = strictExitProof,
+                caregiverAuthenticated = caregiverAuthenticated
+            )
+        }
     }
 
     @Synchronized
     fun reconcileBackgroundLifecycleLocked(ctx: Context) {
-        val curMode = readableDatabase.rawQuery(
-            "SELECT mode_id,start_wall,start_elapsed,duration_ms,boot_count,paused,paused_at_elapsed,accumulated_pause_ms,stopwatch,subject FROM active_mode WHERE id=1",
-            null
-        ).use {
-            if (!it.moveToFirst()) null else ActiveModeState(
-                modeId = it.getString(0),
-                clock = ActiveModeClock(
-                    startWall = it.getLong(1),
-                    startElapsed = it.getLong(2),
-                    durationMs = it.getLong(3),
-                    bootCount = it.getInt(4),
-                    paused = it.getInt(5) == 1,
-                    pausedAtElapsed = it.getLong(6),
-                    accumulatedPauseMs = it.getLong(7),
-                    stopwatchMode = it.getInt(8) == 1
-                ),
-                subject = it.getString(9)
-            )
-        }
+        val curMode = readActiveModeStateRaw()
         val openSession = readableDatabase.rawQuery("SELECT * FROM sessions WHERE finished IS NULL", null).use {
             if (it.moveToFirst()) it.session() else null
         }
@@ -896,7 +1082,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                 emitSnapshot()
                 return
             }
-            val wasFocus = curMode.modeId != "kids"
+            val wasFocus = curMode.modeId != "kids" && curMode.modeId != STANDALONE_BREAK_ID
             val subj = curMode.subject
             finishActiveModeLocked(complete = true)
             if (wasFocus) {
@@ -907,7 +1093,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                     localized.getString(R.string.focus_complete_desc_fmt, subj)
                 )
                 if (prefs.getBoolean("pomodoro_cycle", false)) {
-                    start(5, "Break", strict = false, premium = false, kind = "break")
+                    tryStartStandaloneTimerLocked(5, localized.getString(R.string.focus_break_label), strict = false, premium = false, kind = "break")
                 }
             }
             return
@@ -931,7 +1117,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                     localized.getString(R.string.focus_complete_desc_fmt, subj)
                 )
                 if (prefs.getBoolean("pomodoro_cycle", false)) {
-                    start(5, "Break", strict = false, premium = false, kind = "break")
+                    tryStartStandaloneTimerLocked(5, localized.getString(R.string.focus_break_label), strict = false, premium = false, kind = "break")
                 }
             }
         } else {
@@ -941,25 +1127,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
 
     @Synchronized
     private fun finishActiveModeLocked(complete: Boolean) {
-        val state = readableDatabase.rawQuery(
-            "SELECT mode_id,start_wall,start_elapsed,duration_ms,boot_count,paused,paused_at_elapsed,accumulated_pause_ms,stopwatch,subject FROM active_mode WHERE id=1",
-            null
-        ).use {
-            if (!it.moveToFirst()) null else ActiveModeState(
-                modeId = it.getString(0),
-                clock = ActiveModeClock(
-                    startWall = it.getLong(1),
-                    startElapsed = it.getLong(2),
-                    durationMs = it.getLong(3),
-                    bootCount = it.getInt(4),
-                    paused = it.getInt(5) == 1,
-                    pausedAtElapsed = it.getLong(6),
-                    accumulatedPauseMs = it.getLong(7),
-                    stopwatchMode = it.getInt(8) == 1
-                ),
-                subject = it.getString(9)
-            )
-        }
+        val state = readActiveModeStateRaw()
         writableDatabase.delete("active_mode", null, null)
         val openSession = readableDatabase.rawQuery("SELECT * FROM sessions WHERE finished IS NULL", null).use {
             if (it.moveToFirst()) it.session() else null

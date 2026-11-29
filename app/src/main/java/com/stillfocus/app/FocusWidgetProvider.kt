@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
 import com.stillfocus.core.MINUTE_MS
+import com.stillfocus.core.isStandaloneSessionId
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -39,11 +40,12 @@ class FocusWidgetProvider : AppWidgetProvider() {
             val activeMode = snap.activeMode
             val summary = when {
                 activeMode != null -> {
-                    val modeObj = snap.modes.firstOrNull { it.id == activeMode.modeId }
-                    val modeName = if (modeObj != null) {
-                        LocaleHelper.localizedModeName(localized, modeObj)
-                    } else {
-                        localized.getString(R.string.focus_headline_running)
+                    val modeObj = if (isStandaloneSessionId(activeMode.modeId)) null
+                    else snap.modes.firstOrNull { it.id == activeMode.modeId }
+                    val modeName = when {
+                        modeObj != null -> LocaleHelper.localizedModeName(localized, modeObj)
+                        activeMode.clock.stopwatchMode -> localized.getString(R.string.focus_stopwatch_title)
+                        else -> activeMode.subject.ifBlank { localized.getString(R.string.focus_session_label_default) }
                     }
                     if (activeMode.clock.paused) {
                         localized.getString(R.string.widget_paused_fmt, modeName)

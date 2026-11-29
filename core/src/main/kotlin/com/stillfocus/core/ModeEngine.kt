@@ -244,7 +244,8 @@ data class PolicyContext(
     val enabledBrowserCategories: Set<DomainCategory> = emptySet(),
     val approvedYouTubeItems: List<YouTubeStudyItem> = emptyList(),
     val blockYouTubeHomeRecommendations: Boolean = false,
-    val blockYouTubeComments: Boolean = false
+    val blockYouTubeComments: Boolean = false,
+    val installedUserPackages: Set<String>? = null
 )
 
 data class PolicyDecision(
@@ -773,7 +774,7 @@ object ModePolicyEngine {
 
         // App-level block evaluation across active modes + legacy settings
         for (mode in activeModes) {
-            if (mode.hasInvalidEmptyAllowlist()) continue
+            if (!mode.validateAllowlist(ctx.installedUserPackages).safeToActivate) continue
             val blockedByMode = if (mode.allowlistMode) pkg !in mode.apps else pkg in mode.apps
             if (blockedByMode) {
                 return PolicyDecision(
