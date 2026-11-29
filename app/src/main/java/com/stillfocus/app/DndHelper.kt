@@ -9,6 +9,7 @@ import androidx.core.content.edit
 object DndHelper {
     private const val PREF_PREV_FILTER = "dnd_prev_filter"
     private const val PREF_APPLIED_BY_APP = "dnd_applied_by_app"
+    private const val PREF_APPLIED_FILTER = "dnd_applied_filter"
 
     fun hasPolicyAccess(context: Context): Boolean =
         runCatching {
@@ -28,18 +29,24 @@ object DndHelper {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         runCatching {
             if (enable) {
+                val cur = nm.currentInterruptionFilter
                 if (!store.prefs.getBoolean(PREF_APPLIED_BY_APP, false)) {
-                    store.prefs.edit {
-                        putInt(PREF_PREV_FILTER, nm.currentInterruptionFilter)
-                        putBoolean(PREF_APPLIED_BY_APP, true)
+                    if (cur == NotificationManager.INTERRUPTION_FILTER_ALL) {
+                        store.prefs.edit {
+                            putInt(PREF_PREV_FILTER, cur)
+                            putInt(PREF_APPLIED_FILTER, NotificationManager.INTERRUPTION_FILTER_PRIORITY)
+                            putBoolean(PREF_APPLIED_BY_APP, true)
+                        }
+                        nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
                     }
                 }
-                if (nm.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL) {
-                    nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
-                }
             } else if (store.prefs.getBoolean(PREF_APPLIED_BY_APP, false)) {
+                val applied = store.prefs.getInt(PREF_APPLIED_FILTER, NotificationManager.INTERRUPTION_FILTER_PRIORITY)
                 val prev = store.prefs.getInt(PREF_PREV_FILTER, NotificationManager.INTERRUPTION_FILTER_ALL)
-                nm.setInterruptionFilter(prev)
+                // Only restore if the user has not manually overridden DND to another state
+                if (nm.currentInterruptionFilter == applied) {
+                    nm.setInterruptionFilter(prev)
+                }
                 store.prefs.edit { putBoolean(PREF_APPLIED_BY_APP, false) }
             }
         }

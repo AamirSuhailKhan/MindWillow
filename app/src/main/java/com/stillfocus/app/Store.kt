@@ -24,6 +24,7 @@ import com.stillfocus.core.ModeCatalog
 import com.stillfocus.core.ModeCategory
 import com.stillfocus.core.ModeConfig
 import com.stillfocus.core.Schedule
+import com.stillfocus.core.SessionExitPolicy
 import com.stillfocus.core.UserAgeContext
 import com.stillfocus.core.YOUTUBE_KIDS_PKG
 import com.stillfocus.core.YouTubeRuleKind
@@ -147,6 +148,26 @@ data class PendingSpend(
     }
 }
 
+enum class BackupImportMode {
+    MERGE,
+    REPLACE
+}
+
+data class BackupPreview(
+    val schema: Int,
+    val exportedAt: Long,
+    val subjectsCount: Int,
+    val tasksCount: Int,
+    val chaptersCount: Int,
+    val examsCount: Int,
+    val plansCount: Int,
+    val customModesCount: Int,
+    val rulesCount: Int,
+    val youtubeRulesCount: Int,
+    val historyCount: Int,
+    val includesParentConfig: Boolean
+)
+
 data class StoreSnapshot(
     val active: Session? = null,
     val history: List<Session> = emptyList(),
@@ -164,8 +185,42 @@ data class StoreSnapshot(
     val chapters: List<ChapterItem> = emptyList(),
     val parentExceptionsUntilElapsed: Map<String, Long> = emptyMap(),
     val parentPinSet: Boolean = false,
+    val legacyShortsEnabled: Boolean = false,
+    val legacyDomains: Set<String> = emptySet(),
+    val legacyAllowlistMode: Boolean = false,
+    val ytBlockHome: Boolean = true,
+    val ytBlockComments: Boolean = true,
+    val floatingTimerEnabled: Boolean = false,
+    val autoDndEnabled: Boolean = false,
+    val pomodoroEnabled: Boolean = false,
+    val dailyGoalMin: Int = 120,
+    val cachedSubscriptionUntilMs: Long = 0L,
+    val vaultHealthy: Boolean = true,
+    val lastNaturalFocusEventId: Long = 0L,
+    val lastNaturalFocusSubject: String? = null,
     val revision: Int = 0
-)
+) {
+    fun effectiveRemainingMs(context: Context, nowWallMs: Long = System.currentTimeMillis(), nowElapsedMs: Long = SystemClock.elapsedRealtime()): Long {
+        val boot = bootCount(context)
+        val am = activeMode
+        if (am != null) {
+            return if (am.clock.stopwatchMode) {
+                am.clock.elapsed(nowWallMs, nowElapsedMs, boot)
+            } else {
+                am.clock.remaining(nowWallMs, nowElapsedMs, boot)
+            }
+        }
+        return active?.remaining(context) ?: 0L
+    }
+
+    fun isSessionActive(): Boolean = activeMode != null || active != null
+    fun isPaused(): Boolean = activeMode?.clock?.paused == true
+    fun isStopwatch(): Boolean = activeMode?.clock?.stopwatchMode == true
+    fun isStrictActive(): Boolean {
+        val modeStrict = activeMode?.let { am -> modes.firstOrNull { it.id == am.modeId }?.strictMode } ?: false
+        return modeStrict || active?.strict == true
+    }
+}
 
 fun daysFromMask(mask: Int): Set<DayOfWeek> =
     DayOfWeek.entries.filter { (mask and (1 shl (it.value - 1))) != 0 }.toSet()
@@ -175,7 +230,7 @@ fun maskFromDays(days: Set<DayOfWeek>): Int =
 
 fun bootCount(c: Context): Int = Settings.Global.getInt(c.contentResolver, Settings.Global.BOOT_COUNT, -1)
 
-class Store private constructor(context: Context) : SQLiteOpenHelper(context.applicationContext, "stillfocus.db", null, 4) {
+class Store private constructor(context: Context) : SQLiteOpenHelper(context.applicationContext, "stillfocus.db", null, 5) {
     private val appContext: Context = context.applicationContext
     val prefs: SharedPreferences = appContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
     val vault: SecureVault by lazy { SecureVault(appContext, prefs) }
@@ -191,6 +246,9 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
     val todayUsage: StateFlow<List<AppUsageInfo>> = _todayUsage.asStateFlow()
 
     private val parentExceptionsByPkg = HashMap<String, Long>()
+    private var naturalFocusCounter = 0L
+    private var lastNaturalFocusEventId = 0L
+    private var lastNaturalFocusSubject: String? = null
 
     init {
         setWriteAheadLoggingEnabled(true)
@@ -250,6 +308,28 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                     "id=1",
                     null
                 )
+            }
+        }
+        if (oldVersion < 5) {
+            // Repair factory Digital Minimalist & Kids rows from DB v4 without disturbing user custom modes
+            ModeCatalog.defaultModes().firstOrNull { it.id == "digital_minimalist" }?.let { fixedMinimalist ->
+                db.rawQuery("SELECT allowlist, apps_csv FROM modes WHERE id='digital_minimalist'", null).use { c ->
+                    if (c.moveToFirst() && c.getInt(0) == 1 && c.getString(1).isNullOrBlank()) {
+                        db.insertWithOnConflict("modes", null, modeToValues(fixedMinimalist), SQLiteDatabase.CONFLICT_REPLACE)
+                    }
+                }
+            }
+            ModeCatalog.defaultModes().firstOrNull { it.id == "kids" }?.let { fixedKids ->
+                db.rawQuery("SELECT apps_csv FROM modes WHERE id='kids'", null).use { c ->
+                    if (c.moveToFirst() && c.getString(0).isNullOrBlank()) {
+                        db.update(
+                            "modes",
+                            ContentValues().apply { put("apps_csv", setToCsv(fixedKids.apps)) },
+                            "id='kids'",
+                            null
+                        )
+                    }
+                }
             }
         }
     }
@@ -377,6 +457,8 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         evaluateAchievementsLocked(hist)
         val nowElapsed = SystemClock.elapsedRealtime()
         parentExceptionsByPkg.entries.removeIf { it.value <= nowElapsed }
+        val domainsSet = prefs.getString("domains", "").orEmpty()
+            .split(',').map { it.trim() }.filter { it.isNotBlank() }.toSet()
         val snap = StoreSnapshot(
             active = currentActive,
             history = hist,
@@ -394,6 +476,19 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
             chapters = chapters(),
             parentExceptionsUntilElapsed = HashMap(parentExceptionsByPkg),
             parentPinSet = vault.hasParentPin(),
+            legacyShortsEnabled = prefs.getBoolean("shorts", false),
+            legacyDomains = domainsSet,
+            legacyAllowlistMode = prefs.getBoolean("allowlist_mode", false),
+            ytBlockHome = prefs.getBoolean("yt_block_home", true),
+            ytBlockComments = prefs.getBoolean("yt_block_comments", true),
+            floatingTimerEnabled = prefs.getBoolean("floating_timer", false),
+            autoDndEnabled = prefs.getBoolean("dnd_auto", false),
+            pomodoroEnabled = prefs.getBoolean("pomodoro_cycle", false),
+            dailyGoalMin = prefs.getInt("goal", 120),
+            cachedSubscriptionUntilMs = vault.readCachedSubscriptionUntil(),
+            vaultHealthy = vault.isHealthy(),
+            lastNaturalFocusEventId = lastNaturalFocusEventId,
+            lastNaturalFocusSubject = lastNaturalFocusSubject,
             revision = _snapshot.value.revision + 1
         )
         _snapshot.value = snap
@@ -441,8 +536,35 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
     fun active(): Session? {
         val s = readableDatabase.rawQuery("SELECT * FROM sessions WHERE finished IS NULL", null).use {
             if (it.moveToFirst()) it.session() else null
+        } ?: return null
+
+        val amState = readableDatabase.rawQuery(
+            "SELECT paused, paused_at_elapsed, accumulated_pause_ms, stopwatch, duration_ms, start_wall, start_elapsed, boot_count FROM active_mode WHERE id=1",
+            null
+        ).use {
+            if (!it.moveToFirst()) null else ActiveModeClock(
+                startWall = it.getLong(5),
+                startElapsed = it.getLong(6),
+                durationMs = it.getLong(4),
+                bootCount = it.getInt(7),
+                paused = it.getInt(0) == 1,
+                pausedAtElapsed = it.getLong(1),
+                accumulatedPauseMs = it.getLong(2),
+                stopwatchMode = it.getInt(3) == 1
+            )
         }
-        if (s != null && s.remaining(appContext) == 0L) {
+
+        if (amState != null) {
+            if (!amState.stopwatchMode && !amState.paused &&
+                amState.remaining(System.currentTimeMillis(), SystemClock.elapsedRealtime(), bootCount(appContext)) == 0L
+            ) {
+                finish(s, complete = true)
+                return null
+            }
+            return s
+        }
+
+        if (s.remaining(appContext) == 0L) {
             finish(s, complete = true)
             return null
         }
@@ -471,10 +593,11 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         premium: Boolean,
         kind: String = "focus"
     ): Boolean {
-        if (active() != null || minutes !in 1..180) return false
+        if (active() != null || activeModeState() != null || minutes !in 1..720) return false
         val nowWall = System.currentTimeMillis()
         val nowElapsed = SystemClock.elapsedRealtime()
         val boot = bootCount(appContext)
+        val cleanSubject = subject.trim().ifBlank { "General" }.take(60)
         val rowId = writableDatabase.insert(
             "sessions",
             null,
@@ -483,7 +606,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                 put("elapsed", nowElapsed)
                 put("duration", minutes * MINUTE_MS)
                 put("boot", boot)
-                put("subject", subject.trim().ifBlank { "General" }.take(60))
+                put("subject", cleanSubject)
                 put("strict", if (strict) 1 else 0)
                 put("premium", if (premium) 1 else 0)
                 put("kind", kind)
@@ -506,11 +629,16 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                         put("paused_at_elapsed", 0L)
                         put("accumulated_pause_ms", 0L)
                         put("stopwatch", 0)
-                        put("subject", subject.trim().ifBlank { "General" }.take(60))
+                        put("subject", cleanSubject)
                     },
                     SQLiteDatabase.CONFLICT_REPLACE
                 )
+                val targetMode = modes().firstOrNull { it.id == modeId }
+                if (targetMode?.dndSuggested == true && prefs.getBoolean("dnd_auto", false)) {
+                    DndHelper.applyFocusDnd(appContext, this, true)
+                }
             }
+            FocusScheduler.scheduleCompletion(appContext, minutes * MINUTE_MS)
             emitSnapshot()
             return true
         }
@@ -519,19 +647,51 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
 
     @Synchronized
     fun finish(s: Session, complete: Boolean = false) {
+        val amState = readableDatabase.rawQuery(
+            "SELECT start_wall,start_elapsed,duration_ms,boot_count,paused,paused_at_elapsed,accumulated_pause_ms,stopwatch FROM active_mode WHERE id=1",
+            null
+        ).use {
+            if (!it.moveToFirst()) null else ActiveModeClock(
+                startWall = it.getLong(0),
+                startElapsed = it.getLong(1),
+                durationMs = it.getLong(2),
+                bootCount = it.getInt(3),
+                paused = it.getInt(4) == 1,
+                pausedAtElapsed = it.getLong(5),
+                accumulatedPauseMs = it.getLong(6),
+                stopwatchMode = it.getInt(7) == 1
+            )
+        }
         val now = System.currentTimeMillis()
-        val actual = if (complete) s.duration else (s.duration - s.remaining(appContext)).coerceIn(0L, s.duration)
-        val finishedAt = if (complete) minOf(now, s.start + s.duration) else now
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val boot = bootCount(appContext)
+        val actual = when {
+            amState != null -> {
+                if (complete && !amState.stopwatchMode) amState.durationMs
+                else amState.elapsed(now, nowElapsed, boot)
+            }
+            complete -> s.duration
+            else -> (s.duration - s.remaining(appContext)).coerceIn(0L, s.duration)
+        }
+        val finishedAt = if (complete && amState == null) minOf(now, s.start + s.duration) else now
         writableDatabase.update(
             "sessions",
             ContentValues().apply {
                 put("finished", finishedAt)
-                put("actual", actual)
+                put("actual", actual.coerceAtLeast(0L))
             },
             "id=? AND finished IS NULL",
             arrayOf(s.id.toString())
         )
         writableDatabase.delete("active_mode", null, null)
+        FocusScheduler.cancelCompletion(appContext)
+        if (prefs.getBoolean("dnd_auto", false)) {
+            DndHelper.applyFocusDnd(appContext, this, false)
+        }
+        if (complete && s.kind == "focus") {
+            lastNaturalFocusEventId = ++naturalFocusCounter
+            lastNaturalFocusSubject = s.subject
+        }
         emitSnapshot()
     }
 
@@ -570,19 +730,38 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         return state
     }
 
-    fun startModeAsync(modeId: String, subject: String = "General", durationMinOverride: Int? = null, stopwatchMode: Boolean = false) {
-        ioScope.launch { startModeLocked(modeId, subject, durationMinOverride, stopwatchMode) }
+    fun startModeAsync(
+        modeId: String,
+        subject: String = "General",
+        durationMinOverride: Int? = null,
+        stopwatchMode: Boolean = false,
+        strictOverride: Boolean? = null
+    ) {
+        ioScope.launch { startModeLocked(modeId, subject, durationMinOverride, stopwatchMode, strictOverride) }
     }
 
     @Synchronized
-    fun startModeLocked(modeId: String, subject: String = "General", durationMinOverride: Int? = null, stopwatchMode: Boolean = false): Boolean {
-        val mode = modes().firstOrNull { it.id == modeId } ?: return false
-        if (mode.futureScoped) return false
+    fun startModeLocked(
+        modeId: String,
+        subject: String = "General",
+        durationMinOverride: Int? = null,
+        stopwatchMode: Boolean = false,
+        strictOverride: Boolean? = null
+    ): Boolean {
+        val rawMode = modes().firstOrNull { it.id == modeId } ?: return false
+        if (rawMode.futureScoped) return false
+        val mode = rawMode.sanitizeForSave()
+        if (readableDatabase.rawQuery("SELECT 1 FROM active_mode WHERE id=1", null).use { it.moveToFirst() } ||
+            readableDatabase.rawQuery("SELECT 1 FROM sessions WHERE finished IS NULL", null).use { it.moveToFirst() }
+        ) {
+            finishActiveModeLocked(complete = false)
+        }
         val minutes = (durationMinOverride ?: mode.durationMin).coerceIn(1, 720)
         val nowWall = System.currentTimeMillis()
         val nowElapsed = SystemClock.elapsedRealtime()
         val boot = bootCount(appContext)
         val cleanSubject = subject.trim().ifBlank { "General" }.take(60)
+        val durationMs = minutes * MINUTE_MS
         writableDatabase.transaction {
             delete("active_mode", null, null)
             insertWithOnConflict(
@@ -593,7 +772,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                     put("mode_id", modeId)
                     put("start_wall", nowWall)
                     put("start_elapsed", nowElapsed)
-                    put("duration_ms", minutes * MINUTE_MS)
+                    put("duration_ms", durationMs)
                     put("boot_count", boot)
                     put("paused", 0)
                     put("paused_at_elapsed", 0L)
@@ -604,8 +783,8 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                 SQLiteDatabase.CONFLICT_REPLACE
             )
         }
-        if (active() == null && modeId != "kids") {
-            val focusDur = if (stopwatchMode) 180 * MINUTE_MS else minOf(minutes, 180) * MINUTE_MS
+        if (modeId != "kids") {
+            val focusDur = if (stopwatchMode) 720 * MINUTE_MS else durationMs
             writableDatabase.insert(
                 "sessions",
                 null,
@@ -615,11 +794,19 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                     put("duration", focusDur)
                     put("boot", boot)
                     put("subject", cleanSubject)
-                    put("strict", if (mode.strictMode) 1 else 0)
+                    put("strict", if (strictOverride ?: mode.strictMode) 1 else 0)
                     put("premium", 0)
                     put("kind", "focus")
                 }
             )
+        }
+        if (!stopwatchMode) {
+            FocusScheduler.scheduleCompletion(appContext, durationMs)
+        } else {
+            FocusScheduler.cancelCompletion(appContext)
+        }
+        if (mode.dndSuggested && prefs.getBoolean("dnd_auto", false)) {
+            DndHelper.applyFocusDnd(appContext, this, true)
         }
         emitSnapshot()
         return true
@@ -650,11 +837,106 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
             "id=1",
             null
         )
+        if (updated.paused || updated.stopwatchMode) {
+            FocusScheduler.cancelCompletion(appContext)
+            if (prefs.getBoolean("dnd_auto", false)) {
+                DndHelper.applyFocusDnd(appContext, this, false)
+            }
+        } else {
+            val rem = updated.remaining(System.currentTimeMillis(), nowElapsed, bootCount(appContext))
+            FocusScheduler.scheduleCompletion(appContext, rem)
+            if (mode?.dndSuggested == true && prefs.getBoolean("dnd_auto", false)) {
+                DndHelper.applyFocusDnd(appContext, this, true)
+            }
+        }
         emitSnapshot()
     }
 
     fun finishActiveModeAsync(complete: Boolean = false) {
         ioScope.launch { finishActiveModeLocked(complete) }
+    }
+
+    @Synchronized
+    fun reconcileBackgroundLifecycleLocked(ctx: Context) {
+        val curMode = readableDatabase.rawQuery(
+            "SELECT mode_id,start_wall,start_elapsed,duration_ms,boot_count,paused,paused_at_elapsed,accumulated_pause_ms,stopwatch,subject FROM active_mode WHERE id=1",
+            null
+        ).use {
+            if (!it.moveToFirst()) null else ActiveModeState(
+                modeId = it.getString(0),
+                clock = ActiveModeClock(
+                    startWall = it.getLong(1),
+                    startElapsed = it.getLong(2),
+                    durationMs = it.getLong(3),
+                    bootCount = it.getInt(4),
+                    paused = it.getInt(5) == 1,
+                    pausedAtElapsed = it.getLong(6),
+                    accumulatedPauseMs = it.getLong(7),
+                    stopwatchMode = it.getInt(8) == 1
+                ),
+                subject = it.getString(9)
+            )
+        }
+        val openSession = readableDatabase.rawQuery("SELECT * FROM sessions WHERE finished IS NULL", null).use {
+            if (it.moveToFirst()) it.session() else null
+        }
+
+        val nowWall = System.currentTimeMillis()
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val boot = bootCount(ctx)
+
+        if (curMode != null) {
+            if (curMode.clock.stopwatchMode || curMode.clock.paused) {
+                emitSnapshot()
+                return
+            }
+            val rem = curMode.clock.remaining(nowWall, nowElapsed, boot)
+            if (rem > 0L) {
+                FocusScheduler.scheduleCompletion(ctx, rem)
+                emitSnapshot()
+                return
+            }
+            val wasFocus = curMode.modeId != "kids"
+            val subj = curMode.subject
+            finishActiveModeLocked(complete = true)
+            if (wasFocus) {
+                val localized = LocaleHelper.wrapContext(ctx)
+                FocusScheduler.postCompletionNotification(
+                    ctx,
+                    localized.getString(R.string.focus_complete_title),
+                    localized.getString(R.string.focus_complete_desc_fmt, subj)
+                )
+                if (prefs.getBoolean("pomodoro_cycle", false)) {
+                    start(5, "Break", strict = false, premium = false, kind = "break")
+                }
+            }
+            return
+        }
+
+        if (openSession != null) {
+            val rem = openSession.remaining(ctx)
+            if (rem > 0L) {
+                FocusScheduler.scheduleCompletion(ctx, rem)
+                emitSnapshot()
+                return
+            }
+            val wasFocus = openSession.kind == "focus"
+            val subj = openSession.subject
+            finish(openSession, complete = true)
+            if (wasFocus) {
+                val localized = LocaleHelper.wrapContext(ctx)
+                FocusScheduler.postCompletionNotification(
+                    ctx,
+                    localized.getString(R.string.focus_complete_title),
+                    localized.getString(R.string.focus_complete_desc_fmt, subj)
+                )
+                if (prefs.getBoolean("pomodoro_cycle", false)) {
+                    start(5, "Break", strict = false, premium = false, kind = "break")
+                }
+            }
+        } else {
+            emitSnapshot()
+        }
     }
 
     @Synchronized
@@ -700,6 +982,14 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                 "id=? AND finished IS NULL",
                 arrayOf(openSession.id.toString())
             )
+        }
+        FocusScheduler.cancelCompletion(appContext)
+        if (prefs.getBoolean("dnd_auto", false)) {
+            DndHelper.applyFocusDnd(appContext, this, false)
+        }
+        if (complete && state?.modeId != "kids" && (openSession == null || openSession.kind == "focus")) {
+            lastNaturalFocusEventId = ++naturalFocusCounter
+            lastNaturalFocusSubject = state?.subject ?: openSession?.subject ?: "General"
         }
         emitSnapshot()
     }
@@ -764,8 +1054,24 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
 
     @Synchronized
     private fun saveModeSync(mode: ModeConfig) {
-        writableDatabase.insertWithOnConflict("modes", null, modeToValues(mode), SQLiteDatabase.CONFLICT_REPLACE)
+        val safeMode = mode.sanitizeForSave()
+        writableDatabase.insertWithOnConflict("modes", null, modeToValues(safeMode), SQLiteDatabase.CONFLICT_REPLACE)
         emitSnapshot()
+    }
+
+    fun setPrefBooleanAsync(key: String, value: Boolean) {
+        prefs.edit { putBoolean(key, value) }
+        refreshSnapshotAsync()
+    }
+
+    fun setPrefIntAsync(key: String, value: Int) {
+        prefs.edit { putInt(key, value) }
+        refreshSnapshotAsync()
+    }
+
+    fun setLegacyDomainsAsync(csv: String) {
+        prefs.edit { putString("domains", csv) }
+        refreshSnapshotAsync()
     }
 
     fun toggleModeFavoriteAsync(modeId: String) {
@@ -786,7 +1092,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                 iconKey = iconKey,
                 colorHex = colorHex,
                 category = ModeCategory.CUSTOM,
-                durationMin = durationMin.coerceIn(5, 360),
+                durationMin = durationMin.coerceIn(5, 720),
                 allowlistMode = allowlist,
                 apps = apps,
                 strictMode = strict
@@ -1209,11 +1515,45 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         return result
     }
 
+    fun previewLocalBackupJson(jsonStr: String): BackupPreview? = runCatching {
+        if (jsonStr.length > 2_000_000) return@runCatching null
+        val root = JSONObject(jsonStr)
+        val schema = root.optInt("schema", 0)
+        if (schema !in 1..5) return@runCatching null
+        val modesArr = root.optJSONArray("modes")
+        var customCount = 0
+        if (modesArr != null) {
+            for (i in 0 until modesArr.length()) {
+                val id = modesArr.optJSONObject(i)?.optString("id").orEmpty()
+                if (id.startsWith("custom_")) customCount++
+            }
+        }
+        BackupPreview(
+            schema = schema,
+            exportedAt = root.optLong("exportedAt", 0L),
+            subjectsCount = root.optJSONArray("subjects")?.length() ?: 0,
+            tasksCount = root.optJSONArray("tasks")?.length() ?: 0,
+            chaptersCount = root.optJSONArray("chapters")?.length() ?: 0,
+            examsCount = root.optJSONArray("exams")?.length() ?: 0,
+            plansCount = root.optJSONArray("plans")?.length() ?: 0,
+            customModesCount = customCount,
+            rulesCount = root.optJSONArray("rules")?.length() ?: 0,
+            youtubeRulesCount = root.optJSONArray("youtubeItems")?.length() ?: 0,
+            historyCount = root.optJSONArray("history")?.length() ?: 0,
+            includesParentConfig = root.has("parentConfig")
+        )
+    }.getOrNull()
+
+    /**
+     * Exports all non-secret user study, mode, history, achievement, category, and non-credential
+     * parent schedule/app settings in versioned Schema 5 JSON. Never exports PIN hashes, recovery
+     * codes, install bearer tokens, or Keystore keys.
+     */
     @Synchronized
     fun exportLocalBackupJson(): String {
         val snap = _snapshot.value
         val root = JSONObject()
-        root.put("schema", 4)
+        root.put("schema", 5)
         root.put("exportedAt", System.currentTimeMillis())
         root.put("subjects", JSONArray(snap.subjects))
         root.put(
@@ -1249,6 +1589,44 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
             }
         )
         root.put(
+            "modes",
+            JSONArray().apply {
+                snap.modes.filter { !it.futureScoped }.forEach { m ->
+                    put(
+                        JSONObject()
+                            .put("id", m.id)
+                            .put("templateKey", m.templateKey)
+                            .put("name", m.name)
+                            .put("iconKey", m.iconKey)
+                            .put("colorHex", m.colorHex)
+                            .put("category", m.category.name)
+                            .put("durationMin", m.durationMin)
+                            .put("allowlistMode", m.allowlistMode)
+                            .put("apps", JSONArray(m.apps.toList()))
+                            .put("appLimitsMin", JSONObject(intMapToJson(m.appLimitsMin)))
+                            .put("appLaunchLimits", JSONObject(intMapToJson(m.appLaunchLimits)))
+                            .put("blockShorts", m.blockShorts)
+                            .put("blockReels", m.blockReels)
+                            .put("blockUnsafeDomains", m.blockUnsafeDomains)
+                            .put("youtubeStudyOnly", m.youtubeStudyOnly)
+                            .put("browserAllowlistMode", m.browserAllowlistMode)
+                            .put("domains", JSONArray(m.domains.toList()))
+                            .put("strictMode", m.strictMode)
+                            .put("allowEmergency", m.allowEmergency)
+                            .put("allowPauseResume", m.allowPauseResume)
+                            .put("mindfulPauseApps", JSONArray(m.mindfulPauseApps.toList()))
+                            .put("dndSuggested", m.dndSuggested)
+                            .put("scheduleStartMin", m.scheduleStartMin)
+                            .put("scheduleEndMin", m.scheduleEndMin)
+                            .put("scheduleDays", maskFromDays(m.scheduleDays))
+                            .put("scheduleEnabled", m.scheduleEnabled)
+                            .put("favorite", m.favorite)
+                            .put("enabled", m.enabled)
+                    )
+                }
+            }
+        )
+        root.put(
             "rules",
             JSONArray().apply {
                 snap.rules.forEach { r ->
@@ -1256,6 +1634,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                 }
             }
         )
+        root.put("browserCategories", JSONArray(snap.enabledBrowserCategories.map { it.name }))
         root.put(
             "youtubeItems",
             JSONArray().apply {
@@ -1264,14 +1643,80 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                 }
             }
         )
+        root.put(
+            "history",
+            JSONArray().apply {
+                snap.history.forEach { s ->
+                    put(
+                        JSONObject()
+                            .put("start", s.start)
+                            .put("duration", s.duration)
+                            .put("subject", s.subject)
+                            .put("strict", s.strict)
+                            .put("kind", s.kind)
+                            .put("finished", s.finished ?: s.start)
+                            .put("actual", s.actual)
+                    )
+                }
+            }
+        )
+        root.put("achievements", JSONArray(snap.unlockedAchievements.toList()))
+        root.put(
+            "parentConfig",
+            JSONObject()
+                .put("approvedApps", JSONArray(snap.parentConfig.approvedApps.toList()))
+                .put("appLimitsMin", JSONObject(intMapToJson(snap.parentConfig.appLimitsMin)))
+                .put("schoolStartMin", snap.parentConfig.schoolStartMin)
+                .put("schoolEndMin", snap.parentConfig.schoolEndMin)
+                .put("schoolDaysMask", snap.parentConfig.schoolDaysMask)
+                .put("schoolEnabled", snap.parentConfig.schoolEnabled)
+                .put("bedtimeStartMin", snap.parentConfig.bedtimeStartMin)
+                .put("bedtimeEndMin", snap.parentConfig.bedtimeEndMin)
+                .put("bedtimeDaysMask", snap.parentConfig.bedtimeDaysMask)
+                .put("bedtimeEnabled", snap.parentConfig.bedtimeEnabled)
+                .put("restrictBrowser", snap.parentConfig.restrictBrowser)
+                .put("safeBrowsing", snap.parentConfig.safeBrowsing)
+                .put("allowYouTubeKids", snap.parentConfig.allowYouTubeKids)
+                .put("youtubeKidsGuidedDone", snap.parentConfig.youtubeKidsGuidedDone)
+        )
+        root.put(
+            "preferences",
+            JSONObject()
+                .put("goal", snap.dailyGoalMin)
+                .put("shorts", snap.legacyShortsEnabled)
+                .put("domains", snap.legacyDomains.joinToString(","))
+                .put("allowlist_mode", snap.legacyAllowlistMode)
+                .put("yt_block_home", snap.ytBlockHome)
+                .put("yt_block_comments", snap.ytBlockComments)
+                .put("floating_timer", snap.floatingTimerEnabled)
+                .put("dnd_auto", snap.autoDndEnabled)
+        )
         return root.toString(2)
     }
 
     @Synchronized
-    fun importLocalBackupJson(jsonStr: String): Boolean = runCatching {
+    fun importLocalBackupJson(
+        jsonStr: String,
+        importMode: BackupImportMode = BackupImportMode.MERGE,
+        applyParentConfig: Boolean = false
+    ): Boolean = runCatching {
+        if (jsonStr.length > 2_000_000) return@runCatching false
         val root = JSONObject(jsonStr)
-        if (root.optInt("schema", 0) < 1) return@runCatching false
+        val schema = root.optInt("schema", 0)
+        if (schema !in 1..5) return@runCatching false
+
         writableDatabase.transaction {
+            if (importMode == BackupImportMode.REPLACE) {
+                listOf("tasks", "chapters", "exams", "plans", "rules", "youtube_study_rules", "browser_categories", "unlocked_achievements").forEach {
+                    delete(it, null, null)
+                }
+                delete("sessions", "finished IS NOT NULL", null)
+                delete("modes", "id LIKE 'custom_%'", null)
+            }
+
+            fun existsRow(sql: String, args: Array<String>): Boolean =
+                rawQuery(sql, args).use { it.moveToFirst() }
+
             root.optJSONArray("subjects")?.let { arr ->
                 for (i in 0 until arr.length()) {
                     val s = arr.optString(i).trim().take(60)
@@ -1282,11 +1727,12 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                 for (i in 0 until arr.length()) {
                     val o = arr.optJSONObject(i) ?: continue
                     val title = o.optString("title").trim().take(150)
-                    if (title.isNotBlank()) {
+                    val subj = o.optString("subject", "General").trim().ifBlank { "General" }.take(60)
+                    if (title.isNotBlank() && !existsRow("SELECT 1 FROM tasks WHERE title=? AND subject=? LIMIT 1", arrayOf(title, subj))) {
                         insert("tasks", null, ContentValues().apply {
                             put("title", title)
                             put("done", if (o.optBoolean("done")) 1 else 0)
-                            put("subject", o.optString("subject", "General").take(60))
+                            put("subject", subj)
                             put("priority", o.optInt("priority", 1).coerceIn(0, 2))
                         })
                     }
@@ -1296,9 +1742,10 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                 for (i in 0 until arr.length()) {
                     val o = arr.optJSONObject(i) ?: continue
                     val title = o.optString("title").trim().take(100)
-                    if (title.isNotBlank()) {
+                    val subj = o.optString("subject", "General").trim().ifBlank { "General" }.take(60)
+                    if (title.isNotBlank() && !existsRow("SELECT 1 FROM chapters WHERE title=? AND subject=? LIMIT 1", arrayOf(title, subj))) {
                         insert("chapters", null, ContentValues().apply {
-                            put("subject", o.optString("subject", "General").take(60))
+                            put("subject", subj)
                             put("title", title)
                             put("completed", if (o.optBoolean("completed")) 1 else 0)
                             put("target_minutes", o.optInt("targetMinutes", 45).coerceIn(10, 300))
@@ -1310,12 +1757,32 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                 for (i in 0 until arr.length()) {
                     val o = arr.optJSONObject(i) ?: continue
                     val title = o.optString("title").trim().take(80)
+                    val subj = o.optString("subject", "General").trim().ifBlank { "General" }.take(60)
                     val date = o.optString("examDate")
-                    if (title.isNotBlank() && runCatching { LocalDate.parse(date) }.isSuccess) {
+                    if (title.isNotBlank() && runCatching { LocalDate.parse(date) }.isSuccess &&
+                        !existsRow("SELECT 1 FROM exams WHERE title=? AND subject=? AND exam_date=? LIMIT 1", arrayOf(title, subj, date))
+                    ) {
                         insert("exams", null, ContentValues().apply {
                             put("title", title)
-                            put("subject", o.optString("subject", "General").take(60))
+                            put("subject", subj)
                             put("exam_date", date)
+                        })
+                    }
+                }
+            }
+            root.optJSONArray("plans")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val start = o.optInt("start", -1)
+                    val end = o.optInt("end", -1)
+                    val days = o.optInt("days", 0)
+                    if (start in 0..1439 && end in 0..1439 && start != end && days in 1..127 &&
+                        !existsRow("SELECT 1 FROM plans WHERE start=? AND end=? AND days=? LIMIT 1", arrayOf(start.toString(), end.toString(), days.toString()))
+                    ) {
+                        insert("plans", null, ContentValues().apply {
+                            put("start", start)
+                            put("end", end)
+                            put("days", days)
                         })
                     }
                 }
@@ -1334,19 +1801,151 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                     }
                 }
             }
+            root.optJSONArray("browserCategories")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val name = arr.optString(i).trim()
+                    if (runCatching { DomainCategory.valueOf(name) }.isSuccess) {
+                        insertWithOnConflict("browser_categories", null, ContentValues().apply {
+                            put("category", name)
+                            put("enabled", 1)
+                        }, SQLiteDatabase.CONFLICT_REPLACE)
+                    }
+                }
+            }
             root.optJSONArray("youtubeItems")?.let { arr ->
                 for (i in 0 until arr.length()) {
                     val o = arr.optJSONObject(i) ?: continue
+                    val kind = o.optString("kind", "CHANNEL").trim()
                     val value = o.optString("value").trim().take(120)
-                    if (value.isNotBlank()) {
+                    if (value.isNotBlank() && !existsRow("SELECT 1 FROM youtube_study_rules WHERE kind=? AND value=? LIMIT 1", arrayOf(kind, value))) {
                         insert("youtube_study_rules", null, ContentValues().apply {
-                            put("kind", o.optString("kind", "CHANNEL"))
+                            put("kind", kind)
                             put("value", value)
                             put("label", o.optString("label", value).take(80))
                             put("created_at", System.currentTimeMillis())
                         })
                     }
                 }
+            }
+            root.optJSONArray("modes")?.let { arr ->
+                fun jsonToSet(ja: JSONArray?): Set<String> = buildSet {
+                    if (ja != null) for (j in 0 until ja.length()) ja.optString(j).trim().takeIf { it.isNotBlank() }?.let { add(it) }
+                }
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val id = o.optString("id").trim()
+                    if (id.isBlank() || id == "group_study" || id == "kids") continue
+                    val mode = ModeConfig(
+                        id = id,
+                        templateKey = o.optString("templateKey", "custom"),
+                        name = o.optString("name", "Custom Mode").trim().ifBlank { "Custom Mode" }.take(40),
+                        iconKey = o.optString("iconKey", "tune"),
+                        colorHex = o.optString("colorHex", "#1E5641"),
+                        category = runCatching { ModeCategory.valueOf(o.optString("category")) }.getOrDefault(ModeCategory.CUSTOM),
+                        durationMin = o.optInt("durationMin", 25).coerceIn(1, 720),
+                        allowlistMode = o.optBoolean("allowlistMode", false),
+                        apps = jsonToSet(o.optJSONArray("apps")),
+                        appLimitsMin = jsonToIntMap(o.optJSONObject("appLimitsMin")?.toString()),
+                        appLaunchLimits = jsonToIntMap(o.optJSONObject("appLaunchLimits")?.toString()),
+                        blockShorts = o.optBoolean("blockShorts", false),
+                        blockReels = o.optBoolean("blockReels", false),
+                        blockUnsafeDomains = o.optBoolean("blockUnsafeDomains", false),
+                        youtubeStudyOnly = o.optBoolean("youtubeStudyOnly", false),
+                        browserAllowlistMode = o.optBoolean("browserAllowlistMode", false),
+                        domains = jsonToSet(o.optJSONArray("domains")),
+                        strictMode = o.optBoolean("strictMode", false),
+                        allowEmergency = o.optBoolean("allowEmergency", true),
+                        allowPauseResume = o.optBoolean("allowPauseResume", true),
+                        mindfulPauseApps = jsonToSet(o.optJSONArray("mindfulPauseApps")),
+                        dndSuggested = o.optBoolean("dndSuggested", false),
+                        scheduleStartMin = o.optInt("scheduleStartMin", 0).coerceIn(0, 1439),
+                        scheduleEndMin = o.optInt("scheduleEndMin", 0).coerceIn(0, 1439),
+                        scheduleDays = daysFromMask(o.optInt("scheduleDays", 0)),
+                        scheduleEnabled = o.optBoolean("scheduleEnabled", false) && importMode == BackupImportMode.REPLACE,
+                        favorite = o.optBoolean("favorite", false),
+                        enabled = o.optBoolean("enabled", true)
+                    ).sanitizeForSave()
+                    insertWithOnConflict("modes", null, modeToValues(mode), SQLiteDatabase.CONFLICT_REPLACE)
+                }
+            }
+            root.optJSONArray("history")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val start = o.optLong("start", 0L)
+                    val duration = o.optLong("duration", 0L)
+                    val kind = o.optString("kind", "focus")
+                    if (start > 0L && duration > 0L &&
+                        !existsRow("SELECT 1 FROM sessions WHERE start=? AND duration=? AND kind=? LIMIT 1", arrayOf(start.toString(), duration.toString(), kind))
+                    ) {
+                        insert("sessions", null, ContentValues().apply {
+                            put("start", start)
+                            put("elapsed", 0L)
+                            put("duration", duration)
+                            put("boot", -1)
+                            put("subject", o.optString("subject", "General").take(60))
+                            put("strict", if (o.optBoolean("strict")) 1 else 0)
+                            put("premium", 0)
+                            put("kind", kind)
+                            put("finished", o.optLong("finished", start))
+                            put("actual", o.optLong("actual", 0L).coerceAtLeast(0L))
+                        })
+                    }
+                }
+            }
+            root.optJSONArray("achievements")?.let { arr ->
+                val now = System.currentTimeMillis()
+                for (i in 0 until arr.length()) {
+                    val id = arr.optString(i).trim()
+                    if (id.isNotBlank()) {
+                        insertWithOnConflict("unlocked_achievements", null, ContentValues().apply {
+                            put("id", id)
+                            put("unlocked_at", now)
+                        }, SQLiteDatabase.CONFLICT_IGNORE)
+                    }
+                }
+            }
+            if (applyParentConfig) {
+                root.optJSONObject("parentConfig")?.let { pc ->
+                    val cur = parentConfig()
+                    val appArr = pc.optJSONArray("approvedApps")
+                    val apps = if (appArr != null) {
+                        buildSet { for (j in 0 until appArr.length()) appArr.optString(j).trim().takeIf { it.isNotBlank() }?.let { add(it) } }
+                            .ifEmpty { setOf(YOUTUBE_KIDS_PKG) }
+                    } else cur.approvedApps
+                    insertWithOnConflict("parent_config", null, ContentValues().apply {
+                        put("id", 1)
+                        put("age_context", cur.ageContext.name)
+                        // Never silently activate locked Kids Mode from an imported file
+                        put("kids_active", if (cur.kidsModeActive) 1 else 0)
+                        put("approved_apps_csv", setToCsv(apps))
+                        put("limits_json", intMapToJson(jsonToIntMap(pc.optJSONObject("appLimitsMin")?.toString())))
+                        put("school_start", pc.optInt("schoolStartMin", cur.schoolStartMin).coerceIn(0, 1439))
+                        put("school_end", pc.optInt("schoolEndMin", cur.schoolEndMin).coerceIn(0, 1439))
+                        put("school_days", pc.optInt("schoolDaysMask", cur.schoolDaysMask).coerceIn(0, 127))
+                        put("school_enabled", if (pc.optBoolean("schoolEnabled", false) && importMode == BackupImportMode.REPLACE) 1 else 0)
+                        put("bedtime_start", pc.optInt("bedtimeStartMin", cur.bedtimeStartMin).coerceIn(0, 1439))
+                        put("bedtime_end", pc.optInt("bedtimeEndMin", cur.bedtimeEndMin).coerceIn(0, 1439))
+                        put("bedtime_days", pc.optInt("bedtimeDaysMask", cur.bedtimeDaysMask).coerceIn(0, 127))
+                        put("bedtime_enabled", if (pc.optBoolean("bedtimeEnabled", false) && importMode == BackupImportMode.REPLACE) 1 else 0)
+                        put("restrict_browser", if (pc.optBoolean("restrictBrowser", true)) 1 else 0)
+                        put("safe_browsing", if (pc.optBoolean("safeBrowsing", true)) 1 else 0)
+                        put("allow_yt_kids", if (pc.optBoolean("allowYouTubeKids", true)) 1 else 0)
+                        put("yt_kids_guided", if (pc.optBoolean("youtubeKidsGuidedDone", false)) 1 else 0)
+                        put("biometric_enabled", if (cur.biometricEnabled) 1 else 0)
+                    }, SQLiteDatabase.CONFLICT_REPLACE)
+                }
+            }
+        }
+        root.optJSONObject("preferences")?.let { p ->
+            prefs.edit {
+                if (p.has("goal")) putInt("goal", p.optInt("goal", 120).coerceIn(15, 720))
+                if (p.has("shorts")) putBoolean("shorts", p.optBoolean("shorts"))
+                if (p.has("domains")) putString("domains", p.optString("domains"))
+                if (p.has("allowlist_mode")) putBoolean("allowlist_mode", p.optBoolean("allowlist_mode"))
+                if (p.has("yt_block_home")) putBoolean("yt_block_home", p.optBoolean("yt_block_home", true))
+                if (p.has("yt_block_comments")) putBoolean("yt_block_comments", p.optBoolean("yt_block_comments", true))
+                if (p.has("floating_timer")) putBoolean("floating_timer", p.optBoolean("floating_timer"))
+                if (p.has("dnd_auto")) putBoolean("dnd_auto", p.optBoolean("dnd_auto"))
             }
         }
         emitSnapshot()

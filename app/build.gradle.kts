@@ -12,8 +12,8 @@ android {
         applicationId = "com.stillfocus.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "2.1.0"
         manifestPlaceholders["admobAppId"] = prop("ADMOB_APP_ID", "ca-app-pub-3940256099942544~3347511713")
         buildConfigField("String", "API_URL", quoted(prop("API_URL")))
         buildConfigField("String", "AD_UNIT", quoted(prop("ADMOB_REWARDED_ID", "ca-app-pub-3940256099942544/5224354917")))

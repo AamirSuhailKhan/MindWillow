@@ -34,12 +34,29 @@ class FocusWidgetProvider : AppWidgetProvider() {
                         Instant.ofEpochMilli(it.start).atZone(zone).toLocalDate() == today
                 }
                 .sumOf { it.actual } / MINUTE_MS).toInt()
-            val goal = store.prefs.getInt("goal", 120)
+            val goal = snap.dailyGoalMin
 
-            val summary = if (snap.active != null) {
-                localized.getString(R.string.widget_active_fmt, snap.active.subject)
-            } else {
-                localized.getString(R.string.widget_idle_fmt, todayMins, goal)
+            val activeMode = snap.activeMode
+            val summary = when {
+                activeMode != null -> {
+                    val modeObj = snap.modes.firstOrNull { it.id == activeMode.modeId }
+                    val modeName = if (modeObj != null) {
+                        LocaleHelper.localizedModeName(localized, modeObj)
+                    } else {
+                        localized.getString(R.string.focus_headline_running)
+                    }
+                    if (activeMode.clock.paused) {
+                        localized.getString(R.string.widget_paused_fmt, modeName)
+                    } else {
+                        localized.getString(R.string.widget_active_fmt, modeName)
+                    }
+                }
+                snap.active != null -> {
+                    localized.getString(R.string.widget_active_fmt, snap.active.subject)
+                }
+                else -> {
+                    localized.getString(R.string.widget_idle_fmt, todayMins, goal)
+                }
             }
 
             val intent = Intent(context, MainActivity::class.java).apply {

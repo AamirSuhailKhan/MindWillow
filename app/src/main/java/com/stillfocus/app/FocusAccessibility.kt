@@ -19,6 +19,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import androidx.core.net.toUri
 import com.stillfocus.core.BlockAction
 import com.stillfocus.core.MINUTE_MS
@@ -26,6 +27,7 @@ import com.stillfocus.core.ModeConfig
 import com.stillfocus.core.ModePolicyEngine
 import com.stillfocus.core.PolicyContext
 import com.stillfocus.core.PolicyDecision
+import com.stillfocus.core.UserAgeContext
 import com.stillfocus.core.YOUTUBE_KIDS_PKG
 import com.stillfocus.core.YOUTUBE_PKG
 import com.stillfocus.core.extractBrowserHost
@@ -50,6 +52,8 @@ class FocusAccessibility : AccessibilityService() {
     private var stateCollector: Job? = null
     private var overlayHandles: OverlayHandles? = null
     private var floatingPill: TextView? = null
+    private var floatingPillParams: WindowManager.LayoutParams? = null
+    private var floatingPillDragging = false
     private var blockedPkg = ""
     private var blockedAction: BlockAction? = null
     private var blockedReason = ""
@@ -71,6 +75,10 @@ class FocusAccessibility : AccessibilityService() {
     private val usageRefreshing = AtomicBoolean(false)
 
     private var lastContentScanMs = 0L
+    private var lastBrowserPkg = ""
+    private var cachedBrowserHost: String? = null
+    private var cachedBrowserHostAtMs = 0L
+    private var lastBrowserTitle = ""
     private var screenInteractive = true
 
     private val pulse = object : Runnable {
@@ -126,9 +134,10 @@ class FocusAccessibility : AccessibilityService() {
     }
 
     private fun syncDnd(snap: StoreSnapshot) {
-        if (!store.prefs.getBoolean("dnd_auto", false)) return
+        if (!snap.autoDndEnabled) return
         val mode = snap.activeMode?.let { am -> snap.modes.firstOrNull { it.id == am.modeId } }
-        val shouldDnd = mode?.dndSuggested == true
+        val isPaused = snap.activeMode?.clock?.paused == true
+        val shouldDnd = mode?.dndSuggested == true && !isPaused
         DndHelper.applyFocusDnd(this, store, enable = shouldDnd)
     }
 
@@ -169,7 +178,9 @@ class FocusAccessibility : AccessibilityService() {
         if (Store.isScheduleActive(snap.plans, nowLocal)) return true
         return snap.rules.any { it.limit > 0 || it.pause } ||
             snap.modes.any { !it.futureScoped && it.enabled && (it.appLimitsMin.isNotEmpty() || it.appLaunchLimits.isNotEmpty() || it.mindfulPauseApps.isNotEmpty()) } ||
-            snap.enabledBrowserCategories.isNotEmpty()
+            snap.enabledBrowserCategories.isNotEmpty() ||
+            snap.legacyDomains.isNotEmpty() ||
+            snap.legacyShortsEnabled
     }
 
     private fun needsContentScanForPkg(pkg: String, snap: StoreSnapshot): Boolean {
@@ -257,25 +268,35 @@ class FocusAccessibility : AccessibilityService() {
             bypassUntilByPkg.remove(pkg)
         }
 
-        if (lastUsageRefreshMs == 0L || nowElapsed - lastUsageRefreshMs > USAGE_CACHE_MS) {
-            refreshUsageCacheAsync(nowElapsed)
-        }
-
         val activeModeObj: ModeConfig? = snap.activeMode?.let { am ->
             snap.modes.firstOrNull { it.id == am.modeId }
         }
         val activeScheduleModes = snap.modes.filter { it.isScheduledActive(nowLocal) }
+        val hasLaunchLimits = activeModeObj?.appLaunchLimits?.isNotEmpty() == true ||
+            activeScheduleModes.any { it.appLaunchLimits.isNotEmpty() }
+        val usageCacheTtlMs = if (hasLaunchLimits) LAUNCH_USAGE_CACHE_MS else USAGE_CACHE_MS
+
+        if (lastUsageRefreshMs == 0L || nowElapsed - lastUsageRefreshMs > usageCacheTtlMs) {
+            refreshUsageCacheAsync(nowElapsed)
+        }
 
         val ids = HashSet<String>()
         var browserHost: String? = null
         var browserTitle = ""
         val ytSnippet = StringBuilder()
 
+        val isBrowser = isSupportedBrowser(pkg) || isLikelyBrowserPackage(pkg)
+        if (!isBrowser || pkg != lastBrowserPkg) {
+            lastBrowserPkg = pkg
+            cachedBrowserHost = null
+            cachedBrowserHostAtMs = 0L
+            lastBrowserTitle = ""
+        }
+
         if (needsContentScanForPkg(pkg, snap)) {
             lastContentScanMs = nowElapsed
             val collectYtText = activeModeObj?.youtubeStudyOnly == true ||
                 activeScheduleModes.any { it.youtubeStudyOnly }
-            val isBrowser = isSupportedBrowser(pkg) || isLikelyBrowserPackage(pkg)
             scanNodes(root, maxNodes = 180) { node ->
                 val fullId = node.viewIdResourceName
                 if (fullId != null) {
@@ -289,7 +310,11 @@ class FocusAccessibility : AccessibilityService() {
                 }
                 if (isBrowser && browserTitle.isEmpty()) {
                     val txt = node.text?.toString()?.trim().orEmpty()
-                    if (txt.length in 3..80 && !txt.contains("://")) browserTitle = txt
+                    val isTabBadgeOnly = txt.length <= 2 && txt.all { it.isDigit() }
+                    val isOmniboxHint = txt.startsWith("Search or type", ignoreCase = true)
+                    if (txt.length in 3..80 && !txt.contains("://") && !isTabBadgeOnly && !isOmniboxHint && txt.any { it.isLetter() }) {
+                        browserTitle = txt
+                    }
                 }
                 if (collectYtText && pkg == YOUTUBE_PKG && ytSnippet.length < 350) {
                     val txt = node.text?.toString()?.trim().orEmpty()
@@ -301,9 +326,28 @@ class FocusAccessibility : AccessibilityService() {
             }
         }
 
+        if (isBrowser) {
+            val titleChanged = browserTitle.isNotEmpty() &&
+                lastBrowserTitle.isNotEmpty() &&
+                !browserTitle.equals(lastBrowserTitle, ignoreCase = true)
+            if (browserHost != null) {
+                cachedBrowserHost = browserHost
+                cachedBrowserHostAtMs = nowElapsed
+            } else if (titleChanged) {
+                cachedBrowserHost = null
+                cachedBrowserHostAtMs = 0L
+            } else if (cachedBrowserHost != null && nowElapsed - cachedBrowserHostAtMs <= BROWSER_HOST_CACHE_MS) {
+                browserHost = cachedBrowserHost
+            }
+            if (browserTitle.isNotEmpty()) {
+                lastBrowserTitle = browserTitle
+            }
+        }
+
         val legacyRule = snap.rules.firstOrNull { it.pkg == pkg }
-        val legacyDomains = store.prefs.getString("domains", "").orEmpty()
-            .split(',').map { it.trim() }.filter { it.isNotBlank() }.toSet()
+        val entitlementSubscribed = !snap.parentConfig.kidsModeActive &&
+            snap.parentConfig.ageContext == UserAgeContext.ADULT_18_PLUS &&
+            snap.cachedSubscriptionUntilMs > nowWall
 
         val policyCtx = PolicyContext(
             pkg = pkg,
@@ -318,13 +362,14 @@ class FocusAccessibility : AccessibilityService() {
             activeScheduleModes = activeScheduleModes,
             legacySessionActive = legacySession?.kind == "focus",
             legacyScheduleActive = Store.isScheduleActive(snap.plans, nowLocal),
-            legacyAllowlistMode = store.prefs.getBoolean("allowlist_mode", false),
+            legacyAllowlistMode = snap.legacyAllowlistMode,
             legacyBlockedApps = snap.rules.filter { it.blocked }.map { it.pkg }.toSet(),
             legacyPauseApps = snap.rules.filter { it.pause }.map { it.pkg }.toSet(),
             legacyAppLimitMin = legacyRule?.limit ?: 0,
-            legacyShortsEnabled = store.prefs.getBoolean("shorts", false),
-            legacyDomains = legacyDomains,
+            legacyShortsEnabled = snap.legacyShortsEnabled,
+            legacyDomains = snap.legacyDomains,
             adultPremiumAuthorized = legacySession?.premium == true && legacySession.kind == "focus",
+            entitlementSubscribedAdult = entitlementSubscribed,
             kidsPolicy = snap.parentConfig.toKidsPolicyConfig(),
             kidsExceptionUntilElapsedByPkg = snap.parentExceptionsUntilElapsed,
             emergencyBypassUntilElapsed = bypassUntil,
@@ -337,8 +382,8 @@ class FocusAccessibility : AccessibilityService() {
             detectedYouTubeText = ytSnippet.toString(),
             enabledBrowserCategories = snap.enabledBrowserCategories,
             approvedYouTubeItems = snap.youtubeItems,
-            blockYouTubeHomeRecommendations = store.prefs.getBoolean("yt_block_home", true),
-            blockYouTubeComments = store.prefs.getBoolean("yt_block_comments", true)
+            blockYouTubeHomeRecommendations = snap.ytBlockHome,
+            blockYouTubeComments = snap.ytBlockComments
         )
 
         val decision = ModePolicyEngine.evaluate(policyCtx)
@@ -364,8 +409,20 @@ class FocusAccessibility : AccessibilityService() {
         }
     }
 
+    private fun formatPillDuration(ms: Long): String {
+        val totalSec = (ms / 1000L).coerceAtLeast(0L)
+        val hours = totalSec / 3600L
+        val mins = (totalSec % 3600L) / 60L
+        val secs = totalSec % 60L
+        return if (hours > 0L) {
+            "%d:%02d:%02d".format(hours, mins, secs)
+        } else {
+            "%02d:%02d".format(mins, secs)
+        }
+    }
+
     private fun updateFloatingTimerPill(uiCtx: Context, snap: StoreSnapshot, nowWall: Long, nowElapsed: Long, boot: Int) {
-        if (!store.prefs.getBoolean("floating_timer", false) || snap.parentConfig.kidsModeActive) {
+        if (!snap.floatingTimerEnabled || snap.parentConfig.kidsModeActive) {
             removeFloatingPill()
             return
         }
@@ -378,16 +435,18 @@ class FocusAccessibility : AccessibilityService() {
                 } else {
                     activeState.clock.remaining(nowWall, nowElapsed, boot)
                 }
-                val m = (ms / 60_000L).toInt()
-                val s = ((ms / 1000L) % 60L).toInt()
-                val label = snap.modes.firstOrNull { it.id == activeState.modeId }?.name?.take(12) ?: "Focus"
-                "$label ${"%02d:%02d".format(m, s)}"
+                val modeObj = snap.modes.firstOrNull { it.id == activeState.modeId }
+                val label = if (modeObj != null) {
+                    LocaleHelper.localizedModeName(uiCtx, modeObj).take(12)
+                } else {
+                    uiCtx.getString(R.string.focus_headline_running).take(12)
+                }
+                val prefix = if (activeState.clock.paused) "⏸ " else ""
+                "$prefix$label ${formatPillDuration(ms)}"
             }
             legacy != null && legacy.kind == "focus" -> {
                 val ms = legacy.remaining(this)
-                val m = (ms / 60_000L).toInt()
-                val s = ((ms / 1000L) % 60L).toInt()
-                "Focus ${"%02d:%02d".format(m, s)}"
+                "Focus ${formatPillDuration(ms)}"
             }
             else -> null
         }
@@ -397,20 +456,27 @@ class FocusAccessibility : AccessibilityService() {
             return
         }
 
+        val defaultX = (16 * resources.displayMetrics.density).toInt()
+        val defaultY = (44 * resources.displayMetrics.density).toInt()
+        val wm = getSystemService(WindowManager::class.java) ?: return
+
         val currentPill = floatingPill
-        if (currentPill != null) {
+        val currentParams = floatingPillParams
+        if (currentPill != null && currentParams != null) {
             currentPill.text = pillText
+            if (!floatingPillDragging && !store.prefs.contains("floating_x") &&
+                (currentParams.x != defaultX || currentParams.y != defaultY)
+            ) {
+                currentParams.x = defaultX
+                currentParams.y = defaultY
+                runCatching { wm.updateViewLayout(currentPill, currentParams) }
+            }
             return
         }
 
-        val pill = BlockingOverlay.buildFloatingPill(uiCtx, pillText) {
-            startActivity(
-                Intent(this@FocusAccessibility, MainActivity::class.java).addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-                )
-            )
-        }
-        val wm = getSystemService(WindowManager::class.java) ?: return
+        val dm = resources.displayMetrics
+        val savedX = store.prefs.getInt("floating_x", defaultX).coerceIn(0, (dm.widthPixels - 80).coerceAtLeast(0))
+        val savedY = store.prefs.getInt("floating_y", defaultY).coerceIn(0, (dm.heightPixels - 80).coerceAtLeast(0))
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -421,11 +487,42 @@ class FocusAccessibility : AccessibilityService() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.END
-            x = (16 * resources.displayMetrics.density).toInt()
-            y = (44 * resources.displayMetrics.density).toInt()
+            x = savedX
+            y = savedY
         }
+
+        lateinit var pill: TextView
+        pill = BlockingOverlay.buildFloatingPill(
+            context = uiCtx,
+            labelText = pillText,
+            onDragDelta = { dx, dy ->
+                floatingPillDragging = true
+                val maxX = (resources.displayMetrics.widthPixels - pill.width.coerceAtLeast(60)).coerceAtLeast(0)
+                val maxY = (resources.displayMetrics.heightPixels - pill.height.coerceAtLeast(40)).coerceAtLeast(0)
+                params.x = (params.x - dx).coerceIn(0, maxX)
+                params.y = (params.y + dy).coerceIn(0, maxY)
+                runCatching { wm.updateViewLayout(pill, params) }
+            },
+            onDragFinished = {
+                floatingPillDragging = false
+                store.prefs.edit {
+                    putInt("floating_x", params.x)
+                    putInt("floating_y", params.y)
+                }
+            },
+            onTap = {
+                startActivity(
+                    Intent(this@FocusAccessibility, MainActivity::class.java).addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    )
+                )
+            }
+        )
         runCatching { wm.addView(pill, params) }
-            .onSuccess { floatingPill = pill }
+            .onSuccess {
+                floatingPill = pill
+                floatingPillParams = params
+            }
     }
 
     private fun removeFloatingPill() {
@@ -433,6 +530,8 @@ class FocusAccessibility : AccessibilityService() {
             runCatching { getSystemService(WindowManager::class.java)?.removeViewImmediate(v) }
         }
         floatingPill = null
+        floatingPillParams = null
+        floatingPillDragging = false
     }
 
     private fun showDecisionOverlay(uiCtx: Context, pkg: String, decision: PolicyDecision, legacySession: Session?) {
@@ -685,6 +784,8 @@ class FocusAccessibility : AccessibilityService() {
         private const val ACTIVE_TICK_MS = 1200L
         private const val LIMIT_TICK_MS = 3500L
         private const val USAGE_CACHE_MS = 10_000L
+        private const val LAUNCH_USAGE_CACHE_MS = 3_000L
+        private const val BROWSER_HOST_CACHE_MS = 15_000L
         private const val CONTENT_SCAN_DEBOUNCE_MS = 350L
         private const val HOME_BYPASS_MS = 1500L
         private const val EMERGENCY_BYPASS_MS = 60_000L

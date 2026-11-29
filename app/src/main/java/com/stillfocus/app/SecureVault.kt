@@ -2,7 +2,6 @@ package com.stillfocus.app
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -22,6 +21,12 @@ sealed interface PinVerifyResult {
     data class Wrong(val attemptsRemaining: Int) : PinVerifyResult
     data class LockedOut(val remainingSeconds: Long) : PinVerifyResult
     data object NotConfigured : PinVerifyResult
+    data object VaultError : PinVerifyResult
+}
+
+enum class VaultHealthState {
+    HEALTHY,
+    KEYSTORE_UNAVAILABLE
 }
 
 /**
@@ -29,22 +34,34 @@ sealed interface PinVerifyResult {
  * - Installation bearer token (64-hex)
  * - Parent caregiver PIN hash + salt (PBKDF2WithHmacSHA256) with rate-limited lockout
  * - Offline Parent PIN recovery code hash
+ * - Cached subscription entitlement timestamp (encrypted)
+ *
+ * Refuses to downgrade newly saved secrets to plaintext storage if Keystore is unavailable.
  */
 class SecureVault(context: Context, private val legacyPrefs: SharedPreferences) {
     private val appContext = context.applicationContext
     private val vaultPrefs: SharedPreferences =
         appContext.getSharedPreferences("stillfocus_vault", Context.MODE_PRIVATE)
 
+    @Volatile
+    var healthState: VaultHealthState = VaultHealthState.HEALTHY
+        private set
+
+    @Synchronized
+    fun isHealthy(): Boolean = getOrCreateKey() != null
+
     @Synchronized
     fun getOrCreateToken(): String {
-        val existing = readEncryptedString(KEY_ENC_TOKEN, KEY_FALLBACK_TOKEN)
+        val existing = readEncryptedOrMigrateLegacy(KEY_ENC_TOKEN, KEY_FALLBACK_TOKEN)
         if (existing != null && HEX_64.matches(existing)) {
             return existing
         }
         val legacy = legacyPrefs.getString("install_token", null)
         if (legacy != null && HEX_64.matches(legacy)) {
-            saveEncryptedString(KEY_ENC_TOKEN, KEY_FALLBACK_TOKEN, legacy)
-            legacyPrefs.edit { remove("install_token") }
+            if (saveEncryptedString(KEY_ENC_TOKEN, KEY_FALLBACK_TOKEN, legacy)) {
+                legacyPrefs.edit { remove("install_token") }
+                return legacy
+            }
             return legacy
         }
         val fresh = ByteArray(32).also { SecureRandom().nextBytes(it) }
@@ -57,18 +74,31 @@ class SecureVault(context: Context, private val legacyPrefs: SharedPreferences) 
     fun replaceToken(hex64: String): Boolean {
         val normalized = hex64.trim().lowercase().replace("-", "").replace(" ", "")
         if (!HEX_64.matches(normalized)) return false
-        saveEncryptedString(KEY_ENC_TOKEN, KEY_FALLBACK_TOKEN, normalized)
+        if (!saveEncryptedString(KEY_ENC_TOKEN, KEY_FALLBACK_TOKEN, normalized)) return false
         legacyPrefs.edit { remove("install_token") }
         return true
     }
 
     @Synchronized
+    fun saveCachedSubscriptionUntil(untilMs: Long) {
+        if (untilMs <= 0L) {
+            vaultPrefs.edit { remove(KEY_ENC_SUB_UNTIL) }
+        } else {
+            saveEncryptedString(KEY_ENC_SUB_UNTIL, "", untilMs.toString())
+        }
+    }
+
+    @Synchronized
+    fun readCachedSubscriptionUntil(): Long =
+        readEncryptedOrMigrateLegacy(KEY_ENC_SUB_UNTIL, "")?.toLongOrNull() ?: 0L
+
+    @Synchronized
     fun hasParentPin(): Boolean =
-        !readEncryptedString(KEY_ENC_PIN_HASH, KEY_FALLBACK_PIN_HASH).isNullOrBlank()
+        !readEncryptedOrMigrateLegacy(KEY_ENC_PIN_HASH, KEY_FALLBACK_PIN_HASH).isNullOrBlank()
 
     /**
      * Configures or updates the 4–8 digit local caregiver PIN and returns a fresh one-time
-     * backup recovery code for safe offline PIN reset.
+     * backup recovery code for safe offline PIN reset. Returns null on invalid PIN or Keystore failure.
      */
     @Synchronized
     fun setParentPin(pin: String): String? {
@@ -85,8 +115,11 @@ class SecureVault(context: Context, private val legacyPrefs: SharedPreferences) 
         val recSaltB64 = Base64.encodeToString(recoverySalt, Base64.NO_WRAP)
         val recHashB64 = Base64.encodeToString(recoveryHash, Base64.NO_WRAP)
 
-        saveEncryptedString(KEY_ENC_PIN_HASH, KEY_FALLBACK_PIN_HASH, "$saltB64:$hashB64")
-        saveEncryptedString(KEY_ENC_PIN_REC, KEY_FALLBACK_PIN_REC, "$recSaltB64:$recHashB64")
+        val savedPin = saveEncryptedString(KEY_ENC_PIN_HASH, KEY_FALLBACK_PIN_HASH, "$saltB64:$hashB64")
+        val savedRec = saveEncryptedString(KEY_ENC_PIN_REC, KEY_FALLBACK_PIN_REC, "$recSaltB64:$recHashB64")
+        if (!savedPin || !savedRec) {
+            return null
+        }
         vaultPrefs.edit {
             putInt(KEY_PIN_FAILS, 0)
             putLong(KEY_PIN_LOCK_UNTIL, 0L)
@@ -98,19 +131,26 @@ class SecureVault(context: Context, private val legacyPrefs: SharedPreferences) 
     fun currentPinLockoutRemainingSeconds(nowWallMs: Long = System.currentTimeMillis()): Long {
         val until = vaultPrefs.getLong(KEY_PIN_LOCK_UNTIL, 0L)
         if (until <= nowWallMs) return 0L
-        // Clamp against far-future clock jumps (> 35 minutes)
         val diff = (until - nowWallMs).coerceAtMost(35 * 60_000L)
         return (diff + 999L) / 1000L
     }
 
     @Synchronized
+    fun canAttemptBiometric(nowWallMs: Long = System.currentTimeMillis()): Boolean =
+        currentPinLockoutRemainingSeconds(nowWallMs) == 0L
+
+    @Synchronized
     fun verifyParentPin(pin: String, nowWallMs: Long = System.currentTimeMillis()): PinVerifyResult {
-        val stored = readEncryptedString(KEY_ENC_PIN_HASH, KEY_FALLBACK_PIN_HASH)
-            ?: return PinVerifyResult.NotConfigured
         val lockedSecs = currentPinLockoutRemainingSeconds(nowWallMs)
         if (lockedSecs > 0L) {
             return PinVerifyResult.LockedOut(lockedSecs)
         }
+        val stored = readEncryptedOrMigrateLegacy(KEY_ENC_PIN_HASH, KEY_FALLBACK_PIN_HASH)
+            ?: return if (healthState == VaultHealthState.KEYSTORE_UNAVAILABLE) {
+                PinVerifyResult.VaultError
+            } else {
+                PinVerifyResult.NotConfigured
+            }
         val clean = pin.trim()
         if (verifySaltedHash(clean, stored)) {
             vaultPrefs.edit {
@@ -128,17 +168,18 @@ class SecureVault(context: Context, private val legacyPrefs: SharedPreferences) 
         newPin: String,
         nowWallMs: Long = System.currentTimeMillis()
     ): Pair<PinVerifyResult, String?> {
-        val storedRec = readEncryptedString(KEY_ENC_PIN_REC, KEY_FALLBACK_PIN_REC)
-            ?: return PinVerifyResult.NotConfigured to null
         val lockedSecs = currentPinLockoutRemainingSeconds(nowWallMs)
         if (lockedSecs > 0L) {
             return PinVerifyResult.LockedOut(lockedSecs) to null
         }
+        val storedRec = readEncryptedOrMigrateLegacy(KEY_ENC_PIN_REC, KEY_FALLBACK_PIN_REC)
+            ?: return PinVerifyResult.NotConfigured to null
         val normalizedInput = normalizeRecovery(recoveryInput)
         if (!verifySaltedHash(normalizedInput, storedRec)) {
             return recordPinFailure(nowWallMs) to null
         }
-        val newRec = setParentPin(newPin) ?: return PinVerifyResult.Wrong(1) to null
+        val newRec = setParentPin(newPin)
+            ?: return (if (healthState == VaultHealthState.KEYSTORE_UNAVAILABLE) PinVerifyResult.VaultError else PinVerifyResult.Wrong(1)) to null
         return PinVerifyResult.Success to newRec
     }
 
@@ -203,25 +244,58 @@ class SecureVault(context: Context, private val legacyPrefs: SharedPreferences) 
     private fun normalizeRecovery(raw: String): String =
         raw.trim().uppercase().replace("-", "").replace(" ", "")
 
-    private fun saveEncryptedString(encKey: String, fallbackKey: String, value: String) {
-        val encrypted = encrypt(value.toByteArray(Charsets.UTF_8))
-        if (encrypted != null) {
+    /**
+     * Encrypts and persists with Android Keystore AES-256-GCM. Never falls back to plaintext
+     * storage for newly saved credentials.
+     */
+    private fun saveEncryptedString(encKey: String, legacyFallbackKey: String, value: String): Boolean {
+        var encrypted = encrypt(value.toByteArray(Charsets.UTF_8))
+        if (encrypted == null) {
+            deleteCorruptKey()
+            encrypted = encrypt(value.toByteArray(Charsets.UTF_8))
+        }
+        return if (encrypted != null) {
+            healthState = VaultHealthState.HEALTHY
             vaultPrefs.edit {
                 putString(encKey, encrypted)
-                remove(fallbackKey)
+                if (legacyFallbackKey.isNotEmpty()) remove(legacyFallbackKey)
             }
+            true
         } else {
-            vaultPrefs.edit { putString(fallbackKey, value) }
+            healthState = VaultHealthState.KEYSTORE_UNAVAILABLE
+            false
         }
     }
 
-    private fun readEncryptedString(encKey: String, fallbackKey: String): String? {
+    /**
+     * Reads Keystore-encrypted secret, or performs a one-time migration of a legacy pre-V2.1
+     * fallback value into Keystore and deletes the legacy entry.
+     */
+    private fun readEncryptedOrMigrateLegacy(encKey: String, legacyFallbackKey: String): String? {
         val encoded = vaultPrefs.getString(encKey, null)
         if (encoded != null) {
             val plain = decrypt(encoded)
-            if (plain != null) return String(plain, Charsets.UTF_8)
+            if (plain != null) {
+                healthState = VaultHealthState.HEALTHY
+                return String(plain, Charsets.UTF_8)
+            }
+            healthState = VaultHealthState.KEYSTORE_UNAVAILABLE
         }
-        return vaultPrefs.getString(fallbackKey, null)
+        if (legacyFallbackKey.isNotEmpty()) {
+            val legacy = vaultPrefs.getString(legacyFallbackKey, null)
+            if (!legacy.isNullOrBlank()) {
+                saveEncryptedString(encKey, legacyFallbackKey, legacy)
+                return legacy
+            }
+        }
+        return null
+    }
+
+    private fun deleteCorruptKey() {
+        runCatching {
+            val ks = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
+            if (ks.containsAlias(KEY_ALIAS)) ks.deleteEntry(KEY_ALIAS)
+        }
     }
 
     private fun getOrCreateKey(): SecretKey? = runCatching {
@@ -276,6 +350,7 @@ class SecureVault(context: Context, private val legacyPrefs: SharedPreferences) 
         private const val KEY_FALLBACK_PIN_HASH = "fallback_parent_pin_hash_v1"
         private const val KEY_ENC_PIN_REC = "enc_parent_pin_rec_v1"
         private const val KEY_FALLBACK_PIN_REC = "fallback_parent_pin_rec_v1"
+        private const val KEY_ENC_SUB_UNTIL = "enc_sub_until_v1"
         private const val KEY_PIN_FAILS = "parent_pin_fails"
         private const val KEY_PIN_LOCK_UNTIL = "parent_pin_lock_until"
         private val HEX_64 = Regex("^[a-f0-9]{64}$")

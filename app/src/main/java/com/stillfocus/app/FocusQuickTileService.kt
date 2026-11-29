@@ -18,24 +18,33 @@ class FocusQuickTileService : TileService() {
         val store = Store.get(this)
         val snap = store.snapshot.value
         val activeMode = snap.activeMode
-        val parentLocked = snap.parentConfig.kidsModeActive ||
-            snap.modes.firstOrNull { it.id == activeMode?.modeId }?.strictMode == true
+        val legacyActive = snap.active
+        val parentLocked = snap.parentConfig.kidsModeActive || snap.isStrictActive()
 
         if (parentLocked) {
             openMainApp()
             return
         }
 
-        if (activeMode != null) {
-            store.finishActiveModeAsync(complete = false)
-            if (store.prefs.getBoolean("dnd_auto", false)) {
-                DndHelper.applyFocusDnd(this, store, enable = false)
+        when {
+            activeMode != null -> {
+                store.finishActiveModeAsync(complete = false)
+                if (snap.autoDndEnabled) {
+                    DndHelper.applyFocusDnd(this, store, enable = false)
+                }
             }
-        } else {
-            val defaultMode = snap.modes.firstOrNull { it.id == "study" } ?: snap.modes.first()
-            store.startModeAsync(defaultMode.id, subject = "General")
-            if (defaultMode.dndSuggested && store.prefs.getBoolean("dnd_auto", false)) {
-                DndHelper.applyFocusDnd(this, store, enable = true)
+            legacyActive != null && legacyActive.kind == "focus" -> {
+                store.finishAsync(legacyActive)
+                if (snap.autoDndEnabled) {
+                    DndHelper.applyFocusDnd(this, store, enable = false)
+                }
+            }
+            else -> {
+                val defaultMode = snap.modes.firstOrNull { it.id == "study" } ?: snap.modes.first()
+                store.startModeAsync(defaultMode.id, subject = "General")
+                if (defaultMode.dndSuggested && snap.autoDndEnabled) {
+                    DndHelper.applyFocusDnd(this, store, enable = true)
+                }
             }
         }
         syncTileState()
@@ -78,10 +87,24 @@ class FocusQuickTileService : TileService() {
             }
             activeMode != null -> {
                 tile.state = Tile.STATE_ACTIVE
-                val modeName = snap.modes.firstOrNull { it.id == activeMode.modeId }?.name
-                    ?: localized.getString(R.string.focus_headline_running)
+                val modeObj = snap.modes.firstOrNull { it.id == activeMode.modeId }
+                val modeName = if (modeObj != null) {
+                    LocaleHelper.localizedModeName(localized, modeObj)
+                } else {
+                    localized.getString(R.string.focus_headline_running)
+                }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    tile.subtitle = modeName
+                    tile.subtitle = if (activeMode.clock.paused) {
+                        "$modeName · ${localized.getString(R.string.mode_paused_badge)}"
+                    } else {
+                        modeName
+                    }
+                }
+            }
+            snap.active != null && snap.active.kind == "focus" -> {
+                tile.state = Tile.STATE_ACTIVE
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    tile.subtitle = snap.active.subject
                 }
             }
             else -> {

@@ -39,11 +39,15 @@ import java.util.UUID
 import javax.net.ssl.HttpsURLConnection
 
 class Monetization(private val activity: MainActivity, private val store: Store) {
+    private fun lstr(resId: Int, vararg args: Any): String =
+        if (args.isEmpty()) LocaleHelper.wrapContext(activity).getString(resId)
+        else LocaleHelper.wrapContext(activity).getString(resId, *args)
+
     var message by mutableStateOf("")
         private set
     var busy by mutableStateOf(false)
         private set
-    var price by mutableStateOf("Not available")
+    var price by mutableStateOf(lstr(R.string.billing_unavailable))
         private set
     var credits by mutableIntStateOf(0)
         private set
@@ -69,6 +73,11 @@ class Monetization(private val activity: MainActivity, private val store: Store)
     private var token: String = ""
 
     init {
+        val cachedUntil = store.snapshot.value.cachedSubscriptionUntilMs
+        if (cachedUntil > System.currentTimeMillis() && !childSafeIsolated) {
+            until = cachedUntil
+            subscriptionStatus = "SUBSCRIPTION_STATE_ACTIVE"
+        }
         activity.lifecycleScope.launch { ensureToken() }
     }
 
@@ -102,7 +111,7 @@ class Monetization(private val activity: MainActivity, private val store: Store)
             if (result.responseCode == BillingClient.BillingResponseCode.OK) {
                 verifyPurchases(purchases.orEmpty(), isExplicitRestore = false)
             } else if (result.responseCode != BillingClient.BillingResponseCode.USER_CANCELED) {
-                message = result.debugMessage.ifBlank { "Purchase not completed" }
+                message = result.debugMessage.ifBlank { lstr(R.string.billing_purchase_not_completed) }
             }
         }
         .build()
@@ -114,7 +123,7 @@ class Monetization(private val activity: MainActivity, private val store: Store)
         }
         client.startConnection(object : BillingClientStateListener {
             override fun onBillingServiceDisconnected() {
-                message = "Play Billing disconnected. Tap refresh to retry."
+                message = lstr(R.string.billing_disconnected)
             }
 
             override fun onBillingSetupFinished(result: BillingResult) {
@@ -122,7 +131,7 @@ class Monetization(private val activity: MainActivity, private val store: Store)
                     loadProducts()
                     if (silentRestore) restore(explicit = false)
                 } else {
-                    price = "Unavailable"
+                    price = lstr(R.string.billing_unavailable)
                 }
             }
         })
@@ -143,7 +152,7 @@ class Monetization(private val activity: MainActivity, private val store: Store)
                         it.pricingPhases.pricingPhaseList.size == 1 &&
                         it.pricingPhases.pricingPhaseList[0].billingPeriod == "P1M"
                 } ?: details?.subscriptionOfferDetails?.firstOrNull()
-                price = offer?.pricingPhases?.pricingPhaseList?.firstOrNull()?.formattedPrice ?: "Unavailable"
+                price = offer?.pricingPhases?.pricingPhaseList?.firstOrNull()?.formattedPrice ?: lstr(R.string.billing_unavailable)
                 if (result.responseCode != BillingClient.BillingResponseCode.OK && result.debugMessage.isNotBlank()) {
                     message = result.debugMessage
                 }
@@ -153,27 +162,27 @@ class Monetization(private val activity: MainActivity, private val store: Store)
 
     fun buy() {
         if (store.snapshot.value.parentConfig.kidsModeActive) {
-            message = "Purchases are disabled inside Kids Mode. Exit to Parent Area first."
+            message = lstr(R.string.billing_kids_disabled)
             return
         }
         if (store.snapshot.value.parentConfig.ageContext != UserAgeContext.ADULT_18_PLUS) {
-            message = "Adult 18+ or parent caregiver setup is required before purchases."
+            message = lstr(R.string.billing_adult_required)
             return
         }
         if (BuildConfig.API_URL.isBlank()) {
-            message = "Configure verification backend before accepting payments."
+            message = lstr(R.string.billing_backend_unconfigured)
             return
         }
         if (!client.isReady) {
             connect(silentRestore = false)
-            message = "Connecting to Google Play..."
+            message = lstr(R.string.billing_connecting)
             return
         }
         val d = details
         val o = offer
         if (d == null || o == null) {
             loadProducts()
-            message = "Monthly plan is not available in Play yet."
+            message = lstr(R.string.billing_plan_unavailable)
             return
         }
         val params = BillingFlowParams.ProductDetailsParams.newBuilder()
@@ -196,8 +205,8 @@ class Monetization(private val activity: MainActivity, private val store: Store)
     }
 
     fun restore(explicit: Boolean = true) {
-        if (store.snapshot.value.parentConfig.kidsModeActive) {
-            if (explicit) message = "Purchases are disabled inside Kids Mode."
+        if (childSafeIsolated) {
+            if (explicit) message = lstr(R.string.billing_restore_child_disabled)
             return
         }
         if (!client.isReady) {
@@ -222,7 +231,7 @@ class Monetization(private val activity: MainActivity, private val store: Store)
             for (p in purchases) {
                 if (p.purchaseState == Purchase.PurchaseState.PENDING) {
                     subscriptionStatus = "PENDING"
-                    message = "Payment pending confirmation from Google Play."
+                    message = lstr(R.string.billing_payment_pending)
                     continue
                 }
                 if (p.purchaseState != Purchase.PurchaseState.PURCHASED) continue
@@ -235,10 +244,10 @@ class Monetization(private val activity: MainActivity, private val store: Store)
                     )
                 }.onSuccess {
                     applyState(it)
-                    message = if (isExplicitRestore) "Subscription restored" else "Purchase verified"
+                    message = lstr(if (isExplicitRestore) R.string.billing_sub_restored else R.string.billing_purchase_verified)
                 }.onFailure {
                     if (isExplicitRestore) {
-                        message = "Verification failed: ${it.message}"
+                        message = lstr(R.string.billing_verify_failed_fmt, it.message.orEmpty())
                     }
                 }
             }
@@ -252,7 +261,7 @@ class Monetization(private val activity: MainActivity, private val store: Store)
             } else if (BuildConfig.API_URL.isNotBlank()) {
                 runCatching { api("/state") }
                     .onSuccess { applyState(it) }
-                    .onFailure { message = "Could not refresh access: ${it.message}" }
+                    .onFailure { message = lstr(R.string.billing_refresh_failed_fmt, it.message.orEmpty()) }
             }
             recoverPendingSpends()
         }
@@ -260,8 +269,13 @@ class Monetization(private val activity: MainActivity, private val store: Store)
 
     private fun applyState(j: JSONObject) {
         credits = j.optInt("credits", 0)
-        until = j.optLong("premiumUntil", 0L)
+        val newUntil = j.optLong("premiumUntil", 0L)
+        until = newUntil
         subscriptionStatus = j.optString("subscriptionStatus", if (premium) "SUBSCRIPTION_STATE_ACTIVE" else "NONE")
+        activity.lifecycleScope.launch(Dispatchers.IO) {
+            vault.saveCachedSubscriptionUntil(newUntil)
+            store.refreshSnapshotAsync()
+        }
     }
 
     suspend fun authorizeAndStart(minutes: Int, subject: String, strict: Boolean): Boolean {
@@ -294,14 +308,14 @@ class Monetization(private val activity: MainActivity, private val store: Store)
             credits += minutes
             store.prefs.edit { putInt("debug_credits", credits) }
             withContext(Dispatchers.IO) {
-                store.updatePendingSpendState(requestId, PendingSpend.STATE_CANCELLED, "Could not start local session")
+                store.updatePendingSpendState(requestId, PendingSpend.STATE_CANCELLED, lstr(R.string.billing_spend_no_session))
             }
             return false
         }
 
         if (BuildConfig.API_URL.isBlank()) {
             withContext(Dispatchers.IO) {
-                store.updatePendingSpendState(requestId, PendingSpend.STATE_CANCELLED, "No backend URL configured")
+                store.updatePendingSpendState(requestId, PendingSpend.STATE_CANCELLED, lstr(R.string.billing_spend_no_backend))
             }
             return false
         }
@@ -316,14 +330,14 @@ class Monetization(private val activity: MainActivity, private val store: Store)
             applyState(result)
             result.optBoolean("allowed", false)
         }.getOrElse {
-            message = "Access check failed: ${it.message}"
+            message = lstr(R.string.billing_spend_check_failed_fmt, it.message.orEmpty())
             recoverPendingSpends()
             return false
         }
 
         if (!allowed) {
             withContext(Dispatchers.IO) {
-                store.updatePendingSpendState(requestId, PendingSpend.STATE_CANCELLED, "Insufficient credits")
+                store.updatePendingSpendState(requestId, PendingSpend.STATE_CANCELLED, lstr(R.string.billing_spend_insufficient))
             }
             return false
         }
@@ -392,7 +406,7 @@ class Monetization(private val activity: MainActivity, private val store: Store)
                         store.updatePendingSpendState(debited.requestId, PendingSpend.STATE_CONSUMED)
                     }
                     pendingRecovery = null
-                    message = "Recovered interrupted advanced session."
+                    message = lstr(R.string.billing_recovered_banner)
                     return
                 }
             }
@@ -411,9 +425,9 @@ class Monetization(private val activity: MainActivity, private val store: Store)
                     store.updatePendingSpendState(item.requestId, PendingSpend.STATE_CONSUMED)
                 }
                 pendingRecovery = null
-                message = "Recovered advanced session started."
+                message = lstr(R.string.billing_recovered_started)
             } else {
-                message = "Finish your current session first before resuming."
+                message = lstr(R.string.billing_finish_first)
             }
         }
     }
@@ -423,7 +437,7 @@ class Monetization(private val activity: MainActivity, private val store: Store)
         activity.lifecycleScope.launch {
             if (refundSpend(item.requestId)) {
                 pendingRecovery = null
-                message = "Refunded ${item.minutes} unused advanced minutes."
+                message = lstr(R.string.billing_refunded_fmt, item.minutes)
             }
         }
     }
@@ -451,7 +465,7 @@ class Monetization(private val activity: MainActivity, private val store: Store)
             }
             true
         }.getOrElse {
-            message = "Could not refund credits: ${it.message}"
+            message = lstr(R.string.billing_refund_failed_fmt, it.message.orEmpty())
             false
         }
     }
@@ -459,23 +473,19 @@ class Monetization(private val activity: MainActivity, private val store: Store)
     fun ad() {
         if (busy) return
         if (childSafeIsolated) {
-            message = "Child and unknown-age FocusUp modes are strictly ad-free."
+            message = lstr(R.string.ads_child_adfree)
             return
         }
         if (store.snapshot.value.active != null || store.snapshot.value.activeMode != null) {
-            message = "Ads are never shown during an active focus session."
-            return
-        }
-        if (!store.prefs.getBoolean("adult", false)) {
-            message = "Rewarded ads are available only to adults in this release."
+            message = lstr(R.string.ads_no_during_session)
             return
         }
         if (!debugLocal && BuildConfig.API_URL.isBlank()) {
-            message = "Reward service not configured."
+            message = lstr(R.string.ads_service_unconfigured)
             return
         }
         if (!BuildConfig.DEBUG && BuildConfig.AD_UNIT.startsWith("ca-app-pub-3940256099942544")) {
-            message = "Production ad unit not configured."
+            message = lstr(R.string.ads_prod_unit_unconfigured)
             return
         }
         busy = true
@@ -486,7 +496,7 @@ class Monetization(private val activity: MainActivity, private val store: Store)
                 UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity) { error ->
                     if (error != null || !consent.canRequestAds()) {
                         busy = false
-                        message = "Ads not available with current consent."
+                        message = lstr(R.string.ads_consent_unavailable)
                     } else {
                         ensureAdsInitializedThenLoad()
                     }
@@ -494,7 +504,7 @@ class Monetization(private val activity: MainActivity, private val store: Store)
             },
             {
                 busy = false
-                message = "Could not obtain ad consent."
+                message = lstr(R.string.ads_consent_failed)
             }
         )
     }
@@ -517,7 +527,7 @@ class Monetization(private val activity: MainActivity, private val store: Store)
             } else {
                 runCatching { api("/claim", JSONObject()).getString("claim") }.getOrElse {
                     busy = false
-                    message = "Could not prepare ad: ${it.message}"
+                    message = lstr(R.string.ads_prepare_failed_fmt, it.message.orEmpty())
                     return@launch
                 }
             }
@@ -535,7 +545,7 @@ class Monetization(private val activity: MainActivity, private val store: Store)
                 object : RewardedAdLoadCallback() {
                     override fun onAdFailedToLoad(e: LoadAdError) {
                         busy = false
-                        message = "No ad available. Basic focus remains free."
+                        message = lstr(R.string.ads_none_available)
                     }
 
                     override fun onAdLoaded(ad: RewardedAd) {
@@ -552,17 +562,17 @@ class Monetization(private val activity: MainActivity, private val store: Store)
 
                             override fun onAdFailedToShowFullScreenContent(e: AdError) {
                                 busy = false
-                                message = "Ad could not be shown."
+                                message = lstr(R.string.ads_show_failed)
                             }
                         }
                         ad.show(activity) {
                             if (debugLocal) {
                                 credits += 60
                                 store.prefs.edit { putInt("debug_credits", credits) }
-                                message = "Test ad: 60 debug minutes granted"
+                                message = lstr(R.string.ads_debug_granted)
                             } else {
                                 val baselineCredits = credits
-                                message = "Reward pending server verification..."
+                                message = lstr(R.string.ads_reward_pending)
                                 activity.lifecycleScope.launch {
                                     repeat(6) {
                                         delay(2500)
@@ -570,7 +580,7 @@ class Monetization(private val activity: MainActivity, private val store: Store)
                                         if (updated != null) {
                                             applyState(updated)
                                             if (credits > baselineCredits) {
-                                                message = "60 advanced minutes credited."
+                                                message = lstr(R.string.ads_reward_credited)
                                                 return@launch
                                             }
                                         }
@@ -600,11 +610,11 @@ class Monetization(private val activity: MainActivity, private val store: Store)
 
     fun privacy() {
         if (childSafeIsolated) {
-            message = "Child and unknown-age FocusUp modes are strictly ad-free."
+            message = lstr(R.string.ads_child_adfree)
             return
         }
         UserMessagingPlatform.showPrivacyOptionsForm(activity) { e ->
-            message = e?.message ?: "Privacy choices updated"
+            message = e?.message ?: lstr(R.string.ads_privacy_updated)
         }
     }
 
@@ -620,7 +630,7 @@ class Monetization(private val activity: MainActivity, private val store: Store)
                 api("/delete", JSONObject())
                 true
             }.getOrElse {
-                message = "Remote deletion failed: ${it.message}"
+                message = lstr(R.string.account_delete_remote_failed_fmt, it.message.orEmpty())
                 false
             }
         }
@@ -635,6 +645,7 @@ class Monetization(private val activity: MainActivity, private val store: Store)
             until = 0L
             subscriptionStatus = "NONE"
             pendingRecovery = null
+            store.refreshSnapshotAsync()
         }
         return ok
     }
