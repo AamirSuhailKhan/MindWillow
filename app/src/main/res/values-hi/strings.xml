@@ -1,10 +1,10 @@
 <resources>
-    <string name="app_name">StillFocus</string>
-    <string name="service_label">StillFocus ब्लॉकिंग</string>
+    <string name="app_name">FocusUp</string>
+    <string name="service_label">FocusUp ब्लॉकिंग</string>
     <string name="service_description">आपके चुने हुए फ़ोकस नियमों को लागू करने के लिए यह आपके डिवाइस पर चुने गए ध्यान भटकाने वाले ऐप्स और समर्थित शॉर्ट-वीडियो स्क्रीन की पहचान करता है। कोई भी स्क्रीन टेक्स्ट सर्वर पर नहीं भेजा जाता। आप इसे कभी भी बंद कर सकते हैं।</string>
 
     <!-- Overlay -->
-    <string name="overlay_brand">STILLFOCUS</string>
+    <string name="overlay_brand">FOCUSUP</string>
     <string name="overlay_headline">इस पल की रक्षा करें।</string>
     <string name="overlay_subhead">आपका समय आपका है।</string>
     <string name="overlay_return_home">होम पर लौटें</string>
@@ -63,7 +63,7 @@
     <string name="focus_subject_label">विषय</string>
     <string name="focus_strict_label">कठोर संकल्प (10 सेकंड प्रतीक्षा)</string>
     <string name="focus_advanced_label">उन्नत सामग्री ब्लॉकिंग</string>
-    <string name="focus_advanced_sub_premium">सक्रिय StillFocus Plus में शामिल</string>
+    <string name="focus_advanced_sub_premium">सक्रिय FocusUp Plus में शामिल</string>
     <string name="focus_credits_low_fmt">%1$d मि चाहिए · आपके पास %2$d मि हैं। अवधि घटाएँ या अधिक में अनलॉक करें।</string>
     <string name="focus_open_more">अधिक खोलें</string>
     <plurals name="focus_advanced_sub_credits">
@@ -119,8 +119,8 @@
     <string name="block_pause_sub">फ़ोकस के बाहर ऐप खोलने से पहले 5 सेकंड रुकने का संकेत</string>
     <string name="stats_share_btn">अध्ययन सारांश साझा करें</string>
     <plurals name="stats_share_fmt">
-        <item quantity="one">StillFocus अध्ययन सारांश: %2$d दिन में %1$d मिनट फ़ोकस (%3$d-दिन सिलसिला, %4$d उद्यान पत्तियाँ)।</item>
-        <item quantity="other">StillFocus अध्ययन सारांश: पिछले %2$d दिनों में %1$d मिनट फ़ोकस (%3$d-दिन सिलसिला, %4$d उद्यान पत्तियाँ)।</item>
+        <item quantity="one">FocusUp अध्ययन सारांश: %2$d दिन में %1$d मिनट फ़ोकस (%3$d-दिन सिलसिला, %4$d उद्यान पत्तियाँ)।</item>
+        <item quantity="other">FocusUp अध्ययन सारांश: पिछले %2$d दिनों में %1$d मिनट फ़ोकस (%3$d-दिन सिलसिला, %4$d उद्यान पत्तियाँ)।</item>
     </plurals>
 
     <!-- Recovery banner -->
@@ -138,7 +138,7 @@
     <string name="block_usage_off">दैनिक सीमाओं के लिए उपयोग पहुँच वैकल्पिक है</string>
     <string name="block_usage_cta">उपयोग पहुँच प्रबंधित करें</string>
     <string name="disclosure_title">एक्सेसिबिलिटी प्रकटीकरण</string>
-    <string name="disclosure_body">StillFocus आपके डिवाइस पर खुले ऐप्स की पहचान करने और केवल उन्नत सत्रों के दौरान चुने गए शॉर्ट-वीडियो या ब्राउज़र पता बार की पहचान करने के लिए Android एक्सेसिबिलिटी का उपयोग करता है। स्क्रीन डेटा कभी अपलोड नहीं होता। आप इसे कभी भी बंद कर सकते हैं।</string>
+    <string name="disclosure_body">FocusUp आपके डिवाइस पर खुले ऐप्स की पहचान करने और केवल उन्नत सत्रों के दौरान चुने गए शॉर्ट-वीडियो या ब्राउज़र पता बार की पहचान करने के लिए Android एक्सेसिबिलिटी का उपयोग करता है। स्क्रीन डेटा कभी अपलोड नहीं होता। आप इसे कभी भी बंद कर सकते हैं।</string>
     <string name="disclosure_agree">सहमत · सेटिंग्स खोलें</string>
     <string name="disclosure_cancel">अभी नहीं</string>
     <string name="block_tab_apps">ऐप्स</string>
@@ -230,7 +230,7 @@
 
     <!-- More & Monetization -->
     <string name="more_headline">इसे अपना बनाएँ।</string>
-    <string name="plus_title">StillFocus Plus</string>
+    <string name="plus_title">FocusUp Plus</string>
     <string name="plus_active">प्रीमियम सदस्यता सक्रिय है</string>
     <string name="plus_grace">रियायती अवधि — Play में भुगतान अपडेट करें</string>
     <string name="plus_cancelled">रद्द — अवधि समाप्त होने तक सक्रिय</string>

@@ -1,11 +1,11 @@
-# StillFocus • Android focus and study productivity
+# FocusUp (formerly StillFocus) • Android focus and study productivity
 
-**Version 0.1.0 — source-code release candidate, not a certified or published app.** Original working-name brand; verify trademark and choose the final application ID before creating a Play listing. Designed around an INR 2,500 budget. No paid AI API or backend is required for basic offline usage.
+**Version 0.1.0 — source-code release candidate, not a certified or published app.** Keeps technical package identity `com.stillfocus.app` cleanly; verify trademark and choose the final Play Store application ID before first Play publication. Designed around an INR 2,500 budget. No paid AI API or backend is required for basic offline usage.
 
 ## Read this first (Windows beginner)
 
-1. Extract the ZIP to `C:\Projects\StillFocus` (avoid nested copies and OneDrive). Install [Android Studio](https://developer.android.com/studio). In SDK Manager install Android 16/API 36, Build Tools 36 and Platform Tools. Use Android Studio's bundled JDK or JDK 17. Ensure JAVA_HOME points at the JDK; `java -version` should work.
-2. Open **the extracted StillFocus folder** (the one containing `settings.gradle.kts`) in Android Studio. If asked, set Android Gradle JDK to bundled JDK 17+ and Gradle version 8.13. Set SDK path via Studio; `local.properties` is machine-specific and not provided. First sync needs internet.
+1. Open the `FocusUp` workspace folder (`C:\Users\aamir\FocusUp`, containing `settings.gradle.kts`) in Android Studio or Windows PowerShell. Require Android 16/API 36 SDK, Build Tools 36, Platform Tools, and JDK 17 (`JAVA_HOME` + `ANDROID_HOME`).
+2. `local.properties` is machine-specific and git-ignored; it is generated locally when setting up the SDK path.
 3. The archive does not contain the Gradle wrapper JAR or downloaded dependencies. Generate the official wrapper in PowerShell at the project root:
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\scripts\setup-gradle.ps1

@@ -1,10 +1,10 @@
 <resources>
-    <string name="app_name">StillFocus</string>
-    <string name="service_label">StillFocus blocking</string>
+    <string name="app_name">FocusUp</string>
+    <string name="service_label">FocusUp blocking</string>
     <string name="service_description">Detects selected distracting apps and supported short-video screens on your device to enforce your chosen focus rules. No screen text is sent to a server. You can turn this off anytime.</string>
 
     <!-- Overlay -->
-    <string name="overlay_brand">STILLFOCUS</string>
+    <string name="overlay_brand">FOCUSUP</string>
     <string name="overlay_headline">Protect this moment.</string>
     <string name="overlay_subhead">Your time belongs to you.</string>
     <string name="overlay_return_home">Return home</string>
@@ -63,7 +63,7 @@
     <string name="focus_subject_label">Subject</string>
     <string name="focus_strict_label">Strict commitment (10s exit delay)</string>
     <string name="focus_advanced_label">Advanced content blocking</string>
-    <string name="focus_advanced_sub_premium">Included with active StillFocus Plus</string>
+    <string name="focus_advanced_sub_premium">Included with active FocusUp Plus</string>
     <string name="focus_credits_low_fmt">Needs %1$d min · You have %2$d min. Shorten session or unlock in More.</string>
     <string name="focus_open_more">Open More</string>
     <plurals name="focus_advanced_sub_credits">
@@ -110,7 +110,7 @@
         <item quantity="other">%1$dm today · %2$d opens</item>
     </plurals>
     <string name="block_battery_title">Keep blocking reliable on %1$s</string>
-    <string name="block_battery_desc">Battery optimization may pause background blocking on some phones. Set StillFocus to Unrestricted if blocks stop.</string>
+    <string name="block_battery_desc">Battery optimization may pause background blocking on some phones. Set FocusUp to Unrestricted if blocks stop.</string>
     <string name="block_battery_cta">Fix battery settings</string>
     <string name="block_mode_blocklist">Block selected</string>
     <string name="block_mode_allowlist">Study allowlist</string>
@@ -119,8 +119,8 @@
     <string name="block_pause_sub">Prompts a 5-second breath before opening outside focus</string>
     <string name="stats_share_btn">Share study summary</string>
     <plurals name="stats_share_fmt">
-        <item quantity="one">StillFocus Study Summary: %1$d min focused over %2$d day (%3$d-day streak, %4$d garden leaves).</item>
-        <item quantity="other">StillFocus Study Summary: %1$d min focused over the last %2$d days (%3$d-day streak, %4$d garden leaves).</item>
+        <item quantity="one">FocusUp Study Summary: %1$d min focused over %2$d day (%3$d-day streak, %4$d garden leaves).</item>
+        <item quantity="other">FocusUp Study Summary: %1$d min focused over the last %2$d days (%3$d-day streak, %4$d garden leaves).</item>
     </plurals>
 
     <!-- Recovery banner -->
@@ -138,7 +138,7 @@
     <string name="block_usage_off">Usage access optional for daily limits</string>
     <string name="block_usage_cta">Manage usage access</string>
     <string name="disclosure_title">Accessibility disclosure</string>
-    <string name="disclosure_body">StillFocus uses Android accessibility events on your device to identify foreground apps and, only during advanced sessions, supported short-video screen IDs or browser address fields. Screen content is never uploaded or used for ads. You can decline, revoke permission, or uninstall anytime.</string>
+    <string name="disclosure_body">FocusUp uses Android accessibility events on your device to identify foreground apps and, only during advanced sessions, supported short-video screen IDs or browser address fields. Screen content is never uploaded or used for ads. You can decline, revoke permission, or uninstall anytime.</string>
     <string name="disclosure_agree">I agree · open settings</string>
     <string name="disclosure_cancel">Not now</string>
     <string name="block_tab_apps">Apps</string>
@@ -230,7 +230,7 @@
 
     <!-- More & Monetization -->
     <string name="more_headline">Make it yours.</string>
-    <string name="plus_title">StillFocus Plus</string>
+    <string name="plus_title">FocusUp Plus</string>
     <string name="plus_active">Premium subscription active</string>
     <string name="plus_grace">Grace period — update payment in Play</string>
     <string name="plus_cancelled">Cancelled — active until period end</string>
@@ -262,7 +262,7 @@
     <string name="lang_hi">हिन्दी (Hindi)</string>
     <string name="pref_daily_goal">Daily focus goal</string>
     <string name="pref_battery_help">Battery optimization settings</string>
-    <string name="pref_privacy_note">Your focus history stays on your device. Only ads, Play purchases, and reward verification communicate with Google and StillFocus backend.</string>
+    <string name="pref_privacy_note">Your focus history stays on your device. Only ads, Play purchases, and reward verification communicate with Google and FocusUp backend.</string>
     <string name="pref_manage_subs">Manage Play subscriptions</string>
     <string name="pref_delete_all">Delete local and remote data</string>
     <string name="delete_dialog_title">Delete all data?</string>

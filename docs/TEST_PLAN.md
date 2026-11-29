@@ -4,7 +4,7 @@ Record device model, Android version, app version, permission state, steps, expe
 
 ## 1. Build and Installation
 - [x] JDK 17 + Android SDK API 36 + Gradle 8.13 wrapper verified locally (`798f656`).
-- [x] `:core:test` (7/7 JUnit 5 tests), `:app:testDebugUnitTest` (4/4 JUnit 4 tests), `:app:assembleDebug`, `:app:lintDebug` (0 errors, 8 optional dependency warnings), and `backend/test/*.test.mjs` (7/7 tests) pass locally.
+- [x] `:core:test` (7/7 JUnit 5 tests), `:app:testDebugUnitTest` (5/5 JUnit 4 tests), `:app:assembleDebug`, `:app:lintDebug` (0 errors, 8 optional dependency warnings), and `backend/test/*.test.mjs` (7/7 tests) pass locally.
 - [ ] Install debug APK on physical Android phone via `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
 - [ ] Test across Android versions where available (target Android 8–16; Samsung/Xiaomi/Realme/Pixel).
 - [ ] Verify portrait, landscape two-pane Focus view, narrow screens (`<= 360dp`), large font scaling (`1.3x–2.0x`), dark mode status-bar contrast, TalkBack navigation, and 120Hz scrolling in `Block` app list.

@@ -253,7 +253,7 @@ fun MoreScreen(
                     OutlinedButton(
                         onClick = {
                             val cm = context.getSystemService(ClipboardManager::class.java)
-                            cm?.setPrimaryClip(ClipData.newPlainText("StillFocus Access Code", money.recoveryCode()))
+                            cm?.setPrimaryClip(ClipData.newPlainText("FocusUp Access Code", money.recoveryCode()))
                             onNotice(copiedMessage)
                         }
                     ) {

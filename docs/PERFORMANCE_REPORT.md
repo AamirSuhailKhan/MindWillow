@@ -4,7 +4,7 @@
 
 | Build Artifact / Configuration | Measured Size | Verification Status | Notes |
 |---|---|---|---|
-| **Debug APK** (`app/build/outputs/apk/debug/app-debug.apk`) | **23,774,763 bytes** (~22.67 MiB) | Verified (`2026-11-28 22:58:20`) | Unminified debug build including Compose tooling & debug symbols |
+| **Debug APK** (`app/build/outputs/apk/debug/app-debug.apk`) | **23,820,781 bytes** (~22.72 MiB) | Verified (`2026-11-29 11:41:53`) | Clean build with FocusUp branding, v1+v2 signing, adaptive + raster launcher icons |
 | **Release R8 Dry-Run APK** (`minifyReleaseWithR8` + `shrinkResources`) | **4,282,690 bytes** (~4.08 MiB) | Verified in Milestone 8 (`RELEASE_CHECK_EXIT=0`, temporary unsigned APK deleted) | Uses `app/proguard-rules.pro`; release bundle remains blocked by `checkProductionConfig` until live Play/AdMob/HTTPS config |
 
 ---
@@ -17,7 +17,7 @@
   - SQLite runs in WAL mode with reactive `StateFlow` updates and offloaded writes.
   - `SecureVault` offloads Android Keystore AES-256-GCM encryption/decryption off the UI thread.
   - `UsageTracker` aggregates OS `UsageEvents` directly and caches launcher icons via `AppIconCache`.
-- **OEM Battery Kill Prevention (`BlockScreen.kt`):** Checks `PowerManager.isIgnoringBatteryOptimizations` and surfaces a diagnostic card with a `Build.MANUFACTURER` battery settings shortcut so users on aggressive OEM skins can whitelist StillFocus cleanly.
+- **OEM Battery Kill Prevention (`BlockScreen.kt`):** Checks `PowerManager.isIgnoringBatteryOptimizations` and surfaces a diagnostic card with a `Build.MANUFACTURER` battery settings shortcut so users on aggressive OEM skins can whitelist FocusUp cleanly.
 - **Virtualized Lists (`BlockScreen.kt`):** Uses Compose `LazyColumn` for installed app rules, limits, and mindful-pause switches instead of rendering full `Column` lists up front.
 
 ---

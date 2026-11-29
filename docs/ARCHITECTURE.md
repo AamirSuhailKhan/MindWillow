@@ -3,7 +3,7 @@
 ## Android Client (`app/` + `core/`)
 - **Core Logic (`core/`):** Dependency-free Kotlin (`Rules.kt`) containing `FocusClock` (monotonic `elapsedRealtime` + bounded post-reboot wall-clock fallback), `Schedule` (daytime + overnight rules), `safePackage` / `blockReason`, `extractBrowserHost` / `hostMatches`, `shortVideo` heuristics, `calculateStreak`, `gardenSummary`, and `aggregateUsageEvents`.
 - **Persistence & Analytics (`Store.kt`, `UsageTracker.kt`):**
-  - SQLite v2 (`stillfocus.db`) with WAL mode (`setWriteAheadLoggingEnabled(true)`) and explicit schema migration (`onUpgrade` 1 -> 2).
+  - SQLite v3 (`stillfocus.db`) with WAL mode (`setWriteAheadLoggingEnabled(true)`) and explicit schema migrations (`onUpgrade` 1 -> 2 -> 3).
   - Tables: `sessions`, `rules`, `plans`, `tasks`, `subjects`, `exams`, `pending_spends`, `usage_daily`, `unlocked_achievements`.
   - Reactive `StateFlow<StoreSnapshot>`, `installedApps`, and `todayUsage` updated on `Dispatchers.IO` so Compose UI never blocks the main thread.
   - `UsageTracker` aggregates `UsageEvents` (`ACTIVITY_RESUMED`/`PAUSED`/`STOPPED`) clamped to window bounds and snapshots daily totals locally for Today / 7-Day / 30-Day analytics.

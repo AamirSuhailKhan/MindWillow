@@ -6,7 +6,7 @@ Verified against publicly available Android features, Play Store descriptions, a
 
 ## 1. Feature Comparison Matrix
 
-| Capability | StillFocus (Current Build) | Regain | Stay Focused | AppBlock | one sec | Forest | Freedom | Digital Wellbeing |
+| Capability | FocusUp (Current Build) | Regain | Stay Focused | AppBlock | one sec | Forest | Freedom | Digital Wellbeing |
 |---|---|---|---|---|---|---|---|---|
 | **Offline Focus Timer + Strict Exit Delay** | Yes (10s strict delay + monotonic clock) | Yes (lockout) | Yes (Strict Mode) | Yes (Strict Mode) | Yes (Focus Times) | Yes (Tree withering) | Yes (Locked Mode) | Basic Focus Mode |
 | **Pomodoro Cycling (25m/5m)** | Yes (auto-cycle toggle + completion prompt) | Yes | Yes | Manual schedules | No | Yes | Schedules | No |
@@ -26,20 +26,20 @@ Verified against publicly available Android features, Play Store descriptions, a
 
 ---
 
-## 2. Common Public User Complaints & How StillFocus Addresses Them
+## 2. Common Public User Complaints & How FocusUp Addresses Them
 
 1. **Aggressive OEM Battery Killing (Regain, Stay Focused, AppBlock, Forest):**
    - *Complaint:* Xiaomi/Samsung/Realme/OnePlus kill AccessibilityService in background so blocks silently fail.
-   - *StillFocus action:* Zero-polling idle service (`0%` background ticks when idle or screen off) + proactive `PowerManager.isIgnoringBatteryOptimizations` warning card in `BlockScreen` with manufacturer-specific Battery settings shortcut.
+   - *FocusUp action:* Zero-polling idle service (`0%` background ticks when idle or screen off) + proactive `PowerManager.isIgnoringBatteryOptimizations` warning card in `BlockScreen` with manufacturer-specific Battery settings shortcut.
 2. **Over-Strict Lockouts & Emergency Access Risks (Regain, Stay Focused, AppBlock):**
    - *Complaint:* Users accidentally lock themselves out of banking, OTPs, calls, or settings during urgent moments.
-   - *StillFocus action:* Always-free 60-second per-package emergency bypass, protected system/dialer/settings/launcher/IME/SafetyHub packages, and non-trapping 10-second voluntary strict delay.
+   - *FocusUp action:* Always-free 60-second per-package emergency bypass, protected system/dialer/settings/launcher/IME/SafetyHub packages, and non-trapping 10-second voluntary strict delay.
 3. **"Open Anyway" Bypass Fatigue vs Hard Blocking (one sec):**
    - *Complaint:* Pure breathing delays are easy to tap through late at night; hard blockers feel punitive when not studying.
-   - *StillFocus action:* Combines **both**—a gentle 5-second breathing pause outside study sessions AND firm Focus/Schedule/Daily-limit boundaries during study sessions.
+   - *FocusUp action:* Combines **both**—a gentle 5-second breathing pause outside study sessions AND firm Focus/Schedule/Daily-limit boundaries during study sessions.
 4. **Restore & Purchase Friction (Stay Focused, AppBlock):**
    - *Complaint:* Paid access lost across reinstalls or unclear subscription states.
-   - *StillFocus action:* Keystore-encrypted bearer recovery code (`SecureVault`) + cross-reinstall Google Play ownership transfer (`restore = true`) + crash-safe `pending_spends` recovery & idempotent `/refund`.
+   - *FocusUp action:* Keystore-encrypted bearer recovery code (`SecureVault`) + cross-reinstall Google Play ownership transfer (`restore = true`) + crash-safe `pending_spends` recovery & idempotent `/refund`.
 
 ---
 
