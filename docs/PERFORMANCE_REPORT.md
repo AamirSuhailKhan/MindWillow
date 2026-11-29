@@ -4,7 +4,11 @@
 
 | Build Artifact / Configuration | Measured Size | Verification Status | Notes |
 |---|---|---|---|
-| **Debug APK** (`app/build/outputs/apk/debug/app-debug.apk`) | **24,136,077 bytes** (~23.02 MiB) | Verified (`2026-11-29 12:37:49`) | Clean V2 build with 25-mode engine, Kids/Parent PIN, YT/Browser Study, adaptive + raster icons, v1+v2 signing |
+| **Debug APK** (`app/build/outputs/apk/debug/app-debug.apk`) | **24,930,798 bytes** (~23.78 MiB) | Verified (`2026-11-29 14:29:38`) | Clean V2 build after real-device UI/UX fixes, v1+v2 signing, adaptive + raster icons |
+| **Cold Start (`am start -S -W`, Debug)** | **2,780 ms** (`WaitTime: 2,791 ms`) | Infinix X6857B (Android 16) | Unoptimized debug APK cold launch before R8/baseline profile |
+| **Hot / Warm Start (`am start -W`, Debug)** | **139 ms** (`WaitTime: 145 ms`) | Infinix X6857B (Android 16) | Task brought cleanly to foreground |
+| **Settled RAM (`dumpsys meminfo`)** | **179,582 KB** (~175.4 MB) TOTAL PSS | Infinix X6857B (Android 16) | Native Heap `24,244 KB`, Dalvik Heap `10,332 KB`, `Views: 11`, `WebViews: 0` |
+| **UI Rendering (`dumpsys gfxinfo`)** | **546 frames**, **21 janky (3.85%)** | Infinix X6857B (Android 16) | `50th: 10ms`, `90th: 42ms`, `95th: 89ms` (debug build) |
 | **Release R8 Dry-Run APK** (`minifyReleaseWithR8` + `shrinkResources`) | **4,282,690 bytes** (~4.08 MiB) | Verified in Milestone 8 (`RELEASE_CHECK_EXIT=0`, temporary unsigned APK deleted) | Uses `app/proguard-rules.pro`; release bundle remains blocked by `checkProductionConfig` until live Play/AdMob/HTTPS config |
 
 ---

@@ -240,6 +240,13 @@ fun StatsScreen(
         item {
             BotanicalCard {
                 Text(stringResource(R.string.stats_chart_title), style = MaterialTheme.typography.titleLarge)
+                if (chartMinutes.all { it == 0L }) {
+                    Text(
+                        text = stringResource(R.string.stats_chart_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth().height(168.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),

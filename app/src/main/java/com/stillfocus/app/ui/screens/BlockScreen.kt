@@ -133,26 +133,52 @@ fun BlockScreen(
         }
 
         item {
-            BotanicalCard {
-                Text(
-                    text = if (permitted) stringResource(R.string.block_service_on)
-                    else stringResource(R.string.block_service_off),
-                    style = MaterialTheme.typography.titleMedium
-                )
-                Button(onClick = { showDisclosure = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.block_service_cta))
+            if (permitted && usageAllowed) {
+                BotanicalCard(containerColor = MaterialTheme.colorScheme.primaryContainer) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.block_service_on),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Text(
+                                text = stringResource(R.string.block_usage_on),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                        androidx.compose.material3.TextButton(onClick = { showDisclosure = true }) {
+                            Text(stringResource(R.string.block_manage_short))
+                        }
+                    }
                 }
-                Text(
-                    text = if (usageAllowed) stringResource(R.string.block_usage_on)
-                    else stringResource(R.string.block_usage_off),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                OutlinedButton(
-                    onClick = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(stringResource(R.string.block_usage_cta))
+            } else {
+                BotanicalCard {
+                    Text(
+                        text = if (permitted) stringResource(R.string.block_service_on)
+                        else stringResource(R.string.block_service_off),
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Button(onClick = { showDisclosure = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.block_service_cta))
+                    }
+                    Text(
+                        text = if (usageAllowed) stringResource(R.string.block_usage_on)
+                        else stringResource(R.string.block_usage_off),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedButton(
+                        onClick = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(stringResource(R.string.block_usage_cta))
+                    }
                 }
             }
         }

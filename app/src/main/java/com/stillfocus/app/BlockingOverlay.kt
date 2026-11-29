@@ -328,21 +328,36 @@ object BlockingOverlay {
         durationMs: Long,
         reduceMotion: Boolean
     ): Pair<View, ObjectAnimator?> {
+        val container = android.widget.FrameLayout(context).apply {
+            layoutParams = LinearLayout.LayoutParams(px(sizeDp), px(sizeDp)).apply {
+                bottomMargin = px(16)
+            }
+        }
         val halo = View(context).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor("#33B9D7A6".toColorInt())
                 setStroke(px(2), "#B9D7A6".toColorInt())
             }
-            layoutParams = LinearLayout.LayoutParams(px(sizeDp), px(sizeDp)).apply {
-                bottomMargin = px(16)
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        }
+        val icon = android.widget.ImageView(context).apply {
+            setImageResource(R.drawable.ic_tile_focus)
+            setColorFilter("#E8F5E9".toColorInt())
+            layoutParams = android.widget.FrameLayout.LayoutParams(px(26), px(26)).apply {
+                gravity = Gravity.CENTER
             }
         }
-        if (reduceMotion) return halo to null
+        container.addView(halo)
+        container.addView(icon)
+        if (reduceMotion) return container to null
         val anim = ObjectAnimator.ofPropertyValuesHolder(
             halo,
-            PropertyValuesHolder.ofFloat(View.SCALE_X, 0.85f, 1.18f),
-            PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.85f, 1.18f),
+            PropertyValuesHolder.ofFloat(View.SCALE_X, 0.85f, 1.15f),
+            PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.85f, 1.15f),
             PropertyValuesHolder.ofFloat(View.ALPHA, 0.55f, 1.0f)
         ).apply {
             duration = durationMs
@@ -351,7 +366,7 @@ object BlockingOverlay {
             interpolator = AccelerateDecelerateInterpolator()
             start()
         }
-        return halo to anim
+        return container to anim
     }
 
     private fun createLabel(

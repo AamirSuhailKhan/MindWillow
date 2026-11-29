@@ -347,6 +347,12 @@
     <string name="pref_reduce_motion">Reduce visual motion</string>
     <string name="pref_backup_export">Export local JSON backup</string>
     <string name="pref_backup_import">Restore from local JSON</string>
+    <string name="block_manage_short">Manage</string>
+    <string name="stats_chart_empty">Complete a focus session to see your daily trend.</string>
+    <string name="pref_age_adfree_summary">Child and unknown-age profiles stay strictly ad-free with billing hidden. Essential focus, study planner, and child safety tools remain free offline.</string>
+    <string name="pref_floating_timer_desc">Displays active countdown chip when accessibility service is enabled</string>
+    <string name="pref_dnd_granted_desc">DND policy access granted</string>
+    <string name="pref_dnd_settings_desc">Opens Android Do Not Disturb access settings</string>
 
     <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowActionModeOverlay">true</item>

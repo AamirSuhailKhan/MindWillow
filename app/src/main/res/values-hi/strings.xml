@@ -347,4 +347,10 @@
     <string name="pref_reduce_motion">एनिमेशन कम करें</string>
     <string name="pref_backup_export">स्थानीय JSON बैकअप निर्यात करें</string>
     <string name="pref_backup_import">स्थानीय JSON से पुनर्स्थापित करें</string>
+    <string name="block_manage_short">प्रबंधित करें</string>
+    <string name="stats_chart_empty">दैनिक रुझान देखने के लिए एक फ़ोकस सत्र पूरा करें।</string>
+    <string name="pref_age_adfree_summary">बच्चों और अज्ञात-आयु प्रोफ़ाइल में विज्ञापन व बिलिंग पूरी तरह बंद रहते हैं। मुख्य फ़ोकस, अध्ययन और सुरक्षा उपकरण ऑफ़लाइन मुफ़्त हैं।</string>
+    <string name="pref_floating_timer_desc">एक्सेसिबिलिटी सेवा चालू होने पर सक्रिय टाइमर चिप दिखाता है</string>
+    <string name="pref_dnd_granted_desc">DND अनुमति सक्रिय है</string>
+    <string name="pref_dnd_settings_desc">Android DND अनुमति सेटिंग्स खोलता है</string>
 </resources>

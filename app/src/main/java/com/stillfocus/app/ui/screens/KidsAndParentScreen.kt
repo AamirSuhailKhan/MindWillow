@@ -60,6 +60,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -156,10 +157,16 @@ fun KidsModeScreen(
         } else {
             items(approvedPackages, key = { it }) { pkg ->
                 val info = appMap[pkg]
-                val label = info?.label ?: runCatching {
-                    val ai = context.packageManager.getApplicationInfo(pkg, 0)
-                    context.packageManager.getApplicationLabel(ai).toString()
-                }.getOrDefault(pkg)
+                val installedAi = runCatching { context.packageManager.getApplicationInfo(pkg, 0) }.getOrNull()
+                val friendlyFallback = when (pkg) {
+                    YOUTUBE_KIDS_PKG -> "YouTube Kids"
+                    "com.google.android.apps.kids.familylink" -> "Google Family Link"
+                    else -> pkg.substringAfterLast('.').replaceFirstChar { it.uppercase() }
+                }
+                val label = info?.label ?: installedAi?.let {
+                    context.packageManager.getApplicationLabel(it).toString()
+                } ?: friendlyFallback
+                val canLaunch = info != null || installedAi != null
                 val limitMin = parentConfig.appLimitsMin[pkg] ?: 0
                 val usedMin = ((usageMap[pkg]?.ms ?: 0L) / 60_000L).toInt()
                 val iconBitmap by produceState<Bitmap?>(initialValue = null, pkg) {
@@ -177,11 +184,21 @@ fun KidsModeScreen(
                             Spacer(Modifier.width(12.dp))
                         }
                         Column(Modifier.weight(1f)) {
-                            Text(label, style = MaterialTheme.typography.titleMedium)
-                            val capText = if (limitMin > 0) "${usedMin}m / ${limitMin}m today" else "Approved app"
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            val capText = when {
+                                !canLaunch -> "Not installed"
+                                limitMin > 0 -> "${usedMin}m / ${limitMin}m today"
+                                else -> "Approved app"
+                            }
                             Text(capText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Button(
+                            enabled = canLaunch,
                             onClick = {
                                 val launch = context.packageManager.getLaunchIntentForPackage(pkg)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                 if (launch != null) {
@@ -190,7 +207,7 @@ fun KidsModeScreen(
                                     onNotice("App not installed")
                                 }
                             }
-                        ) { Text("Open") }
+                        ) { Text(if (canLaunch) "Open" else "Missing") }
                     }
                 }
             }

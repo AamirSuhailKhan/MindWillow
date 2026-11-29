@@ -11,6 +11,12 @@
   - Subject Chapters + Deterministic Study Timetable generator + 7-day calendar strip
   - 28-Day Focus Heatmap + adult-only distraction insights + local JSON backup/restore via Android SAF
 
-## 2. Visual Screenshot & TalkBack Review Status
-- **Code/Compose/Resource Lint Check:** Verified cleanly locally (see `docs/VERIFICATION.md`).
-- **Real Phone Screenshots & Visual Inspection:** **PENDING PHYSICAL DEVICE** (`adb devices -l` empty; screenshots will be captured across all V2 screens, Kids Mode, Parent Area, Dark Mode, Hindi UI, and overlays immediately after connecting phone).
+## 2. Visual Screenshot & Real-Device Review Status
+- **Code/Compose/Resource Lint Check:** Verified cleanly locally (**0 errors**, see `docs/VERIFICATION.md`).
+- **Real Phone Screenshots & Visual Inspection (`Infinix NOTE 50X 5G`, Android 16, `720x1600`):** Captured and inspected in `artifacts/device-screenshots/` across Modes, Focus, Shield, Plan, Insights, YT Study, Shorts & Web, Kids/Parent, More/Settings, Active Study Mode, Live Blocking Overlay, Dark Mode, Hindi UI, and Locked Kids Mode.
+- **Issues Found & Fixed During Visual Audit:**
+  1. **Kids Mode un-installed app label:** Replaced raw package wrapping (`com.google.android.apps.youtube.kid / s`) with friendly fallback (`YouTube Kids / Not installed`) and disabled `"Missing"` button (`16b_kids_mode_fixed.png`).
+  2. **Shield vertical density:** Collapsed active Accessibility + Usage Access card into a compact 1-row green status card (`03c_shield_compact.png`), bringing app list and filters above the fold.
+  3. **Blocking Overlay halo:** Added `ic_tile_focus` vector inside the breathing halo circle (`BlockingOverlay.kt`).
+  4. **Insights empty-chart state & More Hindi subtitles:** Added empty-trend guidance (`StatsScreen.kt`) and localized remaining `MoreScreen.kt` descriptions into `values-hi/strings.xml`.
+- **Remaining Visual Checks:** TalkBack screen-reader traversal and landscape / font-scale (`1.3x–2.0x`) sweep.

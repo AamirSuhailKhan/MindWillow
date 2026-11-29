@@ -139,7 +139,7 @@ fun MoreScreen(
                 BotanicalCard(containerColor = MaterialTheme.colorScheme.secondaryContainer) {
                     Text(stringResource(R.string.parent_age_title), style = MaterialTheme.typography.titleMedium)
                     Text(
-                        text = "Child and unknown-age profiles stay strictly ad-free with billing hidden. Essential focus, study planner, and child safety tools remain free offline.",
+                        text = stringResource(R.string.pref_age_adfree_summary),
                         style = MaterialTheme.typography.bodySmall
                     )
                     Button(onClick = onOpenParentArea, modifier = Modifier.fillMaxWidth()) {
@@ -246,7 +246,7 @@ fun MoreScreen(
                 )
                 AccessibleSwitchRow(
                     label = stringResource(R.string.pref_floating_timer),
-                    subtitle = "Displays active countdown chip when accessibility service is enabled",
+                    subtitle = stringResource(R.string.pref_floating_timer_desc),
                     checked = floatingPill
                 ) { enabled ->
                     floatingPill = enabled
@@ -255,7 +255,11 @@ fun MoreScreen(
                 }
                 AccessibleSwitchRow(
                     label = stringResource(R.string.pref_dnd_auto),
-                    subtitle = if (DndHelper.hasPolicyAccess(context)) "DND policy access granted" else "Opens Android Do Not Disturb access settings",
+                    subtitle = if (DndHelper.hasPolicyAccess(context)) {
+                        stringResource(R.string.pref_dnd_granted_desc)
+                    } else {
+                        stringResource(R.string.pref_dnd_settings_desc)
+                    },
                     checked = dndAuto
                 ) { enabled ->
                     if (enabled && !DndHelper.hasPolicyAccess(context)) {
