@@ -16,16 +16,11 @@ import com.android.billingclient.api.ProductDetails
 import com.android.billingclient.api.Purchase
 import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
-import com.google.android.gms.ads.AdError
-import com.google.android.gms.ads.AdRequest
-import com.google.android.gms.ads.FullScreenContentCallback
-import com.google.android.gms.ads.LoadAdError
-import com.google.android.gms.ads.MobileAds
-import com.google.android.gms.ads.rewarded.RewardedAd
-import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
-import com.google.android.gms.ads.rewarded.ServerSideVerificationOptions
-import com.google.android.ump.ConsentRequestParameters
-import com.google.android.ump.UserMessagingPlatform
+import com.stillfocus.app.ads.AdBridgeFactory
+import com.stillfocus.app.ads.AdRequestOutcome
+import com.stillfocus.app.ads.PrivacyOptionsOutcome
+import com.stillfocus.app.ads.RewardedAdController
+import com.stillfocus.core.AdSafetyPolicy
 import com.stillfocus.core.UserAgeContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -37,6 +32,17 @@ import java.net.URL
 import java.security.MessageDigest
 import java.util.UUID
 import javax.net.ssl.HttpsURLConnection
+
+enum class RecoveryCodeResult {
+    SUCCESS,
+    INVALID_FORMAT,
+    VAULT_SAVE_FAILED
+}
+
+enum class DeleteAccountResult {
+    COMPLETED,
+    LOCAL_CLEARED_REMOTE_PENDING
+}
 
 class Monetization(private val activity: MainActivity, private val store: Store) {
     private fun lstr(resId: Int, vararg args: Any): String =
@@ -59,15 +65,18 @@ class Monetization(private val activity: MainActivity, private val store: Store)
         private set
     var recoveryCodeState by mutableStateOf("")
         private set
+    var hasPendingRemoteDelete by mutableStateOf(false)
+        private set
 
     val premium: Boolean get() = until > System.currentTimeMillis()
     val childSafeIsolated: Boolean
         get() {
             val pc = store.snapshot.value.parentConfig
-            return pc.kidsModeActive || pc.ageContext != UserAgeContext.ADULT_18_PLUS
+            return AdSafetyPolicy.isChildSafeIsolated(pc.ageContext, pc.kidsModeActive)
         }
     private val debugLocal = BuildConfig.DEBUG && BuildConfig.API_URL.isBlank()
     private val vault = store.vault
+    private val adController: RewardedAdController = AdBridgeFactory.create()
 
     @Volatile
     private var token: String = ""
@@ -78,7 +87,12 @@ class Monetization(private val activity: MainActivity, private val store: Store)
             until = cachedUntil
             subscriptionStatus = "SUBSCRIPTION_STATE_ACTIVE"
         }
-        activity.lifecycleScope.launch { ensureToken() }
+        activity.lifecycleScope.launch {
+            ensureToken()
+            hasPendingRemoteDelete = withContext(Dispatchers.IO) {
+                !vault.readPendingRemoteDeleteToken().isNullOrBlank()
+            }
+        }
     }
 
     private suspend fun ensureToken(): String {
@@ -97,31 +111,68 @@ class Monetization(private val activity: MainActivity, private val store: Store)
 
     private var details: ProductDetails? = null
     private var offer: ProductDetails.SubscriptionOfferDetails? = null
-    private var adsInitialized = false
-    private val consent by lazy { UserMessagingPlatform.getConsentInformation(activity) }
+    private var client: BillingClient? = null
 
-    private val client: BillingClient = BillingClient.newBuilder(activity)
-        .enablePendingPurchases(
-            PendingPurchasesParams.newBuilder()
-                .enableOneTimeProducts()
-                .enablePrepaidPlans()
-                .build()
-        )
-        .setListener { result, purchases ->
-            if (result.responseCode == BillingClient.BillingResponseCode.OK) {
-                verifyPurchases(purchases.orEmpty(), isExplicitRestore = false)
-            } else if (result.responseCode != BillingClient.BillingResponseCode.USER_CANCELED) {
-                message = result.debugMessage.ifBlank { lstr(R.string.billing_purchase_not_completed) }
+    /**
+     * Constructs BillingClient strictly on demand for adult non-child profiles so underage
+     * and unknown-age sessions never initialize Play Billing.
+     */
+    private fun getOrCreateBillingClient(): BillingClient? {
+        if (childSafeIsolated) return null
+        client?.let { return it }
+        val built = BillingClient.newBuilder(activity)
+            .enablePendingPurchases(
+                PendingPurchasesParams.newBuilder()
+                    .enableOneTimeProducts()
+                    .enablePrepaidPlans()
+                    .build()
+            )
+            .setListener { result, purchases ->
+                if (result.responseCode == BillingClient.BillingResponseCode.OK) {
+                    verifyPurchases(purchases.orEmpty(), isExplicitRestore = false)
+                } else if (result.responseCode != BillingClient.BillingResponseCode.USER_CANCELED) {
+                    message = result.debugMessage.ifBlank { lstr(R.string.billing_purchase_not_completed) }
+                }
             }
+            .build()
+        client = built
+        return built
+    }
+
+    /**
+     * Enforces immediate monetization teardown and AdMob/UMP child-safe lockout whenever a session
+     * switches into Kids Mode or an underage/unknown age context.
+     */
+    fun onContextSafetyChanged(ageContext: UserAgeContext, kidsModeActive: Boolean) {
+        adController.enforceChildSafetyReset(activity, ageContext, kidsModeActive)
+        if (AdSafetyPolicy.isChildSafeIsolated(ageContext, kidsModeActive)) {
+            client?.endConnection()
+            client = null
+            details = null
+            offer = null
+            price = lstr(R.string.billing_unavailable)
+            credits = 0
+            until = 0L
+            subscriptionStatus = "NONE"
+            pendingRecovery = null
+            busy = false
+        } else {
+            val cachedUntil = store.snapshot.value.cachedSubscriptionUntilMs
+            if (cachedUntil > System.currentTimeMillis()) {
+                until = cachedUntil
+                subscriptionStatus = "SUBSCRIPTION_STATE_ACTIVE"
+            }
+            refresh()
         }
-        .build()
+    }
 
     fun connect(silentRestore: Boolean = true) {
-        if (client.isReady) {
+        val activeClient = getOrCreateBillingClient() ?: return
+        if (activeClient.isReady) {
             if (details == null) loadProducts()
             return
         }
-        client.startConnection(object : BillingClientStateListener {
+        activeClient.startConnection(object : BillingClientStateListener {
             override fun onBillingServiceDisconnected() {
                 message = lstr(R.string.billing_disconnected)
             }
@@ -129,7 +180,7 @@ class Monetization(private val activity: MainActivity, private val store: Store)
             override fun onBillingSetupFinished(result: BillingResult) {
                 if (result.responseCode == BillingClient.BillingResponseCode.OK) {
                     loadProducts()
-                    if (silentRestore) restore(explicit = false)
+                    if (silentRestore && !childSafeIsolated) restore(explicit = false)
                 } else {
                     price = lstr(R.string.billing_unavailable)
                 }
@@ -138,11 +189,12 @@ class Monetization(private val activity: MainActivity, private val store: Store)
     }
 
     private fun loadProducts() {
+        val activeClient = getOrCreateBillingClient() ?: return
         val product = QueryProductDetailsParams.Product.newBuilder()
             .setProductId(BuildConfig.PRODUCT_ID)
             .setProductType(BillingClient.ProductType.SUBS)
             .build()
-        client.queryProductDetailsAsync(
+        activeClient.queryProductDetailsAsync(
             QueryProductDetailsParams.newBuilder().setProductList(listOf(product)).build()
         ) { result, productDetailsResult ->
             activity.runOnUiThread {
@@ -173,7 +225,8 @@ class Monetization(private val activity: MainActivity, private val store: Store)
             message = lstr(R.string.billing_backend_unconfigured)
             return
         }
-        if (!client.isReady) {
+        val activeClient = getOrCreateBillingClient() ?: return
+        if (!activeClient.isReady) {
             connect(silentRestore = false)
             message = lstr(R.string.billing_connecting)
             return
@@ -191,7 +244,7 @@ class Monetization(private val activity: MainActivity, private val store: Store)
             .build()
         activity.lifecycleScope.launch {
             val tok = ensureToken()
-            val result = client.launchBillingFlow(
+            val result = activeClient.launchBillingFlow(
                 activity,
                 BillingFlowParams.newBuilder()
                     .setProductDetailsParamsList(listOf(params))
@@ -209,11 +262,12 @@ class Monetization(private val activity: MainActivity, private val store: Store)
             if (explicit) message = lstr(R.string.billing_restore_child_disabled)
             return
         }
-        if (!client.isReady) {
+        val activeClient = getOrCreateBillingClient() ?: return
+        if (!activeClient.isReady) {
             connect(silentRestore = true)
             return
         }
-        client.queryPurchasesAsync(
+        activeClient.queryPurchasesAsync(
             QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.SUBS).build()
         ) { result, purchases ->
             if (result.responseCode == BillingClient.BillingResponseCode.OK) {
@@ -256,6 +310,10 @@ class Monetization(private val activity: MainActivity, private val store: Store)
 
     fun refresh() {
         activity.lifecycleScope.launch {
+            if (hasPendingRemoteDelete) {
+                retryPendingRemoteDelete(silent = true)
+            }
+            if (childSafeIsolated) return@launch
             if (debugLocal) {
                 credits = store.prefs.getInt("debug_credits", 0)
             } else if (BuildConfig.API_URL.isNotBlank()) {
@@ -472,7 +530,7 @@ class Monetization(private val activity: MainActivity, private val store: Store)
 
     fun ad() {
         if (busy) return
-        if (childSafeIsolated) {
+        if (!BuildConfig.ADS_ENABLED || childSafeIsolated) {
             message = lstr(R.string.ads_child_adfree)
             return
         }
@@ -488,84 +546,33 @@ class Monetization(private val activity: MainActivity, private val store: Store)
             message = lstr(R.string.ads_prod_unit_unconfigured)
             return
         }
-        busy = true
-        consent.requestConsentInfoUpdate(
-            activity,
-            ConsentRequestParameters.Builder().build(),
-            {
-                UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity) { error ->
-                    if (error != null || !consent.canRequestAds()) {
-                        busy = false
-                        message = lstr(R.string.ads_consent_unavailable)
-                    } else {
-                        ensureAdsInitializedThenLoad()
-                    }
-                }
-            },
-            {
-                busy = false
-                message = lstr(R.string.ads_consent_failed)
-            }
-        )
-    }
-
-    private fun ensureAdsInitializedThenLoad() {
-        if (adsInitialized) {
-            loadAd()
+        val unitId = if (BuildConfig.DEBUG) {
+            "ca-app-pub-3940256099942544/5224354917"
         } else {
-            MobileAds.initialize(activity) {
-                adsInitialized = true
-                activity.runOnUiThread { loadAd() }
-            }
+            BuildConfig.AD_UNIT
         }
-    }
-
-    private fun loadAd() {
-        activity.lifecycleScope.launch {
-            val claim = if (debugLocal) {
-                "debug"
-            } else {
-                runCatching { api("/claim", JSONObject()).getString("claim") }.getOrElse {
+        busy = true
+        adController.requestAndShowRewardedAd(
+            activity = activity,
+            unitId = unitId,
+            debugLocal = debugLocal,
+            isAdultEligible = { BuildConfig.ADS_ENABLED && !childSafeIsolated },
+            prepareClaim = {
+                runCatching { api("/claim", JSONObject()).getString("claim") }
+            },
+            onOutcome = { outcome ->
+                activity.runOnUiThread {
                     busy = false
-                    message = lstr(R.string.ads_prepare_failed_fmt, it.message.orEmpty())
-                    return@launch
-                }
-            }
-
-            val unitId = if (BuildConfig.DEBUG) {
-                "ca-app-pub-3940256099942544/5224354917"
-            } else {
-                BuildConfig.AD_UNIT
-            }
-
-            RewardedAd.load(
-                activity,
-                unitId,
-                AdRequest.Builder().build(),
-                object : RewardedAdLoadCallback() {
-                    override fun onAdFailedToLoad(e: LoadAdError) {
-                        busy = false
-                        message = lstr(R.string.ads_none_available)
-                    }
-
-                    override fun onAdLoaded(ad: RewardedAd) {
-                        if (!debugLocal) {
-                            ad.setServerSideVerificationOptions(
-                                ServerSideVerificationOptions.Builder().setCustomData(claim).build()
-                            )
-                        }
-                        ad.fullScreenContentCallback = object : FullScreenContentCallback() {
-                            override fun onAdDismissedFullScreenContent() {
-                                busy = false
-                                refresh()
-                            }
-
-                            override fun onAdFailedToShowFullScreenContent(e: AdError) {
-                                busy = false
-                                message = lstr(R.string.ads_show_failed)
-                            }
-                        }
-                        ad.show(activity) {
+                    when (outcome) {
+                        AdRequestOutcome.UnavailableChildSafe -> message = lstr(R.string.ads_child_adfree)
+                        AdRequestOutcome.ConsentUnavailable -> message = lstr(R.string.ads_consent_unavailable)
+                        AdRequestOutcome.ConsentFailed -> message = lstr(R.string.ads_consent_failed)
+                        is AdRequestOutcome.ClaimPrepareFailed ->
+                            message = lstr(R.string.ads_prepare_failed_fmt, outcome.detail)
+                        AdRequestOutcome.NoAdAvailable -> message = lstr(R.string.ads_none_available)
+                        AdRequestOutcome.ShowFailed -> message = lstr(R.string.ads_show_failed)
+                        AdRequestOutcome.DismissedWithoutReward -> refresh()
+                        AdRequestOutcome.RewardedAndDismissed -> {
                             if (debugLocal) {
                                 credits += 60
                                 store.prefs.edit { putInt("debug_credits", credits) }
@@ -576,6 +583,7 @@ class Monetization(private val activity: MainActivity, private val store: Store)
                                 activity.lifecycleScope.launch {
                                     repeat(6) {
                                         delay(2500)
+                                        if (childSafeIsolated) return@launch
                                         val updated = runCatching { api("/state") }.getOrNull()
                                         if (updated != null) {
                                             applyState(updated)
@@ -585,73 +593,141 @@ class Monetization(private val activity: MainActivity, private val store: Store)
                                             }
                                         }
                                     }
+                                    refresh()
                                 }
                             }
                         }
                     }
                 }
-            )
-        }
+            }
+        )
     }
 
     fun recoveryCode(): String = recoveryCodeState.ifEmpty { token }
 
-    fun setRecoveryCode(code: String): Boolean {
+    suspend fun setRecoveryCode(code: String): RecoveryCodeResult {
         val normalized = code.trim().lowercase().replace("-", "").replace(" ", "")
-        if (!Regex("^[a-f0-9]{64}$").matches(normalized)) return false
+        if (!Regex("^[a-f0-9]{64}$").matches(normalized)) {
+            return RecoveryCodeResult.INVALID_FORMAT
+        }
+        val persisted = withContext(Dispatchers.IO) { vault.replaceToken(normalized) }
+        if (!persisted) {
+            return RecoveryCodeResult.VAULT_SAVE_FAILED
+        }
         token = normalized
         recoveryCodeState = normalized
-        activity.lifecycleScope.launch(Dispatchers.IO) {
-            vault.replaceToken(normalized)
-        }
+        credits = 0
+        until = 0L
+        subscriptionStatus = "NONE"
         refresh()
-        return true
+        return RecoveryCodeResult.SUCCESS
     }
 
     fun privacy() {
-        if (childSafeIsolated) {
+        if (!BuildConfig.ADS_ENABLED || childSafeIsolated) {
             message = lstr(R.string.ads_child_adfree)
             return
         }
-        UserMessagingPlatform.showPrivacyOptionsForm(activity) { e ->
-            message = e?.message ?: lstr(R.string.ads_privacy_updated)
-        }
+        adController.openPrivacyOptions(
+            activity = activity,
+            isAdultEligible = { BuildConfig.ADS_ENABLED && !childSafeIsolated },
+            onOutcome = { outcome ->
+                activity.runOnUiThread {
+                    message = when (outcome) {
+                        PrivacyOptionsOutcome.Updated -> lstr(R.string.ads_privacy_updated)
+                        PrivacyOptionsOutcome.ConsentWithdrawn -> lstr(R.string.ads_consent_unavailable)
+                        PrivacyOptionsOutcome.ChildSafeBlocked -> lstr(R.string.ads_child_adfree)
+                        is PrivacyOptionsOutcome.Error -> outcome.detail.ifBlank { lstr(R.string.ads_privacy_updated) }
+                    }
+                }
+            }
+        )
     }
 
     fun close() {
-        client.endConnection()
+        client?.endConnection()
+        client = null
+        adController.clearSession()
     }
 
-    suspend fun deleteRemote(): Boolean {
-        val ok = if (BuildConfig.API_URL.isBlank()) {
+    /**
+     * Erases all local SQLite, preferences, PIN, and vault secrets immediately even offline,
+     * and queues only an encrypted remote-delete retry token if the backend cannot be reached.
+     */
+    suspend fun deleteAllData(): DeleteAccountResult {
+        val oldToken = ensureToken()
+        val fresh = withContext(Dispatchers.IO) {
+            store.clear()
+            vault.getOrCreateToken()
+        }
+        client?.endConnection()
+        client = null
+        adController.clearSession()
+        token = fresh
+        recoveryCodeState = fresh
+        details = null
+        offer = null
+        credits = 0
+        until = 0L
+        subscriptionStatus = "NONE"
+        pendingRecovery = null
+
+        if (BuildConfig.API_URL.isBlank()) {
+            hasPendingRemoteDelete = false
+            return DeleteAccountResult.COMPLETED
+        }
+        val remoteDeleted = runCatching {
+            api("/delete", JSONObject(), overrideToken = oldToken)
             true
+        }.getOrDefault(false)
+        return if (remoteDeleted) {
+            withContext(Dispatchers.IO) { vault.clearPendingRemoteDeleteToken() }
+            hasPendingRemoteDelete = false
+            DeleteAccountResult.COMPLETED
         } else {
-            runCatching {
-                api("/delete", JSONObject())
-                true
-            }.getOrElse {
-                message = lstr(R.string.account_delete_remote_failed_fmt, it.message.orEmpty())
-                false
-            }
+            withContext(Dispatchers.IO) { vault.savePendingRemoteDeleteToken(oldToken) }
+            hasPendingRemoteDelete = true
+            message = lstr(R.string.account_delete_local_done_remote_pending)
+            DeleteAccountResult.LOCAL_CLEARED_REMOTE_PENDING
         }
-        if (ok) {
-            val fresh = withContext(Dispatchers.IO) {
-                vault.clear()
-                vault.getOrCreateToken()
-            }
-            token = fresh
-            recoveryCodeState = fresh
-            credits = 0
-            until = 0L
-            subscriptionStatus = "NONE"
-            pendingRecovery = null
-            store.refreshSnapshotAsync()
-        }
-        return ok
     }
 
-    private suspend fun api(path: String, body: JSONObject? = null): JSONObject {
-        val tok = ensureToken()
+    suspend fun retryPendingRemoteDelete(silent: Boolean = false): Boolean {
+        val pendingToken = withContext(Dispatchers.IO) { vault.readPendingRemoteDeleteToken() }
+        if (pendingToken == null) {
+            hasPendingRemoteDelete = false
+            return true
+        }
+        if (BuildConfig.API_URL.isBlank()) {
+            withContext(Dispatchers.IO) { vault.clearPendingRemoteDeleteToken() }
+            hasPendingRemoteDelete = false
+            return true
+        }
+        return runCatching {
+            api("/delete", JSONObject(), overrideToken = pendingToken)
+            withContext(Dispatchers.IO) { vault.clearPendingRemoteDeleteToken() }
+            hasPendingRemoteDelete = false
+            if (!silent) message = lstr(R.string.account_delete_pending_done)
+            true
+        }.getOrElse {
+            if (!silent) message = lstr(R.string.account_delete_remote_failed_fmt, it.message.orEmpty())
+            false
+        }
+    }
+
+    fun dismissPendingRemoteDelete() {
+        activity.lifecycleScope.launch(Dispatchers.IO) {
+            vault.clearPendingRemoteDeleteToken()
+            activity.runOnUiThread { hasPendingRemoteDelete = false }
+        }
+    }
+
+    private suspend fun api(
+        path: String,
+        body: JSONObject? = null,
+        overrideToken: String? = null
+    ): JSONObject {
+        val tok = overrideToken ?: ensureToken()
         return withContext(Dispatchers.IO) {
             val base = BuildConfig.API_URL.trimEnd('/')
             require(base.startsWith("https://")) { "HTTPS backend required" }

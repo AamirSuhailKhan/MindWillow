@@ -196,6 +196,22 @@ class SecureVault(context: Context, private val legacyPrefs: SharedPreferences) 
     }
 
     @Synchronized
+    fun savePendingRemoteDeleteToken(hex64: String): Boolean {
+        val normalized = hex64.trim().lowercase().replace("-", "").replace(" ", "")
+        if (!HEX_64.matches(normalized)) return false
+        return saveEncryptedString(KEY_ENC_PENDING_DELETE, "", normalized)
+    }
+
+    @Synchronized
+    fun readPendingRemoteDeleteToken(): String? =
+        readEncryptedOrMigrateLegacy(KEY_ENC_PENDING_DELETE, "")?.takeIf { HEX_64.matches(it) }
+
+    @Synchronized
+    fun clearPendingRemoteDeleteToken() {
+        vaultPrefs.edit { remove(KEY_ENC_PENDING_DELETE) }
+    }
+
+    @Synchronized
     fun clear() {
         vaultPrefs.edit { clear() }
         legacyPrefs.edit { remove("install_token") }
@@ -351,6 +367,7 @@ class SecureVault(context: Context, private val legacyPrefs: SharedPreferences) 
         private const val KEY_ENC_PIN_REC = "enc_parent_pin_rec_v1"
         private const val KEY_FALLBACK_PIN_REC = "fallback_parent_pin_rec_v1"
         private const val KEY_ENC_SUB_UNTIL = "enc_sub_until_v1"
+        private const val KEY_ENC_PENDING_DELETE = "enc_pending_delete_v1"
         private const val KEY_PIN_FAILS = "parent_pin_fails"
         private const val KEY_PIN_LOCK_UNTIL = "parent_pin_lock_until"
         private val HEX_64 = Regex("^[a-f0-9]{64}$")

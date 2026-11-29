@@ -73,6 +73,7 @@ import com.stillfocus.app.AppIconCache
 import com.stillfocus.app.AppRuntimeState
 import com.stillfocus.app.AppUsageInfo
 import com.stillfocus.app.InstalledAppInfo
+import com.stillfocus.app.ParentAuthController
 import com.stillfocus.app.R
 import com.stillfocus.app.Rule
 import com.stillfocus.app.Store
@@ -104,6 +105,7 @@ fun BlockScreen(
     usageList: List<AppUsageInfo>,
     permitted: Boolean,
     usageAllowed: Boolean,
+    parentAuth: ParentAuthController,
     initialSubTab: Int = 0,
     resumeTick: Int = 0,
     onNotice: (String) -> Unit
@@ -557,6 +559,7 @@ fun BlockScreen(
                     apps = apps,
                     permitted = permitted,
                     usageAllowed = usageAllowed,
+                    parentAuth = parentAuth,
                     onNotice = onNotice
                 )
             }

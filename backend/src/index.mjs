@@ -23,9 +23,12 @@ const HOUR = 3_600_000;
 const DAY = 86_400_000;
 const VERIFY_CACHE_MS = 5 * 60_000;
 const NEAR_EXPIRY_MS = 15 * 60_000;
+const PLAY_LOOKUP_MIN_INTERVAL_MS = 60_000;
 const KEY_FETCH_COOLDOWN_MS = 60_000;
 const MAX_REBINDS_PER_WINDOW = 3;
 const REBIND_WINDOW_MS = 30 * DAY;
+const MAX_SESSION_MINUTES = 720;
+const REWARD_GRANT_MINUTES = 60;
 
 let keysCache = null;
 let lastKeyFetchAttempt = 0;
@@ -93,7 +96,7 @@ function ipKey(req, route) {
   return `ip:${route}:${hash(ip)}`;
 }
 
-async function currentExpiry(env, id, now = Date.now()) {
+async function currentExpiry(env, id, now = Date.now(), allowExternalPlayRefresh = true) {
   const rows = await env.DB.prepare(
     'SELECT token, expiry, checked_at, status FROM purchases WHERE install_id=?'
   )
@@ -104,6 +107,7 @@ async function currentExpiry(env, id, now = Date.now()) {
   let activeStatus = 'NONE';
 
   for (const row of rows.results) {
+    const recentlyChecked = row.checked_at > 0 && now - row.checked_at < PLAY_LOOKUP_MIN_INTERVAL_MS;
     const cacheValid =
       row.checked_at > 0 &&
       now - row.checked_at < VERIFY_CACHE_MS &&
@@ -112,7 +116,7 @@ async function currentExpiry(env, id, now = Date.now()) {
     let exp = row.expiry || 0;
     let status = row.status || 'UNKNOWN';
 
-    if (!cacheValid) {
+    if (allowExternalPlayRefresh && !cacheValid && !recentlyChecked) {
       const p = await getPurchase(env, row.token);
       exp = p ? entitlement(p, env.PRODUCT_ID, now) : 0;
       status = p?.subscriptionState || (exp > now ? 'SUBSCRIPTION_STATE_ACTIVE' : 'EXPIRED');
@@ -131,12 +135,12 @@ async function currentExpiry(env, id, now = Date.now()) {
   return { expiry: maxExpiry, status: activeStatus };
 }
 
-async function state(env, id, cachedExpiry = null, cachedStatus = null) {
+async function state(env, id, cachedExpiry = null, cachedStatus = null, allowExternalPlayRefresh = true) {
   const row = await env.DB.prepare('SELECT credits FROM installs WHERE id=?').bind(id).first();
   const sub =
     cachedExpiry !== null
       ? { expiry: cachedExpiry, status: cachedStatus || 'NONE' }
-      : await currentExpiry(env, id);
+      : await currentExpiry(env, id, Date.now(), allowExternalPlayRefresh);
   return {
     credits: row?.credits || 0,
     premiumUntil: sub.expiry,
@@ -188,7 +192,9 @@ export default {
   async fetch(req, env) {
     try {
       const path = new URL(req.url).pathname;
-      if (path === '/health' && req.method === 'GET') return json({ ok: true });
+      if (path === '/health' && req.method === 'GET') {
+        return json({ ok: true, maxSessionMinutes: MAX_SESSION_MINUTES, rewardGrantMinutes: REWARD_GRANT_MINUTES });
+      }
       if (path === '/ssv' && req.method === 'GET') return await ssv(req, env);
 
       const id = authId(req.headers.get('authorization'));
@@ -243,7 +249,7 @@ export default {
         if (
           !Number.isInteger(minutes) ||
           minutes < 1 ||
-          minutes > 180 ||
+          minutes > MAX_SESSION_MINUTES ||
           typeof requestId !== 'string' ||
           !/^[-a-f0-9]{36}$/.test(requestId)
         ) {
@@ -269,6 +275,12 @@ export default {
       }
 
       if (path === '/spend/status') {
+        if (
+          !(await checkRateLimit(env, ipKey(req, 'spend_status'), 60, HOUR, now)) ||
+          !(await checkRateLimit(env, `spend_status:${id}`, 30, HOUR, now))
+        ) {
+          return json({ error: 'Too many status requests' }, 429);
+        }
         const { requestId } = await body(req);
         if (typeof requestId !== 'string' || !/^[-a-f0-9]{36}$/.test(requestId)) {
           return json({ error: 'Invalid request ID' }, 400);
@@ -283,7 +295,7 @@ export default {
           debited: Boolean(spend),
           minutes: spend?.minutes || 0,
           refunded: Boolean(refund),
-          ...(await state(env, id))
+          ...(await state(env, id, null, null, false))
         });
       }
 

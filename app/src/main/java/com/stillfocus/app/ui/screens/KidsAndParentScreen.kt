@@ -79,6 +79,7 @@ import androidx.core.net.toUri
 import com.stillfocus.app.AppIconCache
 import com.stillfocus.app.AppUsageInfo
 import com.stillfocus.app.InstalledAppInfo
+import com.stillfocus.app.ParentAuthController
 import com.stillfocus.app.PinVerifyResult
 import com.stillfocus.app.R
 import com.stillfocus.app.Store
@@ -90,6 +91,7 @@ import com.stillfocus.app.ui.components.KidsGardenMeadowArt
 import com.stillfocus.app.ui.components.SearchableAppPickerDialog
 import com.stillfocus.app.ui.theme.LocalFocusExtras
 import com.stillfocus.core.FAMILY_LINK_PKG
+import com.stillfocus.core.ParentSensitiveAction
 import com.stillfocus.core.UserAgeContext
 import com.stillfocus.core.YOUTUBE_KIDS_PKG
 import kotlinx.coroutines.Dispatchers
@@ -296,14 +298,17 @@ fun ParentAreaContent(
     apps: List<InstalledAppInfo>,
     permitted: Boolean,
     usageAllowed: Boolean,
+    parentAuth: ParentAuthController,
     onNotice: (String) -> Unit
 ) {
     val context = LocalContext.current
     val parentConfig = snap.parentConfig
-    var unlocked by remember { mutableStateOf(!snap.parentPinSet) }
-    var lastUnlockActionMs by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    var authTick by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    val unlocked = parentAuth.isUnlocked(snap.parentPinSet, parentConfig.kidsModeActive, authTick)
     var showPinPrompt by remember { mutableStateOf(false) }
+    var pendingSensitiveAction by remember { mutableStateOf<ParentSensitiveAction?>(null) }
     var showSetupPin by remember { mutableStateOf(false) }
+    var pinChangeRequested by remember { mutableStateOf(false) }
     var showRemovePinConfirm by remember { mutableStateOf(false) }
     var newRecoveryDisplay by remember { mutableStateOf<String?>(null) }
     var showSchoolPicker by remember { mutableStateOf(false) }
@@ -312,13 +317,17 @@ fun ParentAreaContent(
     var showTempPassPicker by remember { mutableStateOf(false) }
 
     fun touchUnlock() {
-        lastUnlockActionMs = SystemClock.elapsedRealtime()
+        parentAuth.touch(snap.parentPinSet, parentConfig.kidsModeActive)
+        authTick = SystemClock.elapsedRealtime()
     }
 
-    LaunchedEffect(unlocked, lastUnlockActionMs, snap.parentPinSet) {
-        if (unlocked && snap.parentPinSet) {
-            delay(300_000L)
-            unlocked = false
+    LaunchedEffect(unlocked, snap.parentPinSet, parentConfig.kidsModeActive) {
+        while (unlocked && snap.parentPinSet) {
+            delay(5_000L)
+            authTick = SystemClock.elapsedRealtime()
+            if (!parentAuth.isUnlocked(snap.parentPinSet, parentConfig.kidsModeActive, authTick)) {
+                break
+            }
         }
     }
 
@@ -379,7 +388,12 @@ fun ParentAreaContent(
                     Button(
                         onClick = {
                             touchUnlock()
-                            showSetupPin = true
+                            if (snap.parentPinSet && parentAuth.requiresFreshReauth(true, ParentSensitiveAction.CHANGE_PIN)) {
+                                pendingSensitiveAction = ParentSensitiveAction.CHANGE_PIN
+                            } else {
+                                pinChangeRequested = false
+                                showSetupPin = true
+                            }
                         },
                         modifier = Modifier.weight(1f)
                     ) {
@@ -387,7 +401,10 @@ fun ParentAreaContent(
                     }
                     if (snap.parentPinSet && unlocked) {
                         OutlinedButton(
-                            onClick = { unlocked = false },
+                            onClick = {
+                                parentAuth.lock()
+                                authTick = SystemClock.elapsedRealtime()
+                            },
                             modifier = Modifier.weight(1f)
                         ) { Text(stringResource(R.string.parent_lock_area_btn)) }
                     }
@@ -398,6 +415,8 @@ fun ParentAreaContent(
                             touchUnlock()
                             if (parentConfig.kidsModeActive) {
                                 onNotice(context.getString(R.string.parent_pin_remove_kids_error))
+                            } else if (parentAuth.requiresFreshReauth(true, ParentSensitiveAction.REMOVE_PIN)) {
+                                pendingSensitiveAction = ParentSensitiveAction.REMOVE_PIN
                             } else {
                                 showRemovePinConfirm = true
                             }
@@ -434,9 +453,14 @@ fun ParentAreaContent(
                 ) { active ->
                     touchUnlock()
                     if (active && !snap.parentPinSet) {
+                        pinChangeRequested = false
                         showSetupPin = true
                         onNotice(context.getString(R.string.parent_pin_required_notice))
                     } else {
+                        if (active) {
+                            parentAuth.lock()
+                            authTick = SystemClock.elapsedRealtime()
+                        }
                         store.updateParentConfigAsync { it.copy(kidsModeActive = active) }
                     }
                 }
@@ -686,23 +710,53 @@ fun ParentAreaContent(
             biometricAllowed = parentConfig.biometricEnabled,
             onDismiss = { showPinPrompt = false },
             onAuthenticated = {
-                unlocked = true
-                touchUnlock()
+                parentAuth.markUnlocked()
+                authTick = SystemClock.elapsedRealtime()
                 showPinPrompt = false
+            }
+        )
+    }
+
+    pendingSensitiveAction?.let { action ->
+        ParentPinDialog(
+            store = store,
+            biometricAllowed = parentConfig.biometricEnabled,
+            onDismiss = { pendingSensitiveAction = null },
+            onAuthenticated = {
+                pendingSensitiveAction = null
+                when (action) {
+                    ParentSensitiveAction.CHANGE_PIN -> {
+                        pinChangeRequested = true
+                        showSetupPin = true
+                    }
+                    ParentSensitiveAction.REMOVE_PIN -> {
+                        showRemovePinConfirm = true
+                    }
+                    else -> Unit
+                }
             }
         )
     }
 
     if (showSetupPin) {
         SetupPinDialog(
-            onDismiss = { showSetupPin = false },
+            onDismiss = {
+                showSetupPin = false
+                pinChangeRequested = false
+            },
             onConfirmPin = { pin ->
+                val wasChangingPin = pinChangeRequested
                 val recovery = store.vault.setParentPin(pin)
                 if (recovery != null) {
                     newRecoveryDisplay = recovery
                     showSetupPin = false
-                    unlocked = true
-                    touchUnlock()
+                    pinChangeRequested = false
+                    if (wasChangingPin) {
+                        parentAuth.lock()
+                    } else {
+                        parentAuth.markUnlocked()
+                    }
+                    authTick = SystemClock.elapsedRealtime()
                     store.refreshSnapshotAsync()
                 } else {
                     onNotice(context.getString(R.string.parent_pin_invalid_digits))
@@ -722,7 +776,8 @@ fun ParentAreaContent(
                         showRemovePinConfirm = false
                         store.vault.clearParentPin()
                         store.updateParentConfigAsync { it.copy(kidsModeActive = false, biometricEnabled = false) }
-                        unlocked = true
+                        parentAuth.lock()
+                        authTick = SystemClock.elapsedRealtime()
                         onNotice(context.getString(R.string.parent_pin_removed_notice))
                     }
                 ) { Text(stringResource(R.string.parent_pin_remove), color = MaterialTheme.colorScheme.error) }

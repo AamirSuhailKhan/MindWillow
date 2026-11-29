@@ -62,10 +62,13 @@ import androidx.core.net.toUri
 import com.stillfocus.app.BackupImportMode
 import com.stillfocus.app.BackupPreview
 import com.stillfocus.app.BuildConfig
+import com.stillfocus.app.DeleteAccountResult
 import com.stillfocus.app.DndHelper
 import com.stillfocus.app.LocaleHelper
 import com.stillfocus.app.Monetization
+import com.stillfocus.app.ParentAuthController
 import com.stillfocus.app.R
+import com.stillfocus.app.RecoveryCodeResult
 import com.stillfocus.app.Store
 import com.stillfocus.app.StoreSnapshot
 import com.stillfocus.app.ui.components.AccessibleSwitchRow
@@ -76,6 +79,7 @@ import com.stillfocus.app.ui.components.SanctuaryDividerListCard
 import com.stillfocus.app.ui.components.SanctuaryPrimaryButton
 import com.stillfocus.app.ui.components.SanctuarySettingsRow
 import com.stillfocus.app.ui.theme.LocalFocusExtras
+import com.stillfocus.core.ParentSensitiveAction
 import com.stillfocus.core.UserAgeContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -91,6 +95,7 @@ fun MoreScreen(
     store: Store,
     snap: StoreSnapshot,
     money: Monetization,
+    parentAuth: ParentAuthController,
     dark: Boolean,
     reduceMotion: Boolean,
     goalMinutes: Int,
@@ -113,6 +118,7 @@ fun MoreScreen(
     var showRecovery by remember { mutableStateOf(false) }
     var importCode by remember { mutableStateOf("") }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showDeletePinPrompt by remember { mutableStateOf(false) }
     var pendingBackupJson by remember { mutableStateOf<String?>(null) }
     var pendingBackupPreview by remember { mutableStateOf<BackupPreview?>(null) }
     var restoreMode by remember { mutableStateOf(BackupImportMode.MERGE) }
@@ -275,19 +281,27 @@ fun MoreScreen(
                         Text(stringResource(R.string.plus_restore))
                     }
 
-                    Button(
-                        enabled = !money.busy && !money.premium,
-                        onClick = { money.ad() },
-                        shape = RoundedCornerShape(999.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = cs.surface,
-                            contentColor = cs.onSurface
-                        ),
-                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 46.dp)
-                    ) {
+                    if (BuildConfig.ADS_ENABLED) {
+                        Button(
+                            enabled = !money.busy && !money.premium,
+                            onClick = { money.ad() },
+                            shape = RoundedCornerShape(999.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = cs.surface,
+                                contentColor = cs.onSurface
+                            ),
+                            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 46.dp)
+                        ) {
+                            Text(
+                                if (money.busy) stringResource(R.string.plus_preparing_ad)
+                                else stringResource(R.string.plus_watch_ad)
+                            )
+                        }
+                    } else {
                         Text(
-                            if (money.busy) stringResource(R.string.plus_preparing_ad)
-                            else stringResource(R.string.plus_watch_ad)
+                            text = stringResource(R.string.plus_adfree_edition_note),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cardInk.copy(alpha = 0.8f)
                         )
                     }
 
@@ -298,8 +312,10 @@ fun MoreScreen(
                         TextButton(onClick = { money.refresh() }) {
                             Text(stringResource(R.string.plus_refresh), color = cardInk)
                         }
-                        TextButton(onClick = { money.privacy() }) {
-                            Text(stringResource(R.string.plus_privacy_ads), color = cardInk)
+                        if (BuildConfig.ADS_ENABLED) {
+                            TextButton(onClick = { money.privacy() }) {
+                                Text(stringResource(R.string.plus_privacy_ads), color = cardInk)
+                            }
                         }
                         TextButton(onClick = { showRecovery = true }) {
                             Text(stringResource(R.string.plus_access_code), color = cardInk)
@@ -468,11 +484,39 @@ fun MoreScreen(
                 }
             }
         }
+        if (money.hasPendingRemoteDelete) {
+            item {
+                BotanicalCard(containerColor = extras.honeyTint) {
+                    Text(
+                        text = stringResource(R.string.account_delete_pending_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = extras.honeyInk
+                    )
+                    Text(
+                        text = stringResource(R.string.account_delete_pending_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = extras.honeyInk.copy(alpha = 0.85f)
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = { scope.launch { money.retryPendingRemoteDelete(silent = false) } },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(stringResource(R.string.account_delete_pending_retry))
+                        }
+                        TextButton(onClick = { money.dismissPendingRemoteDelete() }) {
+                            Text(stringResource(R.string.account_delete_pending_dismiss))
+                        }
+                    }
+                }
+            }
+        }
         item { Spacer(Modifier.height(12.dp)) }
     }
 
     val invalidCodeMsg = stringResource(R.string.notice_invalid_code)
-    val remoteDeleteFailMsg = stringResource(R.string.notice_remote_delete_failed)
+    val vaultSaveFailMsg = stringResource(R.string.recovery_vault_save_failed)
+    val localDeletedPendingMsg = stringResource(R.string.account_delete_local_done_remote_pending)
 
     fun executeRestore(json: String, mode: BackupImportMode, withParent: Boolean) {
         scope.launch {
@@ -608,12 +652,17 @@ fun MoreScreen(
                 TextButton(
                     enabled = importCode.trim().replace("-", "").replace(" ", "").length == 64,
                     onClick = {
-                        if (money.setRecoveryCode(importCode)) {
-                            showRecovery = false
-                            importCode = ""
-                            onRestartActivity()
-                        } else {
-                            onNotice(invalidCodeMsg)
+                        val candidate = importCode
+                        scope.launch {
+                            when (money.setRecoveryCode(candidate)) {
+                                RecoveryCodeResult.SUCCESS -> {
+                                    showRecovery = false
+                                    importCode = ""
+                                    onRestartActivity()
+                                }
+                                RecoveryCodeResult.INVALID_FORMAT -> onNotice(invalidCodeMsg)
+                                RecoveryCodeResult.VAULT_SAVE_FAILED -> onNotice(vaultSaveFailMsg)
+                            }
                         }
                     }
                 ) {
@@ -628,22 +677,48 @@ fun MoreScreen(
         )
     }
 
+    fun executeFullDeletion() {
+        scope.launch {
+            val result = money.deleteAllData()
+            parentAuth.lock()
+            if (result == DeleteAccountResult.LOCAL_CLEARED_REMOTE_PENDING) {
+                onNotice(localDeletedPendingMsg)
+            }
+            onRestartActivity()
+        }
+    }
+
     if (showDeleteConfirm) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
             title = { Text(stringResource(R.string.delete_dialog_title)) },
-            text = { Text(stringResource(R.string.delete_dialog_body)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.delete_dialog_body))
+                    TextButton(
+                        onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(
+                                        Intent.ACTION_VIEW,
+                                        "https://play.google.com/store/account/subscriptions".toUri()
+                                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
+                        }
+                    ) {
+                        Text(stringResource(R.string.delete_manage_play_subs))
+                    }
+                }
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
                         showDeleteConfirm = false
-                        scope.launch {
-                            if (money.deleteRemote()) {
-                                withContext(Dispatchers.IO) { store.clear() }
-                                onRestartActivity()
-                            } else {
-                                onNotice(remoteDeleteFailMsg)
-                            }
+                        if (snap.parentPinSet && parentAuth.requiresFreshReauth(true, ParentSensitiveAction.DELETE_ALL_DATA)) {
+                            showDeletePinPrompt = true
+                        } else {
+                            executeFullDeletion()
                         }
                     }
                 ) {
@@ -654,6 +729,18 @@ fun MoreScreen(
                 TextButton(onClick = { showDeleteConfirm = false }) {
                     Text(stringResource(R.string.cancel))
                 }
+            }
+        )
+    }
+
+    if (showDeletePinPrompt) {
+        ParentPinDialog(
+            store = store,
+            biometricAllowed = snap.parentConfig.biometricEnabled,
+            onDismiss = { showDeletePinPrompt = false },
+            onAuthenticated = {
+                showDeletePinPrompt = false
+                executeFullDeletion()
             }
         )
     }

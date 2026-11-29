@@ -643,6 +643,18 @@
     <string name="focus_stopwatch_title">Stopwatch</string>
     <string name="focus_session_label_default">Focus session</string>
 
+    <!-- Milestone 3: Child Isolation, Offline Delete & Vault Recovery -->
+    <string name="recovery_vault_save_failed">Could not save recovery access code securely in Android Keystore.</string>
+    <string name="account_delete_local_done_remote_pending">Local data erased offline. Remote account erasure will finish when connected.</string>
+    <string name="account_delete_pending_title">Pending server erasure</string>
+    <string name="account_delete_pending_desc">Your previous local data was erased offline. Retry when online to complete removal of the old anonymous server record.</string>
+    <string name="account_delete_pending_retry">Retry server erasure</string>
+    <string name="account_delete_pending_dismiss">Dismiss</string>
+    <string name="account_delete_pending_done">Previous server record erased.</string>
+    <string name="delete_manage_play_subs">Manage Play subscriptions</string>
+    <string name="plus_adfree_edition_note">This ad-free edition excludes all advertising and tracking SDKs.</string>
+    <string name="modes_domains_invalid_fmt">Invalid domain entry: %1$s</string>
+
     <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowBackground">#F8F7F2</item>

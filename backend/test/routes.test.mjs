@@ -32,6 +32,7 @@ function makeDb() {
   const db = new DatabaseSync(':memory:');
   db.exec(readFileSync(new URL('../migrations/0001_init.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('../migrations/0002_hardening.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('../migrations/0003_duration_contract.sql', import.meta.url), 'utf8'));
   return db;
 }
 
@@ -53,8 +54,11 @@ test('API health, ghost-state avoidance, spend status, idempotent refund, and de
       env
     );
 
-  assert.equal((await req('/health', undefined, false)).status, 200);
+  const healthRes = await req('/health', undefined, false);
+  assert.equal(healthRes.status, 200);
+  assert.deepEqual(await healthRes.json(), { ok: true, maxSessionMinutes: 720, rewardGrantMinutes: 60 });
   assert.equal((await req('/state', undefined, false)).status, 401);
+  assert.equal((await req('/state', undefined, true, 'not-a-64-hex-token')).status, 401);
 
   // GET /state must not create ghost rows in installs
   assert.deepEqual(await (await req('/state')).json(), {
@@ -238,8 +242,193 @@ test('SSV route grants 60 credits once with valid ECDSA signature and rejects ta
       )
     ).json();
     assert.equal(stateRes.credits, 60);
+
+    // Unknown claim is rejected with 400
+    const badClaimQuery = query.replace(`custom_data=${claim}`, `custom_data=${'f'.repeat(48)}`).replace('tx_valid_999', 'tx_bad_claim_1');
+    const badClaimSig = sign('sha256', Buffer.from(badClaimQuery), privateKey).toString('base64url');
+    const badClaimRes = await worker.fetch(
+      new Request(`https://example.test/ssv?${badClaimQuery}&signature=${badClaimSig}&key_id=777`),
+      env
+    );
+    assert.equal(badClaimRes.status, 400);
   } finally {
     globalThis.fetch = origFetch;
     db.close();
   }
+});
+
+test('duration contract 1..720, validation boundaries, concurrency, and spend/refund idempotency', async () => {
+  const db = makeDb();
+  const env = { DB: d1(db), PRODUCT_ID: 'monthly' };
+  const token = 'e'.repeat(64);
+  const id = hash(token);
+
+  const req = (path, payload) =>
+    worker.fetch(
+      new Request('https://example.test' + path, {
+        method: payload === undefined ? 'GET' : 'POST',
+        headers: {
+          authorization: 'Bearer ' + token,
+          'content-type': 'application/json',
+          'cf-connecting-ip': '2.3.4.5'
+        },
+        body: payload === undefined ? undefined : JSON.stringify(payload)
+      }),
+      env
+    );
+
+  // Seed enough credits for multiple large spends (22 * 60 = 1320 credits)
+  db.prepare('INSERT INTO installs(id,created) VALUES(?,?)').run(id, 1);
+  for (let i = 0; i < 22; i++) {
+    const cid = `${i.toString(16).padStart(48, '0')}`;
+    db.prepare('INSERT INTO claims(id,install_id,created) VALUES(?,?,?)').run(cid, id, 2 + i);
+    db.prepare('INSERT INTO rewards(tx,claim_id,created) VALUES(?,?,?)').run(`tx-${i}`, cid, 2 + i);
+  }
+
+  // Invalid boundaries rejected with 400
+  for (const invalidMinutes of [0, -1, 721, 12.5, '180', null]) {
+    const r = await req('/spend', { minutes: invalidMinutes, requestId: randomUUID() });
+    assert.equal(r.status, 400, `expected 400 for minutes=${String(invalidMinutes)}`);
+  }
+  assert.equal((await req('/spend', { minutes: 10, requestId: 'bad-id' })).status, 400);
+
+  // Allowed boundaries: 1, 180, 360, 720
+  const id720 = randomUUID();
+  for (const [min, rid] of [
+    [1, randomUUID()],
+    [180, randomUUID()],
+    [360, randomUUID()],
+    [720, id720]
+  ]) {
+    const res = await req('/spend', { minutes: min, requestId: rid });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.allowed, true);
+  }
+  // 1320 - (1 + 180 + 360 + 720) = 59 credits remaining
+  assert.equal((await (await req('/state')).json()).credits, 59);
+
+  // Refund 720m restores 779 credits cleanly and idempotently
+  const r1 = await (await req('/refund', { requestId: id720 })).json();
+  assert.equal(r1.refunded, true);
+  assert.equal(r1.minutes, 720);
+  assert.equal(r1.credits, 779);
+  const r2 = await (await req('/refund', { requestId: id720 })).json();
+  assert.equal(r2.credits, 779);
+
+  // Top up? Balance is 779. Spend 500 and test concurrent competing 500 + 500 spends -> only 1 succeeds!
+  const sA = randomUUID();
+  const sB = randomUUID();
+  const [resA, resB] = await Promise.all([
+    req('/spend', { minutes: 500, requestId: sA }).then((r) => r.json()),
+    req('/spend', { minutes: 500, requestId: sB }).then((r) => r.json())
+  ]);
+  const allowedCount = [resA.allowed, resB.allowed].filter(Boolean).length;
+  assert.equal(allowedCount, 1);
+  assert.equal((await (await req('/state')).json()).credits, 279);
+
+  // Concurrent duplicate requestId spends debit only once
+  const dupId = randomUUID();
+  const [dup1, dup2] = await Promise.all([
+    req('/spend', { minutes: 100, requestId: dupId }).then((r) => r.json()),
+    req('/spend', { minutes: 100, requestId: dupId }).then((r) => r.json())
+  ]);
+  assert.equal(dup1.allowed, true);
+  assert.equal(dup2.allowed, true);
+  assert.equal((await (await req('/state')).json()).credits, 179);
+
+  // Insufficient balance fails cleanly with allowed=false
+  const failSpend = await (await req('/spend', { minutes: 180, requestId: randomUUID() })).json();
+  assert.equal(failSpend.allowed, false);
+  assert.equal(failSpend.credits, 179);
+  db.close();
+});
+
+test('/spend/status never calls Play lookup, is rate-limited, and /state cooldown bounds Play lookups', async () => {
+  const db = makeDb();
+  const token = 'f'.repeat(64);
+  const id = hash(token);
+  const now = Date.now();
+  let getPurchaseCalls = 0;
+  let mockExpiryMs = now + 7 * 86_400_000;
+  let mockState = 'SUBSCRIPTION_STATE_ACTIVE';
+
+  const env = {
+    DB: d1(db),
+    PRODUCT_ID: 'stillfocus_monthly',
+    MOCK_GET_PURCHASE: async () => {
+      getPurchaseCalls++;
+      return {
+        subscriptionState: mockState,
+        acknowledgementState: 'ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED',
+        externalAccountIdentifiers: { obfuscatedExternalAccountId: id },
+        lineItems: [{ productId: 'stillfocus_monthly', expiryTime: new Date(mockExpiryMs).toISOString() }]
+      };
+    }
+  };
+
+  // Seed stale purchase whose checked_at is 1 hour old so external lookup WOULD trigger if allowed
+  db.prepare('INSERT INTO installs(id,created) VALUES(?,?)').run(id, now - 3_600_000);
+  db.prepare('INSERT INTO purchases(token,install_id,expiry,checked_at,status) VALUES(?,?,?,?,?)').run(
+    'play_tok_stale_12345',
+    id,
+    now + 300_000, // near expiry (< 15 min), cacheValid = false
+    now - 3_600_000,
+    'SUBSCRIPTION_STATE_ACTIVE'
+  );
+
+  const call = (path, payload, ip = '3.3.3.3') =>
+    worker.fetch(
+      new Request('https://example.test' + path, {
+        method: payload === undefined ? 'GET' : 'POST',
+        headers: {
+          authorization: 'Bearer ' + token,
+          'content-type': 'application/json',
+          'cf-connecting-ip': ip
+        },
+        body: payload === undefined ? undefined : JSON.stringify(payload)
+      }),
+      env
+    );
+
+  // 30 /spend/status requests succeed with ZERO Play lookup calls; 31st hits per-install limit (429)
+  const rid = randomUUID();
+  for (let i = 0; i < 30; i++) {
+    const r = await call('/spend/status', { requestId: rid });
+    assert.equal(r.status, 200);
+    const body = await r.json();
+    assert.equal(body.debited, false);
+    assert.equal(body.refunded, false);
+  }
+  assert.equal(getPurchaseCalls, 0);
+  assert.equal((await call('/spend/status', { requestId: rid })).status, 429);
+
+  // Calling GET /state once refreshes from Play (1 call), and repeated /state inside PLAY_LOOKUP_MIN_INTERVAL_MS (60s) uses cache
+  const st1 = await (await call('/state')).json();
+  assert.equal(getPurchaseCalls, 1);
+  assert.ok(st1.premiumUntil > now);
+
+  mockState = 'SUBSCRIPTION_STATE_EXPIRED';
+  mockExpiryMs = now - 60_000;
+  // Even if expiry is near (<15m), recent check within PLAY_LOOKUP_MIN_INTERVAL_MS (60s) suppresses external lookup
+  db.prepare('UPDATE purchases SET expiry=?, checked_at=? WHERE install_id=?').run(now + 120_000, now - 30_000, id);
+  await call('/state');
+  assert.equal(getPurchaseCalls, 1);
+
+  // Force checked_at older than VERIFY_CACHE_MS (5m) and PLAY_LOOKUP_MIN_INTERVAL_MS -> /state downgrades expired sub cleanly
+  db.prepare('UPDATE purchases SET checked_at=? WHERE install_id=?').run(now - 360_000, id);
+  const st2 = await (await call('/state')).json();
+  assert.equal(getPurchaseCalls, 2);
+  assert.equal(st2.premiumUntil, 0);
+  assert.equal(st2.subscriptionStatus, 'NONE');
+  assert.equal(
+    db.prepare('SELECT status FROM purchases WHERE install_id=?').get(id).status,
+    'SUBSCRIPTION_STATE_EXPIRED'
+  );
+
+  // Direct /purchase with expired subscription returns 409
+  const expiredPurchase = await call('/purchase', { purchaseToken: 'expired_play_token_999' });
+  assert.equal(expiredPurchase.status, 409);
+
+  db.close();
 });

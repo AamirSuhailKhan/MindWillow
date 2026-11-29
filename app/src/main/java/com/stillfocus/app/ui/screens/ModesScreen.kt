@@ -122,6 +122,7 @@ import com.stillfocus.core.ModeConfig
 import com.stillfocus.core.SessionExitPolicy
 import com.stillfocus.core.StrictExitProof
 import com.stillfocus.core.isStandaloneSessionId
+import com.stillfocus.core.parseDomainRuleInput
 import com.stillfocus.core.validateAllowlist
 import java.time.DayOfWeek
 import java.time.Instant
@@ -970,6 +971,8 @@ private fun ModeCustomizeDialog(
     var pickingScheduleStart by remember { mutableStateOf(false) }
     var pickingScheduleEnd by remember { mutableStateOf(false) }
 
+    val parsedDomains = remember(domainsText) { parseDomainRuleInput(domainsText) }
+    val invalidDomains = parsedDomains.rejected
     val invalidEmptyAllowlist = allowlist && selectedApps.isEmpty() && !blockShorts && !blockReels && !youtubeStudy
     val invalidSchedule = scheduleEnabled && (scheduleStartMin == scheduleEndMin || scheduleDays.isEmpty())
     val appLabelMap = remember(apps) { apps.associate { it.pkg to it.label } }
@@ -1066,6 +1069,15 @@ private fun ModeCustomizeDialog(
                     value = domainsText,
                     onValueChange = { domainsText = it },
                     label = { Text(stringResource(R.string.modes_customize_domains_hint)) },
+                    isError = invalidDomains.isNotEmpty(),
+                    supportingText = if (invalidDomains.isNotEmpty()) {
+                        {
+                            Text(
+                                text = stringResource(R.string.modes_domains_invalid_fmt, invalidDomains.joinToString(", ")),
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    } else null,
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -1151,9 +1163,9 @@ private fun ModeCustomizeDialog(
         },
         confirmButton = {
             Button(
-                enabled = !invalidEmptyAllowlist && !invalidSchedule,
+                enabled = !invalidEmptyAllowlist && !invalidSchedule && invalidDomains.isEmpty(),
                 onClick = {
-                    val cleanDomains = domainsText.split(',').map { it.trim() }.filter { it.isNotBlank() }.toSet()
+                    val cleanDomains = parsedDomains.normalized
                     onSave(
                         mode.copy(
                             name = name.trim().ifBlank { mode.name }.take(40),

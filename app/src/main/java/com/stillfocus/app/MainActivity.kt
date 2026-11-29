@@ -95,6 +95,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var store: Store
     private lateinit var money: Monetization
     private lateinit var audio: AmbientAudio
+    private val parentAuth = ParentAuthController()
     private var resumeTick by mutableIntStateOf(0)
     private var externalTabRequest by mutableIntStateOf(-1)
 
@@ -221,6 +222,22 @@ class MainActivity : ComponentActivity() {
         }
         LaunchedEffect(snap.pomodoroEnabled) {
             pomodoroCycle = snap.pomodoroEnabled
+        }
+        var previousAdultEligible by remember {
+            mutableStateOf(!com.stillfocus.core.AdSafetyPolicy.isChildSafeIsolated(snap.parentConfig.ageContext, snap.parentConfig.kidsModeActive))
+        }
+        LaunchedEffect(snap.parentConfig.ageContext, snap.parentConfig.kidsModeActive) {
+            val nowAdultEligible = !com.stillfocus.core.AdSafetyPolicy.isChildSafeIsolated(
+                snap.parentConfig.ageContext,
+                snap.parentConfig.kidsModeActive
+            )
+            if (snap.parentConfig.kidsModeActive || com.stillfocus.core.AdSafetyPolicy.shouldResetAdsSession(previousAdultEligible, nowAdultEligible)) {
+                parentAuth.lock()
+            }
+            if (previousAdultEligible != nowAdultEligible) {
+                money.onContextSafetyChanged(snap.parentConfig.ageContext, snap.parentConfig.kidsModeActive)
+                previousAdultEligible = nowAdultEligible
+            }
         }
         LaunchedEffect(snap.lastNaturalFocusEventId) {
             if (snap.lastNaturalFocusEventId > handledNaturalFocusId) {
@@ -546,6 +563,7 @@ class MainActivity : ComponentActivity() {
                                 usageList = usageList,
                                 permitted = permitted,
                                 usageAllowed = usageAllowed,
+                                parentAuth = parentAuth,
                                 initialSubTab = shieldSubTab,
                                 resumeTick = resumeTick,
                                 onNotice = { notice = it }
@@ -607,6 +625,7 @@ class MainActivity : ComponentActivity() {
                                         store = store,
                                         snap = snap,
                                         money = money,
+                                        parentAuth = parentAuth,
                                         dark = dark,
                                         reduceMotion = reduceMotion,
                                         goalMinutes = goalMinutes,

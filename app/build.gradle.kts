@@ -14,10 +14,22 @@ android {
         targetSdk = 36
         versionCode = 2
         versionName = "2.1.0"
-        manifestPlaceholders["admobAppId"] = prop("ADMOB_APP_ID", "ca-app-pub-3940256099942544~3347511713")
         buildConfigField("String", "API_URL", quoted(prop("API_URL")))
         buildConfigField("String", "AD_UNIT", quoted(prop("ADMOB_REWARDED_ID", "ca-app-pub-3940256099942544/5224354917")))
         buildConfigField("String", "PRODUCT_ID", quoted(prop("PLAY_PRODUCT_ID", "stillfocus_monthly")))
+    }
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("adfree") {
+            dimension = "distribution"
+            isDefault = true
+            buildConfigField("boolean", "ADS_ENABLED", "false")
+        }
+        create("monetized") {
+            dimension = "distribution"
+            buildConfigField("boolean", "ADS_ENABLED", "true")
+            manifestPlaceholders["admobAppId"] = prop("ADMOB_APP_ID", "ca-app-pub-3940256099942544~3347511713")
+        }
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
@@ -59,8 +71,8 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.4")
     implementation("com.android.billingclient:billing:8.3.0")
-    implementation("com.google.android.gms:play-services-ads:24.7.0")
-    implementation("com.google.android.ump:user-messaging-platform:3.2.0")
+    "monetizedImplementation"("com.google.android.gms:play-services-ads:24.7.0")
+    "monetizedImplementation"("com.google.android.ump:user-messaging-platform:3.2.0")
     testImplementation("junit:junit:4.13.2")
 }
 // Fail closed for public release packaging until the operator configures live services.
@@ -86,4 +98,4 @@ val checkProductionConfig by tasks.registering {
         ) { "Set live ADMOB_REWARDED_ID" }
     }
 }
-tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(checkProductionConfig) }
+tasks.matching { it.name == "preMonetizedReleaseBuild" }.configureEach { dependsOn(checkProductionConfig) }

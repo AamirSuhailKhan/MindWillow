@@ -642,4 +642,16 @@
     <string name="modes_kids_locked_notice">किड्स मोड सक्रिय है। कृपया अभिभावक क्षेत्र में अनलॉक करें।</string>
     <string name="focus_stopwatch_title">स्टॉपवॉच</string>
     <string name="focus_session_label_default">फ़ोकस सत्र</string>
+
+    <!-- Milestone 3: Child Isolation, Offline Delete & Vault Recovery (Hindi) -->
+    <string name="recovery_vault_save_failed">पुनर्प्राप्ति एक्सेस कोड Android Keystore में सुरक्षित रूप से सहेजा नहीं जा सका।</string>
+    <string name="account_delete_local_done_remote_pending">स्थानीय डेटा ऑफ़लाइन मिटा दिया गया है। इंटरनेट मिलने पर रिमोट खाता भी हट जाएगा।</string>
+    <string name="account_delete_pending_title">लंबित सर्वर विलोपन</string>
+    <string name="account_delete_pending_desc">आपका पिछला स्थानीय डेटा ऑफ़लाइन मिटाया गया था। पुराना अनाम सर्वर रिकॉर्ड हटाने के लिए ऑनलाइन होकर पुनः प्रयास करें।</string>
+    <string name="account_delete_pending_retry">सर्वर विलोपन पुनः आज़माएँ</string>
+    <string name="account_delete_pending_dismiss">ख़ारिज करें</string>
+    <string name="account_delete_pending_done">पिछला सर्वर रिकॉर्ड हटा दिया गया।</string>
+    <string name="delete_manage_play_subs">Play सदस्यताएँ प्रबंधित करें</string>
+    <string name="plus_adfree_edition_note">यह विज्ञापन-मुक्त संस्करण सभी विज्ञापन और ट्रैकिंग SDK से पूरी तरह अलग है।</string>
+    <string name="modes_domains_invalid_fmt">अमान्य डोमेन प्रविष्टि: %1$s</string>
 </resources>
