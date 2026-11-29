@@ -6,143 +6,263 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.stillfocus.app.R
+import com.stillfocus.core.ModeCategory
 
-val ForestPrimary = Color(0xFF1E5641)
-val SageAccent = Color(0xFF4D7759)
-val MintContainer = Color(0xFFD4EBD0)
-val WarmPaper = Color(0xFFF5F6F0)
-val SageMist = Color(0xFFEDF2E8)
-val PineInk = Color(0xFF16261E)
-val MutedPine = Color(0xFF4E6256)
-val AmberLeaf = Color(0xFFB47B38)
-val SoftError = Color(0xFFBA3B3B)
+// FocusUp Signature — Organic Sanctuary Palette
+val Evergreen = Color(0xFF204A39)
+val Matcha = Color(0xFFC5D8B3)
+val MatchaSoft = Color(0xFFE7F0E0)
+val WarmCream = Color(0xFFF8F7F2)
+val WarmLinen = Color(0xFFEFEFE8)
+val PureIvory = Color(0xFFFFFFFF)
+val SoftHoney = Color(0xFFE9CA9C)
+val HoneySoft = Color(0xFFF6E8CE)
+val HoneyInk = Color(0xFF3E290D)
+val LavenderMist = Color(0xFFD9D2EC)
+val LavenderInk = Color(0xFF2E2647)
+val PowderSky = Color(0xFFD2E5EB)
+val SkyInk = Color(0xFF193844)
+val InkGreen = Color(0xFF203C30)
+val MutedNeutral = Color(0xFF5D6E62)
+val StoneBorder = Color(0xFFE1E3D8)
+val SanctuaryError = Color(0xFFBA433D)
 
-val NightCanopy = Color(0xFF0C1713)
-val NightSurface = Color(0xFF14251E)
-val NightElevated = Color(0xFF1C3128)
-val MoonlitMint = Color(0xFFAEE0AD)
-val NightMintContainer = Color(0xFF234B3A)
-val LanternGold = Color(0xFFE6B87A)
+// Night Study Sanctuary Dark Tokens (not mechanically inverted)
+val NightCanopy = Color(0xFF0E1813)
+val NightSurface = Color(0xFF16241D)
+val NightElevated = Color(0xFF1D2F26)
+val MoonlitMatcha = Color(0xFFB4D7AB)
+val NightMatchaContainer = Color(0xFF234736)
+val LanternHoney = Color(0xFFE7C186)
+val NightHoneyTint = Color(0xFF3A2D1C)
+val NightSkyTint = Color(0xFF1E333B)
+val NightLavenderTint = Color(0xFF2B263D)
+val MistInk = Color(0xFFEDF2EC)
+val MutedMist = Color(0xFFA0B3A7)
+val NightBorder = Color(0xFF293D33)
+
+@Immutable
+data class FocusSanctuaryExtras(
+    val isDark: Boolean,
+    val matchaSoft: Color,
+    val honeyTint: Color,
+    val honeyInk: Color,
+    val lavenderTint: Color,
+    val lavenderInk: Color,
+    val skyTint: Color,
+    val skyInk: Color,
+    val hairlineBorder: Color,
+    val statusActiveBg: Color,
+    val statusActiveInk: Color,
+    val statusOffBg: Color,
+    val statusOffInk: Color
+)
+
+private val LightExtras = FocusSanctuaryExtras(
+    isDark = false,
+    matchaSoft = MatchaSoft,
+    honeyTint = HoneySoft,
+    honeyInk = HoneyInk,
+    lavenderTint = LavenderMist,
+    lavenderInk = LavenderInk,
+    skyTint = PowderSky,
+    skyInk = SkyInk,
+    hairlineBorder = StoneBorder,
+    statusActiveBg = Color(0xFFE4EFE0),
+    statusActiveInk = Evergreen,
+    statusOffBg = Color(0xFFF6E8CE),
+    statusOffInk = Color(0xFF624212)
+)
+
+private val DarkExtras = FocusSanctuaryExtras(
+    isDark = true,
+    matchaSoft = NightMatchaContainer,
+    honeyTint = NightHoneyTint,
+    honeyInk = LanternHoney,
+    lavenderTint = NightLavenderTint,
+    lavenderInk = Color(0xFFDBD4F0),
+    skyTint = NightSkyTint,
+    skyInk = Color(0xFFCDE4EC),
+    hairlineBorder = NightBorder,
+    statusActiveBg = NightMatchaContainer,
+    statusActiveInk = MoonlitMatcha,
+    statusOffBg = NightHoneyTint,
+    statusOffInk = LanternHoney
+)
+
+val LocalFocusExtras = staticCompositionLocalOf { LightExtras }
 
 private val LightColors: ColorScheme = lightColorScheme(
-    primary = ForestPrimary,
+    primary = Evergreen,
     onPrimary = Color.White,
-    primaryContainer = MintContainer,
-    onPrimaryContainer = Color(0xFF0F3325),
-    secondary = SageAccent,
+    primaryContainer = Matcha,
+    onPrimaryContainer = Color(0xFF153427),
+    secondary = Color(0xFF456D59),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFDFEBDC),
-    onSecondaryContainer = Color(0xFF1E3727),
-    tertiary = AmberLeaf,
+    secondaryContainer = MatchaSoft,
+    onSecondaryContainer = InkGreen,
+    tertiary = Color(0xFF946421),
     onTertiary = Color.White,
-    background = WarmPaper,
-    onBackground = PineInk,
-    surface = Color.White,
-    onSurface = PineInk,
-    surfaceVariant = SageMist,
-    onSurfaceVariant = MutedPine,
-    outline = Color(0xFFC5D2C3),
-    outlineVariant = Color(0xFFDCE5D9),
-    error = SoftError
+    tertiaryContainer = HoneySoft,
+    onTertiaryContainer = HoneyInk,
+    background = WarmCream,
+    onBackground = InkGreen,
+    surface = PureIvory,
+    onSurface = InkGreen,
+    surfaceVariant = WarmLinen,
+    onSurfaceVariant = MutedNeutral,
+    outline = Color(0xFFC5CEC2),
+    outlineVariant = StoneBorder,
+    error = SanctuaryError,
+    onError = Color.White,
+    errorContainer = Color(0xFFFBEAE9),
+    onErrorContainer = Color(0xFF6B1E1B)
 )
 
 private val DarkColors: ColorScheme = darkColorScheme(
-    primary = MoonlitMint,
-    onPrimary = Color(0xFF0F3223),
-    primaryContainer = NightMintContainer,
-    onPrimaryContainer = Color(0xFFD6EED3),
-    secondary = Color(0xFF8BC296),
-    onSecondary = Color(0xFF102A1E),
-    secondaryContainer = Color(0xFF213A2E),
-    onSecondaryContainer = Color(0xFFCCE3CE),
-    tertiary = LanternGold,
-    onTertiary = Color(0xFF2F1D06),
+    primary = MoonlitMatcha,
+    onPrimary = Color(0xFF0E291C),
+    primaryContainer = NightMatchaContainer,
+    onPrimaryContainer = Color(0xFFD8EDD2),
+    secondary = Color(0xFF8DBB99),
+    onSecondary = Color(0xFF0E291C),
+    secondaryContainer = NightElevated,
+    onSecondaryContainer = MistInk,
+    tertiary = LanternHoney,
+    onTertiary = Color(0xFF302008),
+    tertiaryContainer = NightHoneyTint,
+    onTertiaryContainer = LanternHoney,
     background = NightCanopy,
-    onBackground = Color(0xFFE8F1E8),
+    onBackground = MistInk,
     surface = NightSurface,
-    onSurface = Color(0xFFE8F1E8),
+    onSurface = MistInk,
     surfaceVariant = NightElevated,
-    onSurfaceVariant = Color(0xFFA8BDB0),
-    outline = Color(0xFF3A5246),
-    outlineVariant = Color(0xFF283E33),
-    error = Color(0xFFF28B82)
+    onSurfaceVariant = MutedMist,
+    outline = Color(0xFF395045),
+    outlineVariant = NightBorder,
+    error = Color(0xFFF29A95),
+    onError = Color(0xFF4A120E),
+    errorContainer = Color(0xFF4A201E),
+    onErrorContainer = Color(0xFFFADAD8)
+)
+
+val HeadingFontFamily = FontFamily(
+    Font(R.font.plus_jakarta_sans_semibold, FontWeight.SemiBold),
+    Font(R.font.plus_jakarta_sans_bold, FontWeight.Bold)
+)
+
+val BodyFontFamily = FontFamily(
+    Font(R.font.inter_regular, FontWeight.Normal),
+    Font(R.font.inter_medium, FontWeight.Medium),
+    Font(R.font.inter_semibold, FontWeight.SemiBold)
 )
 
 private val StillTypography = Typography(
     displaySmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = HeadingFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 34.sp,
-        lineHeight = 40.sp,
+        fontSize = 32.sp,
+        lineHeight = 38.sp,
         letterSpacing = (-0.5).sp
     ),
     headlineLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = HeadingFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 28.sp,
-        lineHeight = 34.sp,
-        letterSpacing = (-0.4).sp
+        fontSize = 26.sp,
+        lineHeight = 32.sp,
+        letterSpacing = (-0.3).sp
     ),
     headlineSmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = HeadingFontFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 21.sp,
-        lineHeight = 28.sp
+        fontSize = 20.sp,
+        lineHeight = 26.sp
     ),
     titleLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = HeadingFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 18.sp,
         lineHeight = 24.sp
     ),
     titleMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = HeadingFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 15.sp,
-        lineHeight = 22.sp
+        lineHeight = 21.sp
     ),
     bodyLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = BodyFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 15.sp,
         lineHeight = 22.sp
     ),
     bodyMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = BodyFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 14.sp,
         lineHeight = 20.sp
     ),
     bodySmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = BodyFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 12.sp,
         lineHeight = 17.sp
     ),
     labelLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = BodyFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 13.sp,
-        letterSpacing = 0.4.sp
+        lineHeight = 18.sp,
+        letterSpacing = 0.2.sp
     ),
     labelMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
-        fontSize = 11.sp,
-        letterSpacing = 1.2.sp
+        fontFamily = BodyFontFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        letterSpacing = 0.3.sp
+    ),
+    labelSmall = TextStyle(
+        fontFamily = BodyFontFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 12.sp,
+        lineHeight = 16.sp
     )
 )
 
 @Composable
+fun modeCardTint(category: ModeCategory, templateKey: String): Pair<Color, Color> {
+    val extras = LocalFocusExtras.current
+    val cs = MaterialTheme.colorScheme
+    return when {
+        templateKey == "kids" || templateKey == "morning_routine" || category == ModeCategory.FAMILY ->
+            extras.honeyTint to extras.honeyInk
+        templateKey == "sleep" || templateKey == "meditation" || templateKey == "mindful" || templateKey == "deep_focus" ->
+            extras.lavenderTint to extras.lavenderInk
+        templateKey == "browser_study" || templateKey == "youtube_study" || category == ModeCategory.SAFETY ->
+            extras.skyTint to extras.skyInk
+        else -> extras.matchaSoft to cs.onPrimaryContainer
+    }
+}
+
+@Composable
 fun StillFocusTheme(darkTheme: Boolean, content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = if (darkTheme) DarkColors else LightColors,
-        typography = StillTypography,
-        content = content
-    )
+    val extras = if (darkTheme) DarkExtras else LightExtras
+    CompositionLocalProvider(LocalFocusExtras provides extras) {
+        MaterialTheme(
+            colorScheme = if (darkTheme) DarkColors else LightColors,
+            typography = StillTypography,
+            content = content
+        )
+    }
 }

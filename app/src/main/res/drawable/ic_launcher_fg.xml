@@ -3,17 +3,30 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- FocusUp botanical upward beacon emblem -->
+    <!-- FocusUp Signature: ascending botanical-arch growth & zenith focal seed -->
     <path
-        android:fillColor="#D4EBD0"
-        android:pathData="M54,28C41,41 37,56 44,70L54,60L64,70C71,56 67,41 54,28Z" />
+        android:pathData="M34,76C34,54 42,40 54,31"
+        android:strokeWidth="5.4"
+        android:strokeColor="#F8F7F2"
+        android:strokeLineCap="round" />
     <path
-        android:pathData="M54,46V78M43,57L54,46L65,57"
+        android:pathData="M74,76C74,54 66,40 54,31"
+        android:strokeWidth="5.4"
+        android:strokeColor="#C5D8B3"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M54,48V78"
         android:strokeWidth="4.4"
-        android:strokeColor="#173D31"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
+        android:strokeColor="#F8F7F2"
+        android:strokeAlpha="0.65"
+        android:strokeLineCap="round" />
     <path
-        android:fillColor="#E6B87A"
-        android:pathData="M54,24A3.5,3.5 0 1,1 53.99,24Z" />
+        android:pathData="M30,78H78"
+        android:strokeWidth="3.6"
+        android:strokeColor="#C5D8B3"
+        android:strokeAlpha="0.55"
+        android:strokeLineCap="round" />
+    <path
+        android:fillColor="#E9CA9C"
+        android:pathData="M54,20A4.5,4.5 0 1,1 53.99,20Z" />
 </vector>

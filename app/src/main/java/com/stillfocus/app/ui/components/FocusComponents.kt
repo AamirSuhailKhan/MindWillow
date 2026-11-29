@@ -10,7 +10,10 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,17 +31,21 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -56,30 +63,30 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
-import com.stillfocus.app.InstalledAppInfo
-import com.stillfocus.app.LocaleHelper
-import com.stillfocus.core.ModeCategory
-import com.stillfocus.core.ModeConfig
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.stillfocus.app.InstalledAppInfo
+import com.stillfocus.app.LocaleHelper
 import com.stillfocus.app.PendingSpend
 import com.stillfocus.app.R
-import com.stillfocus.core.GardenSummary
+import com.stillfocus.app.ui.theme.LocalFocusExtras
+import com.stillfocus.core.ModeCategory
+import com.stillfocus.core.ModeConfig
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -90,18 +97,216 @@ fun BotanicalCard(
     containerColor: Color = MaterialTheme.colorScheme.surface,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val extras = LocalFocusExtras.current
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
         color = containerColor,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
-        tonalElevation = 1.dp
+        border = BorderStroke(1.dp, extras.hairlineBorder),
+        tonalElevation = 0.dp
     ) {
         Column(
             modifier = Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             content = content
         )
+    }
+}
+
+@Composable
+fun SanctuaryDividerListCard(
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.surface,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val extras = LocalFocusExtras.current
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = containerColor,
+        border = BorderStroke(1.dp, extras.hairlineBorder),
+        tonalElevation = 0.dp
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            content = content
+        )
+    }
+}
+
+@Composable
+fun SanctuarySettingsRow(
+    title: String,
+    valueOrSubtitle: String? = null,
+    leadingIcon: ImageVector? = null,
+    iconTint: Color = MaterialTheme.colorScheme.primary,
+    showDividerAfter: Boolean = false,
+    onClick: (() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null
+) {
+    val extras = LocalFocusExtras.current
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 56.dp)
+                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (leadingIcon != null) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(leadingIcon, contentDescription = null, tint = iconTint, modifier = Modifier.size(19.dp))
+                }
+                Spacer(Modifier.width(12.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!valueOrSubtitle.isNullOrBlank()) {
+                    Text(
+                        text = valueOrSubtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            if (trailing != null) {
+                trailing()
+            } else if (onClick != null) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        if (showDividerAfter) {
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                color = extras.hairlineBorder
+            )
+        }
+    }
+}
+
+@Composable
+fun SanctuaryPrimaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    reduceMotion: Boolean = false,
+    leadingIcon: ImageVector? = null
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && !reduceMotion && enabled) 0.985f else 1f,
+        animationSpec = tween(durationMillis = if (reduceMotion) 0 else 120),
+        label = "btnScale"
+    )
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        interactionSource = interaction,
+        shape = RoundedCornerShape(28.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(54.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+    ) {
+        if (leadingIcon != null) {
+            Icon(leadingIcon, contentDescription = null, modifier = Modifier.size(19.dp))
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(
+            text = text,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+fun ModeAccentTile(
+    title: String,
+    icon: ImageVector,
+    containerColor: Color,
+    contentColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    isActive: Boolean = false
+) {
+    Surface(
+        modifier = modifier
+            .defaultMinSize(minHeight = 104.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick)
+            .semantics(mergeDescendants = true) {},
+        shape = RoundedCornerShape(20.dp),
+        color = containerColor,
+        border = BorderStroke(
+            width = if (isActive) 2.dp else 1.dp,
+            color = if (isActive) MaterialTheme.colorScheme.primary else contentColor.copy(alpha = 0.14f)
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(contentColor.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = contentColor.copy(alpha = 0.78f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
     }
 }
 
@@ -253,140 +458,105 @@ fun FocusRing(
         ),
         label = "auraScale"
     )
+    val extras = LocalFocusExtras.current
     val primary = if (isBreak) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
-    val secondary = MaterialTheme.colorScheme.secondary
+    val secondary = if (isBreak) extras.honeyTint else MaterialTheme.colorScheme.secondary
     val track = MaterialTheme.colorScheme.surfaceVariant
+    val haloColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
 
     Box(
-        modifier = Modifier.size(size),
+        modifier = Modifier.fillMaxWidth(),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.size(size)) {
-            val center = Offset(this.size.width / 2f, this.size.height / 2f)
-            val strokePx = 12.dp.toPx()
-            val radius = (this.size.minDimension / 2f) - strokePx * 1.4f
+        BotanicalSprig(
+            mirrored = false,
+            tint = primary.copy(alpha = if (isRunning) 0.78f else 0.50f),
+            modifier = Modifier.align(Alignment.CenterStart).padding(start = 2.dp)
+        )
+        BotanicalSprig(
+            mirrored = true,
+            tint = primary.copy(alpha = if (isRunning) 0.78f else 0.50f),
+            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 2.dp)
+        )
+        Box(
+            modifier = Modifier.size(size),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.size(size)) {
+                val center = Offset(this.size.width / 2f, this.size.height / 2f)
+                val strokePx = 11.dp.toPx()
+                val radius = (this.size.minDimension / 2f) - strokePx * 1.45f
 
-            if (isRunning && !reduceMotion) {
                 drawCircle(
-                    color = primary.copy(alpha = 0.08f),
-                    radius = (radius + strokePx) * auraScale,
-                    center = center
+                    color = haloColor,
+                    radius = radius + strokePx * 0.95f,
+                    center = center,
+                    style = Stroke(width = 1.5.dp.toPx())
                 )
-            }
+                if (isRunning && !reduceMotion) {
+                    drawCircle(
+                        color = primary.copy(alpha = 0.08f),
+                        radius = (radius + strokePx) * auraScale,
+                        center = center
+                    )
+                }
 
-            // Subtle minute tick marks around the perimeter
-            for (i in 0 until 60) {
-                val angle = (i * 6.0 - 90.0) * PI / 180.0
-                val outerR = radius + strokePx * 0.9f
-                val innerR = outerR - if (i % 5 == 0) 6.dp.toPx() else 3.dp.toPx()
-                drawLine(
-                    color = track,
-                    start = Offset(
-                        center.x + (innerR * cos(angle)).toFloat(),
-                        center.y + (innerR * sin(angle)).toFloat()
-                    ),
-                    end = Offset(
-                        center.x + (outerR * cos(angle)).toFloat(),
-                        center.y + (outerR * sin(angle)).toFloat()
-                    ),
-                    strokeWidth = if (i % 5 == 0) 2.dp.toPx() else 1.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-            }
+                // Delicate clock perimeter marks
+                for (i in 0 until 60) {
+                    val angle = (i * 6.0 - 90.0) * PI / 180.0
+                    val outerR = radius + strokePx * 0.85f
+                    val innerR = outerR - if (i % 5 == 0) 5.dp.toPx() else 2.5.dp.toPx()
+                    drawLine(
+                        color = track,
+                        start = Offset(
+                            center.x + (innerR * cos(angle)).toFloat(),
+                            center.y + (innerR * sin(angle)).toFloat()
+                        ),
+                        end = Offset(
+                            center.x + (outerR * cos(angle)).toFloat(),
+                            center.y + (outerR * sin(angle)).toFloat()
+                        ),
+                        strokeWidth = if (i % 5 == 0) 1.8.dp.toPx() else 1.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+                }
 
-            // Base circular track
-            drawArc(
-                color = track,
-                startAngle = -90f,
-                sweepAngle = 360f,
-                useCenter = false,
-                topLeft = Offset(center.x - radius, center.y - radius),
-                size = Size(radius * 2f, radius * 2f),
-                style = Stroke(width = strokePx, cap = StrokeCap.Round)
-            )
-
-            // Active sweep arc
-            if (animatedProgress > 0f) {
+                // Base circular track
                 drawArc(
-                    brush = Brush.sweepGradient(listOf(primary, secondary, primary)),
+                    color = track,
                     startAngle = -90f,
-                    sweepAngle = 360f * animatedProgress,
+                    sweepAngle = 360f,
                     useCenter = false,
                     topLeft = Offset(center.x - radius, center.y - radius),
                     size = Size(radius * 2f, radius * 2f),
                     style = Stroke(width = strokePx, cap = StrokeCap.Round)
                 )
-            }
-        }
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            content()
-        }
-    }
-}
 
-@Composable
-fun GardenIllustration(
-    garden: GardenSummary,
-    modifier: Modifier = Modifier,
-    height: Dp = 110.dp
-) {
-    val primary = MaterialTheme.colorScheme.primary
-    val secondary = MaterialTheme.colorScheme.secondary
-    val soil = MaterialTheme.colorScheme.tertiary
-    val desc = pluralStringResource(R.plurals.garden_meta_fmt, garden.leaves, garden.level, garden.leaves, garden.totalMinutes.toInt())
-
-    Canvas(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(height)
-            .semantics { contentDescription = desc }
-    ) {
-        val w = size.width
-        val h = size.height
-        val groundY = h * 0.84f
-
-        // Ground mound
-        drawArc(
-            color = soil.copy(alpha = 0.25f),
-            startAngle = 180f,
-            sweepAngle = 180f,
-            useCenter = true,
-            topLeft = Offset(w * 0.18f, groundY - 18.dp.toPx()),
-            size = Size(w * 0.64f, 36.dp.toPx())
-        )
-
-        val cx = w / 2f
-        if (garden.level <= 1) {
-            drawCircle(color = soil, radius = 10.dp.toPx(), center = Offset(cx, groundY - 8.dp.toPx()))
-            if (garden.leaves >= 1) {
-                val sprout = Path().apply {
-                    moveTo(cx, groundY - 10.dp.toPx())
-                    quadraticTo(cx - 14.dp.toPx(), groundY - 34.dp.toPx(), cx + 6.dp.toPx(), groundY - 40.dp.toPx())
+                // Active sweep arc
+                if (animatedProgress > 0f) {
+                    drawArc(
+                        brush = Brush.sweepGradient(listOf(primary, secondary, primary)),
+                        startAngle = -90f,
+                        sweepAngle = 360f * animatedProgress,
+                        useCenter = false,
+                        topLeft = Offset(center.x - radius, center.y - radius),
+                        size = Size(radius * 2f, radius * 2f),
+                        style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                    )
                 }
-                drawPath(sprout, color = primary, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
-            }
-        } else {
-            val trunkHeight = (h * (0.28f + 0.08f * garden.level)).coerceAtMost(h * 0.62f)
-            drawLine(
-                color = soil,
-                start = Offset(cx, groundY),
-                end = Offset(cx, groundY - trunkHeight),
-                strokeWidth = (4 + garden.level).dp.toPx(),
-                cap = StrokeCap.Round
-            )
-            val canopyCount = (garden.level + 1).coerceAtMost(6)
-            for (i in 0 until canopyCount) {
-                val offsetAngle = (i - canopyCount / 2f) * 0.45f
-                val bx = cx + sin(offsetAngle) * (24.dp.toPx() + i * 3.dp.toPx())
-                val by = (groundY - trunkHeight) + (i % 2) * 12.dp.toPx() - 10.dp.toPx()
+
+                // Warm zenith dot at 12 o'clock
                 drawCircle(
-                    color = if (i % 2 == 0) primary.copy(alpha = 0.85f) else secondary.copy(alpha = 0.85f),
-                    radius = (16 + garden.level * 2).dp.toPx(),
-                    center = Offset(bx, by)
+                    color = extras.honeyTint,
+                    radius = 4.dp.toPx(),
+                    center = Offset(center.x, center.y - radius)
                 )
+            }
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                content()
             }
         }
     }

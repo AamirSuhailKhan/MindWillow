@@ -5,7 +5,7 @@
     android:background="@drawable/widget_bg"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:padding="14dp">
+    android:padding="16dp">
 
     <LinearLayout
         android:layout_width="0dp"
@@ -17,9 +17,9 @@
             android:id="@+id/widget_brand"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="@string/overlay_brand"
-            android:textColor="#B9D7A6"
-            android:textSize="11sp"
+            android:text="@string/app_name"
+            android:textColor="#204A39"
+            android:textSize="12sp"
             android:textStyle="bold" />
 
         <TextView
@@ -28,7 +28,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:text="@string/focus_headline_idle"
-            android:textColor="#FFFFFF"
+            android:textColor="#203C30"
             android:textSize="14sp"
             android:textStyle="bold" />
     </LinearLayout>
@@ -38,12 +38,12 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:background="@drawable/widget_pill"
-        android:paddingStart="12dp"
-        android:paddingTop="8dp"
-        android:paddingEnd="12dp"
-        android:paddingBottom="8dp"
+        android:paddingStart="14dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="14dp"
+        android:paddingBottom="10dp"
         android:text="@string/widget_cta"
-        android:textColor="#173D31"
+        android:textColor="#FFFFFF"
         android:textSize="12sp"
         android:textStyle="bold" />
 </LinearLayout>

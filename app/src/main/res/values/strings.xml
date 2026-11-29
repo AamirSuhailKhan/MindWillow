@@ -563,8 +563,60 @@
     <string name="ads_privacy_updated">Privacy choices updated</string>
     <string name="account_delete_remote_failed_fmt">Remote deletion failed: %1$s</string>
 
+    <!-- FocusUp Signature — Organic Sanctuary Copy -->
+    <string name="greeting_morning">Good morning!</string>
+    <string name="greeting_afternoon">Good afternoon!</string>
+    <string name="greeting_evening">Good evening!</string>
+    <string name="modes_welcome_sub">Choose a mode and build your best focus today.</string>
+    <string name="modes_today_focus">Today\'s focus</string>
+    <string name="modes_fav_section">Your favourite modes</string>
+    <string name="modes_all_count_fmt">All %1$d Modes</string>
+    <string name="modes_library_title">Modes Library</string>
+    <string name="modes_hide_library">Show home</string>
+    <string name="focus_cta_main">Start focusing</string>
+    <string name="focus_session_title">Focus Session</string>
+    <string name="focus_session_sub">Stay present. Make it count.</string>
+    <string name="focus_tab_focus">Focus</string>
+    <string name="focus_tab_stopwatch">Stopwatch</string>
+    <string name="focus_tab_pomodoro">Pomodoro</string>
+    <string name="focus_more_options">More session options</string>
+    <string name="shield_title">Digital Shield</string>
+    <string name="shield_sub">Stay protected from distractions.</string>
+    <string name="shield_protection_on">Protection is active</string>
+    <string name="shield_protection_off">Protection is turned off</string>
+    <string name="shield_summary_fmt">Blocking %1$d apps · Filters ready</string>
+    <string name="shield_choose_block">Choose what to block</string>
+    <string name="shield_turn_on">Turn on Shield</string>
+    <string name="shield_row_blocked_apps">Blocked apps</string>
+    <string name="shield_row_daily_limits">App time &amp; opening limits</string>
+    <string name="shield_row_shorts_reels">Shorts &amp; Reels</string>
+    <string name="shield_row_schedule">Schedules</string>
+    <string name="shield_apps_count_fmt">%1$d selected</string>
+    <string name="shield_limits_count_fmt">%1$d active rules</string>
+    <string name="shield_shorts_on">Blocked</string>
+    <string name="shield_shorts_off">Allowed</string>
+    <string name="shield_schedule_count_fmt">%1$d schedules</string>
+    <string name="plan_sanctuary_title">My Plan</string>
+    <string name="plan_sanctuary_sub">Organise your study and goals.</string>
+    <string name="plan_today_label">Today</string>
+    <string name="plan_upcoming_exam">Upcoming exam</string>
+    <string name="plan_organize_btn">Subjects &amp; schedules</string>
+    <string name="insights_title">My Insights</string>
+    <string name="insights_sub">Understand your progress and grow.</string>
+    <string name="insights_focus_time">Focus time</string>
+    <string name="insights_screen_time">Screen time</string>
+    <string name="insights_weekly_chart">Focus time (this week)</string>
+    <string name="insights_goals_row">Goals &amp; Focus Garden</string>
+    <string name="insights_plus_row">Settings &amp; FocusUp Plus</string>
+    <string name="insights_history_row">Session history</string>
+    <string name="insights_settings_cta">Settings &amp; Plus</string>
+    <string name="insights_back_overview">Back to Insights</string>
+    <string name="overlay_sanctuary_quote">You chose to protect this time.</string>
+    <string name="onboarding_goal_title">Daily focus intention</string>
+    <string name="onboarding_lang_title">Choose language</string>
+
     <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowActionModeOverlay">true</item>
-        <item name="android:windowBackground">#F5F6F0</item>
+        <item name="android:windowBackground">#F8F7F2</item>
     </style>
 </resources>
