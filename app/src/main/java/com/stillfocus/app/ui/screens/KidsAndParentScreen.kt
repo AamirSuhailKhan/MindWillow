@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -41,6 +42,7 @@ import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -83,7 +85,10 @@ import com.stillfocus.app.Store
 import com.stillfocus.app.StoreSnapshot
 import com.stillfocus.app.ui.components.AccessibleSwitchRow
 import com.stillfocus.app.ui.components.BotanicalCard
+import com.stillfocus.app.ui.components.FocusUpLogoMark
+import com.stillfocus.app.ui.components.KidsGardenMeadowArt
 import com.stillfocus.app.ui.components.SearchableAppPickerDialog
+import com.stillfocus.app.ui.theme.LocalFocusExtras
 import com.stillfocus.core.FAMILY_LINK_PKG
 import com.stillfocus.core.UserAgeContext
 import com.stillfocus.core.YOUTUBE_KIDS_PKG
@@ -112,6 +117,14 @@ fun KidsModeScreen(
     var showUnlockDialog by remember { mutableStateOf(false) }
 
     val ytKidsIntent = remember { context.packageManager.getLaunchIntentForPackage(YOUTUBE_KIDS_PKG) }
+    val extras = LocalFocusExtras.current
+    val cs = MaterialTheme.colorScheme
+    val kidTilePalettes = listOf(
+        extras.skyTint to extras.skyInk,
+        extras.matchaSoft to cs.onSurface,
+        extras.honeyTint to extras.honeyInk,
+        extras.lavenderTint to extras.lavenderInk
+    )
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -119,28 +132,33 @@ fun KidsModeScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.ChildCare, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.mode_kids_title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            BotanicalCard(containerColor = extras.matchaSoft) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    FocusUpLogoMark(size = 28.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Icon(Icons.Default.ChildCare, contentDescription = null, tint = cs.primary)
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.mode_kids_title), style = MaterialTheme.typography.labelLarge, color = cs.primary)
+                }
+                Text(stringResource(R.string.kids_headline), style = MaterialTheme.typography.headlineLarge, color = cs.onBackground)
+                Text(stringResource(R.string.kids_subhead), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                Spacer(Modifier.height(4.dp))
+                KidsGardenMeadowArt()
             }
-            Spacer(Modifier.height(4.dp))
-            Text(stringResource(R.string.kids_headline), style = MaterialTheme.typography.headlineLarge)
-            Text(stringResource(R.string.kids_subhead), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
         if (parentConfig.allowYouTubeKids) {
             item {
-                BotanicalCard(containerColor = MaterialTheme.colorScheme.primaryContainer) {
+                BotanicalCard(containerColor = extras.skyTint) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.PlayCircle, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Icon(Icons.Default.PlayCircle, contentDescription = null, tint = extras.skyInk)
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(stringResource(R.string.kids_yt_kids_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            Text(stringResource(R.string.kids_yt_kids_title), style = MaterialTheme.typography.titleMedium, color = extras.skyInk)
                             Text(
                                 text = stringResource(R.string.kids_yt_disclaimer_short),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                color = extras.skyInk.copy(alpha = 0.82f)
                             )
                         }
                     }
@@ -152,7 +170,12 @@ fun KidsModeScreen(
                             runCatching { context.startActivity(launch) }
                                 .onFailure { onNotice(context.getString(R.string.kids_install_yt_kids_notice)) }
                         },
-                        modifier = Modifier.fillMaxWidth()
+                        shape = RoundedCornerShape(999.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = cs.primary,
+                            contentColor = cs.onPrimary
+                        ),
+                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
                     ) {
                         Text(if (ytKidsIntent != null) stringResource(R.string.kids_open_yt_kids) else stringResource(R.string.kids_install_yt_kids))
                     }
@@ -167,7 +190,8 @@ fun KidsModeScreen(
                 }
             }
         } else {
-            items(approvedPackages, key = { it }) { pkg ->
+            items(approvedPackages.size, key = { approvedPackages[it] }) { idx ->
+                val pkg = approvedPackages[idx]
                 val info = appMap[pkg]
                 val installedAi = runCatching { context.packageManager.getApplicationInfo(pkg, 0) }.getOrNull()
                 val ytKidsName = stringResource(R.string.kids_yt_kids_title)
@@ -186,14 +210,15 @@ fun KidsModeScreen(
                 val iconBitmap by produceState<Bitmap?>(initialValue = null, pkg) {
                     value = withContext(Dispatchers.IO) { AppIconCache.getBitmap(context, pkg) }
                 }
+                val (tileBg, tileInk) = kidTilePalettes[idx % kidTilePalettes.size]
 
-                BotanicalCard {
+                BotanicalCard(containerColor = tileBg) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         if (iconBitmap != null) {
                             Image(
                                 bitmap = iconBitmap!!.asImageBitmap(),
                                 contentDescription = label,
-                                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))
+                                modifier = Modifier.size(48.dp).clip(RoundedCornerShape(14.dp))
                             )
                             Spacer(Modifier.width(12.dp))
                         }
@@ -201,6 +226,7 @@ fun KidsModeScreen(
                             Text(
                                 text = label,
                                 style = MaterialTheme.typography.titleMedium,
+                                color = tileInk,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -209,10 +235,17 @@ fun KidsModeScreen(
                                 limitMin > 0 -> stringResource(R.string.kids_status_usage_fmt, usedMin, limitMin)
                                 else -> stringResource(R.string.kids_status_approved)
                             }
-                            Text(capText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(capText, style = MaterialTheme.typography.bodySmall, color = tileInk.copy(alpha = 0.8f))
                         }
+                        Spacer(Modifier.width(8.dp))
                         Button(
                             enabled = canLaunch,
+                            shape = RoundedCornerShape(999.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = cs.primary,
+                                contentColor = cs.onPrimary
+                            ),
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             onClick = {
                                 val launch = context.packageManager.getLaunchIntentForPackage(pkg)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                 if (launch != null) {
@@ -231,7 +264,8 @@ fun KidsModeScreen(
             Spacer(Modifier.height(6.dp))
             OutlinedButton(
                 onClick = { showUnlockDialog = true },
-                modifier = Modifier.fillMaxWidth()
+                shape = RoundedCornerShape(999.dp),
+                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
             ) {
                 Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
@@ -296,17 +330,22 @@ fun ParentAreaContent(
     }
 
     val appMap = remember(apps) { apps.associateBy { it.pkg } }
+    val extras = LocalFocusExtras.current
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        BotanicalCard(containerColor = MaterialTheme.colorScheme.secondaryContainer) {
+        BotanicalCard(containerColor = extras.honeyTint) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Shield, contentDescription = null)
+                Icon(Icons.Default.Shield, contentDescription = null, tint = extras.honeyInk)
                 Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.parent_area_title), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.parent_area_title), style = MaterialTheme.typography.titleMedium, color = extras.honeyInk)
             }
-            Text(stringResource(R.string.parent_pin_disclaimer), style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.parent_pin_disclaimer), style = MaterialTheme.typography.bodySmall, color = extras.honeyInk.copy(alpha = 0.85f))
             if (snap.parentPinSet && !unlocked) {
-                Button(onClick = { showPinPrompt = true }, modifier = Modifier.fillMaxWidth()) {
+                Button(
+                    onClick = { showPinPrompt = true },
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+                ) {
                     Text(stringResource(R.string.parent_pin_enter))
                 }
             }

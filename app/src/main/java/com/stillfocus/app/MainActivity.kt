@@ -38,10 +38,13 @@ import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -76,6 +79,7 @@ import com.stillfocus.app.ui.screens.OnboardingScreen
 import com.stillfocus.app.ui.screens.PlanScreen
 import com.stillfocus.app.ui.screens.StatsScreen
 import com.stillfocus.app.ui.components.formatClockDuration
+import com.stillfocus.app.ui.theme.LocalFocusExtras
 import com.stillfocus.app.ui.theme.StillFocusTheme
 import com.stillfocus.core.UserAgeContext
 import kotlinx.coroutines.Dispatchers
@@ -258,19 +262,33 @@ class MainActivity : ComponentActivity() {
                             stringResource(R.string.nav_plan) to Icons.Default.CheckCircle,
                             stringResource(R.string.nav_insights) to Icons.Default.BarChart
                         )
-                        NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                            navItems.forEachIndexed { idx, (label, icon) ->
-                                NavigationBarItem(
-                                    selected = tab == idx,
-                                    onClick = {
-                                        tab = idx
-                                        if (idx == 4 && snap.parentConfig.ageContext == UserAgeContext.ADULT_18_PLUS) {
-                                            money.connect()
-                                        }
-                                    },
-                                    icon = { Icon(icon, contentDescription = label) },
-                                    label = { Text(label) }
+                        Column(Modifier.fillMaxWidth()) {
+                            HorizontalDivider(color = LocalFocusExtras.current.hairlineBorder, thickness = 1.dp)
+                            NavigationBar(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                tonalElevation = 0.dp
+                            ) {
+                                val navItemColors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                                    indicatorColor = LocalFocusExtras.current.matchaSoft,
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                navItems.forEachIndexed { idx, (label, icon) ->
+                                    NavigationBarItem(
+                                        selected = tab == idx,
+                                        onClick = {
+                                            tab = idx
+                                            if (idx == 4 && snap.parentConfig.ageContext == UserAgeContext.ADULT_18_PLUS) {
+                                                money.connect()
+                                            }
+                                        },
+                                        icon = { Icon(icon, contentDescription = label) },
+                                        label = { Text(label, style = MaterialTheme.typography.labelMedium) },
+                                        colors = navItemColors
+                                    )
+                                }
                             }
                         }
                     }
@@ -287,7 +305,18 @@ class MainActivity : ComponentActivity() {
                             onComplete = {
                                 store.prefs.edit { putBoolean("intro", true) }
                                 intro = false
-                            }
+                            },
+                            currentGoalMinutes = goalMinutes,
+                            onGoalSelect = {
+                                goalMinutes = it
+                                store.setPrefIntAsync("goal", it)
+                            },
+                            currentLang = store.prefs.getString("lang", LocaleHelper.LANG_SYSTEM) ?: LocaleHelper.LANG_SYSTEM,
+                            onLanguageSelect = { langCode ->
+                                store.prefs.edit { putString("lang", langCode) }
+                                recreate()
+                            },
+                            reduceMotion = effectiveReduceMotion
                         )
                         return@Scaffold
                     }
@@ -314,13 +343,13 @@ class MainActivity : ComponentActivity() {
                             session != null -> session.subject
                             else -> stringResource(R.string.focus_headline_running)
                         }
-                        val pausedSuffix = if (snap.isPaused()) " · ${stringResource(R.string.mode_paused_badge)}" else ""
+                        val pausedSuffix = if (snap.isPaused()) " \u00B7 ${stringResource(R.string.mode_paused_badge)}" else ""
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 20.dp, vertical = 6.dp),
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = RoundedCornerShape(18.dp),
+                            color = LocalFocusExtras.current.matchaSoft,
                             onClick = { tab = 1 }
                         ) {
                             Row(
@@ -329,9 +358,9 @@ class MainActivity : ComponentActivity() {
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "$stripTitle$pausedSuffix · ${formatClockDuration(secs)}",
+                                    text = "$stripTitle$pausedSuffix \u00B7 ${formatClockDuration(secs)}",
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = stringResource(R.string.nav_focus),
@@ -363,7 +392,16 @@ class MainActivity : ComponentActivity() {
                                     shieldSubTab = 3
                                     tab = 2
                                 },
-                                onNotice = { notice = it }
+                                onNotice = { notice = it },
+                                goalMinutes = goalMinutes,
+                                reduceMotion = effectiveReduceMotion,
+                                onOpenSettings = {
+                                    insightsSubTab = 1
+                                    tab = 4
+                                    if (snap.parentConfig.ageContext == UserAgeContext.ADULT_18_PLUS) {
+                                        money.connect()
+                                    }
+                                }
                             )
 
                             1 -> Column(
@@ -484,7 +522,11 @@ class MainActivity : ComponentActivity() {
                                     FilterChip(
                                         selected = insightsSubTab == 0,
                                         onClick = { insightsSubTab = 0 },
-                                        label = { Text(stringResource(R.string.nav_stats)) }
+                                        label = { Text(stringResource(R.string.nav_stats)) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                        )
                                     )
                                     FilterChip(
                                         selected = insightsSubTab == 1,
@@ -494,7 +536,11 @@ class MainActivity : ComponentActivity() {
                                                 money.connect()
                                             }
                                         },
-                                        label = { Text(stringResource(R.string.nav_more)) }
+                                        label = { Text(stringResource(R.string.nav_more)) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                        )
                                     )
                                 }
                                 if (insightsSubTab == 0) {
@@ -503,7 +549,13 @@ class MainActivity : ComponentActivity() {
                                         snap = snap,
                                         apps = apps,
                                         todayUsage = usageList,
-                                        usageAllowed = usageAllowed
+                                        usageAllowed = usageAllowed,
+                                        onOpenSettings = {
+                                            insightsSubTab = 1
+                                            if (snap.parentConfig.ageContext == UserAgeContext.ADULT_18_PLUS) {
+                                                money.connect()
+                                            }
+                                        }
                                     )
                                 } else {
                                     MoreScreen(
@@ -534,7 +586,8 @@ class MainActivity : ComponentActivity() {
                                             tab = 2
                                         },
                                         onNotice = { notice = it },
-                                        onRestartActivity = { recreate() }
+                                        onRestartActivity = { recreate() },
+                                        onBackToInsights = { insightsSubTab = 0 }
                                     )
                                 }
                             }

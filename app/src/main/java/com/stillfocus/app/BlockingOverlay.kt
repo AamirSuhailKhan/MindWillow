@@ -43,35 +43,44 @@ object BlockingOverlay {
         val scroll = createScrollContainer(context)
         val card = createCard(context, ::px)
 
-        val (halo, haloAnimator) = createBreathingHalo(context, ::px, sizeDp = 56, durationMs = 2400L, reduceMotion = reduceMotion)
+        val (halo, haloAnimator) = createBreathingHalo(
+            context = context,
+            px = ::px,
+            sizeDp = 64,
+            durationMs = 2400L,
+            reduceMotion = reduceMotion
+        )
         card.addView(halo)
 
-        card.addView(createLabel(context, ::px, context.getString(R.string.overlay_brand), 12f, "#B9D7A6", bold = true))
-        card.addView(createLabel(context, ::px, context.getString(R.string.overlay_headline), 26f, "#FFFFFF", topMarginDp = 8, bold = true))
+        card.addView(createLabel(context, ::px, context.getString(R.string.overlay_brand), 12f, "#204A39", bold = true))
+        card.addView(createLabel(context, ::px, context.getString(R.string.overlay_headline), 25f, "#203C30", topMarginDp = 8, bold = true))
         card.addView(
             createLabel(
                 context,
                 ::px,
-                if (appName.isNotBlank()) "$appName · $reasonText" else reasonText,
+                if (appName.isNotBlank()) "$appName \u00B7 $reasonText" else reasonText,
                 15f,
-                "#D6E9C7",
-                topMarginDp = 8
+                "#204A39",
+                topMarginDp = 8,
+                bold = true
             )
         )
 
-        val remainingView = createLabel(context, ::px, remainingText.orEmpty(), 14f, "#A9C4B4", topMarginDp = 4, bold = true).apply {
+        val remainingView = createLabel(context, ::px, remainingText.orEmpty(), 14f, "#204A39", topMarginDp = 6, bold = true).apply {
             visibility = if (remainingText.isNullOrBlank()) View.GONE else View.VISIBLE
         }
         card.addView(remainingView)
-        card.addView(createLabel(context, ::px, context.getString(R.string.overlay_subhead), 14f, "#9DB8A8", topMarginDp = 8))
+        card.addView(createLabel(context, ::px, context.getString(R.string.overlay_sanctuary_quote), 14f, "#203C30", topMarginDp = 10, bold = true))
+        card.addView(createLabel(context, ::px, context.getString(R.string.overlay_subhead), 13f, "#5D6E62", topMarginDp = 4))
 
         card.addView(
             styledButton(
                 context = context,
                 px = ::px,
                 label = context.getString(R.string.overlay_return_home),
-                bgHex = "#D6E9C7",
-                textColor = "#143326".toColorInt(),
+                bgHex = "#204A39",
+                textColor = Color.WHITE,
+                cornerDp = 28,
                 topDp = 22,
                 onClick = onReturnHome
             )
@@ -82,9 +91,10 @@ object BlockingOverlay {
                 px = ::px,
                 label = if (showEmergency) context.getString(R.string.overlay_open_settings)
                 else context.getString(R.string.overlay_open_parent_area),
-                bgHex = "#244738",
-                textColor = Color.WHITE,
-                strokeHex = "#3E6B57",
+                bgHex = "#EFEFE8",
+                textColor = "#203C30".toColorInt(),
+                strokeHex = "#D6DACD",
+                cornerDp = 18,
                 topDp = 10,
                 onClick = onOpenSettings
             )
@@ -96,8 +106,9 @@ object BlockingOverlay {
                     px = ::px,
                     label = context.getString(R.string.overlay_emergency),
                     bgHex = "#00000000",
-                    textColor = "#C8DCD0".toColorInt(),
-                    strokeHex = "#426856",
+                    textColor = "#5D6E62".toColorInt(),
+                    strokeHex = "#C8D0C2",
+                    cornerDp = 18,
                     topDp = 10,
                     onClick = onEmergency
                 )
@@ -122,15 +133,24 @@ object BlockingOverlay {
 
         val root = createRootContainer(context, ::px, onReturnHome)
         val scroll = createScrollContainer(context)
-        val card = createCard(context, ::px, bgHex = "#153C47", strokeHex = "#3B7D8C")
+        val card = createCard(context, ::px, bgHex = "#F8F7F2", strokeHex = "#BFD7DF")
 
-        val (halo, haloAnimator) = createBreathingHalo(context, ::px, sizeDp = 64, durationMs = 2600L, reduceMotion = reduceMotion)
+        val (halo, haloAnimator) = createBreathingHalo(
+            context = context,
+            px = ::px,
+            sizeDp = 68,
+            durationMs = 2600L,
+            reduceMotion = reduceMotion,
+            fillHex = "#66D2E5EB",
+            strokeHex = "#193844",
+            iconTintHex = "#193844"
+        )
         card.addView(halo)
 
-        card.addView(createLabel(context, ::px, context.getString(R.string.overlay_brand), 12f, "#B9E3EA", bold = true))
-        card.addView(createLabel(context, ::px, context.getString(R.string.kids_yt_redirect_title), 24f, "#FFFFFF", topMarginDp = 8, bold = true))
-        card.addView(createLabel(context, ::px, context.getString(R.string.kids_yt_redirect_desc), 15f, "#D6F0F4", topMarginDp = 10))
-        val noteView = createLabel(context, ::px, context.getString(R.string.kids_yt_disclaimer_short), 12f, "#9FC9D0", topMarginDp = 8)
+        card.addView(createLabel(context, ::px, context.getString(R.string.overlay_brand), 12f, "#193844", bold = true))
+        card.addView(createLabel(context, ::px, context.getString(R.string.kids_yt_redirect_title), 24f, "#193844", topMarginDp = 8, bold = true))
+        card.addView(createLabel(context, ::px, context.getString(R.string.kids_yt_redirect_desc), 15f, "#35535E", topMarginDp = 10))
+        val noteView = createLabel(context, ::px, context.getString(R.string.kids_yt_disclaimer_short), 12f, "#5D6E62", topMarginDp = 8)
         card.addView(noteView)
 
         card.addView(
@@ -138,8 +158,9 @@ object BlockingOverlay {
                 context = context,
                 px = ::px,
                 label = if (ytKidsInstalled) context.getString(R.string.kids_open_yt_kids) else context.getString(R.string.kids_install_yt_kids),
-                bgHex = "#D6F0F4",
-                textColor = "#103039".toColorInt(),
+                bgHex = "#204A39",
+                textColor = Color.WHITE,
+                cornerDp = 28,
                 topDp = 22,
                 onClick = onOpenYouTubeKids
             )
@@ -149,9 +170,10 @@ object BlockingOverlay {
                 context = context,
                 px = ::px,
                 label = context.getString(R.string.overlay_return_home),
-                bgHex = "#215360",
-                textColor = Color.WHITE,
-                strokeHex = "#458899",
+                bgHex = "#D2E5EB",
+                textColor = "#193844".toColorInt(),
+                strokeHex = "#B7D1DA",
+                cornerDp = 18,
                 topDp = 10,
                 onClick = onReturnHome
             )
@@ -162,8 +184,9 @@ object BlockingOverlay {
                 px = ::px,
                 label = context.getString(R.string.overlay_open_parent_area),
                 bgHex = "#00000000",
-                textColor = "#C2E2E8".toColorInt(),
-                strokeHex = "#458899",
+                textColor = "#193844".toColorInt(),
+                strokeHex = "#B7D1DA",
+                cornerDp = 18,
                 topDp = 10,
                 onClick = onOpenParentArea
             )
@@ -186,17 +209,26 @@ object BlockingOverlay {
 
         val root = createRootContainer(context, ::px, onReturnHome)
         val scroll = createScrollContainer(context)
-        val card = createCard(context, ::px)
+        val card = createCard(context, ::px, bgHex = "#F8F7F2", strokeHex = "#E4D3B5")
 
-        val (halo, haloAnimator) = createBreathingHalo(context, ::px, sizeDp = 84, durationMs = 2500L, reduceMotion = reduceMotion)
+        val (halo, haloAnimator) = createBreathingHalo(
+            context = context,
+            px = ::px,
+            sizeDp = 84,
+            durationMs = 2500L,
+            reduceMotion = reduceMotion,
+            fillHex = "#66E9CA9C",
+            strokeHex = "#946421",
+            iconTintHex = "#3E290D"
+        )
         card.addView(halo)
 
         val displayApp = appName.ifBlank { context.getString(R.string.app_name) }
-        card.addView(createLabel(context, ::px, context.getString(R.string.overlay_brand), 12f, "#B9D7A6", bold = true))
-        card.addView(createLabel(context, ::px, context.getString(R.string.pause_headline), 26f, "#FFFFFF", topMarginDp = 8, bold = true))
-        card.addView(createLabel(context, ::px, context.getString(R.string.pause_subhead_fmt, displayApp), 15f, "#D6E9C7", topMarginDp = 8))
+        card.addView(createLabel(context, ::px, context.getString(R.string.overlay_brand), 12f, "#946421", bold = true))
+        card.addView(createLabel(context, ::px, context.getString(R.string.pause_headline), 25f, "#203C30", topMarginDp = 8, bold = true))
+        card.addView(createLabel(context, ::px, context.getString(R.string.pause_subhead_fmt, displayApp), 15f, "#5D6E62", topMarginDp = 8))
 
-        val countdownView = createLabel(context, ::px, context.getString(R.string.pause_countdown_fmt, 5), 16f, "#E6B87A", topMarginDp = 10, bold = true)
+        val countdownView = createLabel(context, ::px, context.getString(R.string.pause_countdown_fmt, 5), 16f, "#946421", topMarginDp = 10, bold = true)
         card.addView(countdownView)
 
         card.addView(
@@ -204,8 +236,9 @@ object BlockingOverlay {
                 context = context,
                 px = ::px,
                 label = context.getString(R.string.overlay_return_home),
-                bgHex = "#D6E9C7",
-                textColor = "#143326".toColorInt(),
+                bgHex = "#204A39",
+                textColor = Color.WHITE,
+                cornerDp = 28,
                 topDp = 22,
                 onClick = onReturnHome
             )
@@ -215,14 +248,15 @@ object BlockingOverlay {
             context = context,
             px = ::px,
             label = context.getString(R.string.pause_continue_btn),
-            bgHex = "#244738",
-            textColor = "#7FA08E".toColorInt(),
-            strokeHex = "#3E6B57",
+            bgHex = "#EFEFE8",
+            textColor = "#7B877E".toColorInt(),
+            strokeHex = "#D6DACD",
+            cornerDp = 18,
             topDp = 10,
             onClick = onContinue
         ).apply {
             isEnabled = false
-            alpha = 0.55f
+            alpha = 0.65f
         }
         card.addView(continueBtn)
 
@@ -238,7 +272,7 @@ object BlockingOverlay {
                     countdownView.visibility = View.GONE
                     continueBtn.isEnabled = true
                     continueBtn.alpha = 1f
-                    continueBtn.setTextColor(Color.WHITE)
+                    continueBtn.setTextColor("#203C30".toColorInt())
                 }
             }
         }
@@ -277,13 +311,13 @@ object BlockingOverlay {
         }.apply {
             text = labelText
             textSize = 12f
-            setTextColor(Color.WHITE)
+            setTextColor("#F8F7F2".toColorInt())
             setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setPadding(px(12), px(7), px(12), px(7))
+            setPadding(px(14), px(8), px(14), px(8))
             background = GradientDrawable().apply {
-                setColor("#E6173D31".toColorInt())
-                cornerRadius = px(20).toFloat()
-                setStroke(px(1), "#80B9D7A6".toColorInt())
+                setColor("#EB204A39".toColorInt())
+                cornerRadius = px(22).toFloat()
+                setStroke(px(1), "#99C5D8B3".toColorInt())
             }
             contentDescription = labelText
             setOnClickListener { onTap() }
@@ -337,7 +371,7 @@ object BlockingOverlay {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(px(20), px(28), px(20), px(28))
-            setBackgroundColor("#F010241B".toColorInt())
+            setBackgroundColor("#E8172E24".toColorInt())
             isFocusableInTouchMode = true
             requestFocus()
             setOnKeyListener { _, keyCode, event ->
@@ -362,8 +396,8 @@ object BlockingOverlay {
     private fun createCard(
         context: Context,
         px: (Int) -> Int,
-        bgHex: String = "#173429",
-        strokeHex: String = "#2E5A47"
+        bgHex: String = "#F8F7F2",
+        strokeHex: String = "#DDE0D5"
     ): LinearLayout =
         LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -385,7 +419,10 @@ object BlockingOverlay {
         px: (Int) -> Int,
         sizeDp: Int,
         durationMs: Long,
-        reduceMotion: Boolean
+        reduceMotion: Boolean,
+        fillHex: String = "#55C5D8B3",
+        strokeHex: String = "#204A39",
+        iconTintHex: String = "#204A39"
     ): Pair<View, ObjectAnimator?> {
         val container = android.widget.FrameLayout(context).apply {
             layoutParams = LinearLayout.LayoutParams(px(sizeDp), px(sizeDp)).apply {
@@ -395,8 +432,8 @@ object BlockingOverlay {
         val halo = View(context).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor("#33B9D7A6".toColorInt())
-                setStroke(px(2), "#B9D7A6".toColorInt())
+                setColor(fillHex.toColorInt())
+                setStroke(px(2), strokeHex.toColorInt())
             }
             layoutParams = android.widget.FrameLayout.LayoutParams(
                 android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
@@ -405,8 +442,8 @@ object BlockingOverlay {
         }
         val icon = android.widget.ImageView(context).apply {
             setImageResource(R.drawable.ic_tile_focus)
-            setColorFilter("#E8F5E9".toColorInt())
-            layoutParams = android.widget.FrameLayout.LayoutParams(px(26), px(26)).apply {
+            setColorFilter(iconTintHex.toColorInt())
+            layoutParams = android.widget.FrameLayout.LayoutParams(px(28), px(28)).apply {
                 gravity = Gravity.CENTER
             }
         }
@@ -415,9 +452,9 @@ object BlockingOverlay {
         if (reduceMotion) return container to null
         val anim = ObjectAnimator.ofPropertyValuesHolder(
             halo,
-            PropertyValuesHolder.ofFloat(View.SCALE_X, 0.85f, 1.15f),
-            PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.85f, 1.15f),
-            PropertyValuesHolder.ofFloat(View.ALPHA, 0.55f, 1.0f)
+            PropertyValuesHolder.ofFloat(View.SCALE_X, 0.88f, 1.12f),
+            PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.88f, 1.12f),
+            PropertyValuesHolder.ofFloat(View.ALPHA, 0.65f, 1.0f)
         ).apply {
             duration = durationMs
             repeatCount = ObjectAnimator.INFINITE
@@ -455,6 +492,7 @@ object BlockingOverlay {
         bgHex: String,
         textColor: Int,
         strokeHex: String? = null,
+        cornerDp: Int = 18,
         topDp: Int,
         onClick: () -> Unit
     ): Button = Button(context).apply {
@@ -463,10 +501,10 @@ object BlockingOverlay {
         textSize = 15f
         setTextColor(textColor)
         setPadding(px(16), px(12), px(16), px(12))
-        minimumHeight = px(48)
+        minimumHeight = px(50)
         background = GradientDrawable().apply {
             setColor(bgHex.toColorInt())
-            cornerRadius = px(16).toFloat()
+            cornerRadius = px(cornerDp).toFloat()
             if (strokeHex != null) setStroke(px(1), strokeHex.toColorInt())
         }
         layoutParams = LinearLayout.LayoutParams(

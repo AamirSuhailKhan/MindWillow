@@ -2,6 +2,7 @@ package com.stillfocus.app.ui.screens
 
 import android.content.Intent
 import android.graphics.Bitmap
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,12 +22,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Spa
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -47,6 +56,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.stillfocus.app.AppIconCache
 import com.stillfocus.app.AppUsageInfo
@@ -55,8 +65,11 @@ import com.stillfocus.app.R
 import com.stillfocus.app.Store
 import com.stillfocus.app.StoreSnapshot
 import com.stillfocus.app.ui.components.BotanicalCard
+import com.stillfocus.app.ui.components.CalmHorizonArt
 import com.stillfocus.app.ui.components.GardenIllustration
-import com.stillfocus.app.ui.components.StatTile
+import com.stillfocus.app.ui.components.SanctuaryDividerListCard
+import com.stillfocus.app.ui.components.SanctuarySettingsRow
+import com.stillfocus.app.ui.theme.LocalFocusExtras
 import com.stillfocus.core.MINUTE_MS
 import com.stillfocus.core.UserAgeContext
 import com.stillfocus.core.calculateStreak
@@ -76,8 +89,10 @@ fun StatsScreen(
     snap: StoreSnapshot,
     apps: List<InstalledAppInfo>,
     todayUsage: List<AppUsageInfo>,
-    usageAllowed: Boolean
+    usageAllowed: Boolean,
+    onOpenSettings: () -> Unit = {}
 ) {
+    val extras = LocalFocusExtras.current
     var rangeIdx by remember { mutableIntStateOf(1) } // 0 = Today, 1 = 7d, 2 = 30d
     var selectedBarIndex by remember { mutableIntStateOf(-1) }
 
@@ -106,7 +121,7 @@ fun StatsScreen(
             !d.isBefore(cutoff)
         }
     }
-    val rangeMinutes = remember(rangeSessions) { rangeSessions.sumOf { it.actual } / MINUTE_MS }
+    val rangeMinutes = remember(rangeSessions) { (rangeSessions.sumOf { it.actual } / MINUTE_MS).toInt() }
     val totalFocusMs = remember(focusSessions) { focusSessions.sumOf { it.actual } }
     val garden = remember(totalFocusMs) { gardenSummary(totalFocusMs) }
 
@@ -136,18 +151,47 @@ fun StatsScreen(
             store.usageHistoryForDays(daysInRange).entries.map { AppUsageInfo(it.key, it.value) }
         }
     }
+    val totalScreenMins = remember(deviceUsage) {
+        (deviceUsage.sumOf { it.ms } / MINUTE_MS).toInt()
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        // Organic Sanctuary Insights Header + Settings Shortcut
         item {
-            Text(stringResource(R.string.space_stats), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.height(4.dp))
-            Text(stringResource(R.string.stats_headline), style = MaterialTheme.typography.headlineLarge)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = stringResource(R.string.insights_title),
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Text(
+                        text = stringResource(R.string.insights_sub),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(
+                    onClick = onOpenSettings,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surface)
+                ) {
+                    Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.insights_settings_cta))
+                }
+            }
         }
 
+        // Range Pills
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
@@ -168,22 +212,139 @@ fun StatsScreen(
             }
         }
 
+        // Signature Matcha + Honey Hero Stat Tiles
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatTile(
-                    value = "${rangeMinutes}m",
-                    label = stringResource(R.string.stat_total_focus),
-                    modifier = Modifier.weight(1f)
+                Surface(
+                    modifier = Modifier.weight(1f).semantics(mergeDescendants = true) {},
+                    shape = RoundedCornerShape(22.dp),
+                    color = extras.matchaSoft,
+                    border = BorderStroke(1.dp, extras.hairlineBorder)
+                ) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Default.Spa, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Text(
+                            text = stringResource(R.string.insights_focus_time),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                        )
+                        Text(
+                            text = formatDurationHours(rangeMinutes),
+                            style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                }
+                Surface(
+                    modifier = Modifier.weight(1f).semantics(mergeDescendants = true) {},
+                    shape = RoundedCornerShape(22.dp),
+                    color = extras.honeyTint,
+                    border = BorderStroke(1.dp, extras.hairlineBorder)
+                ) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Default.PhoneAndroid, contentDescription = null, tint = extras.honeyInk)
+                        Text(
+                            text = stringResource(R.string.insights_screen_time),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = extras.honeyInk.copy(alpha = 0.85f)
+                        )
+                        Text(
+                            text = if (usageAllowed) formatDurationHours(totalScreenMins)
+                            else stringResource(R.string.parent_health_off),
+                            style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
+                            color = extras.honeyInk
+                        )
+                    }
+                }
+            }
+        }
+
+        // Weekly Bar Chart Card
+        item {
+            BotanicalCard {
+                Text(stringResource(R.string.insights_weekly_chart), style = MaterialTheme.typography.titleLarge)
+                if (chartMinutes.all { it == 0L }) {
+                    CalmHorizonArt(height = 86.dp)
+                    Text(
+                        text = stringResource(R.string.stats_chart_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(168.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        chartMinutes.forEachIndexed { idx, mins ->
+                            val date = chartDates[idx]
+                            val label = if (daysInRange == 30) "${date.dayOfMonth}"
+                            else date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()).take(3)
+                            val highlighted = selectedBarIndex == idx
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { selectedBarIndex = if (highlighted) -1 else idx }
+                                    .semantics(mergeDescendants = true) {
+                                        contentDescription = "$date: $mins min"
+                                    },
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = "$mins",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .height((6 + (104f * mins / chartMax)).dp)
+                                        .fillMaxWidth(0.72f)
+                                        .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
+                                        .background(
+                                            if (highlighted) MaterialTheme.colorScheme.tertiary
+                                            else MaterialTheme.colorScheme.primary
+                                        )
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Clip
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Grouped Highlights & Quick Entry into Settings/Plus
+        item {
+            SanctuaryDividerListCard {
+                SanctuarySettingsRow(
+                    title = stringResource(R.string.insights_goals_row),
+                    valueOrSubtitle = pluralStringResource(R.plurals.stat_days_fmt, streak, streak),
+                    leadingIcon = Icons.Default.EmojiEvents,
+                    showDividerAfter = true
                 )
-                StatTile(
-                    value = pluralStringResource(R.plurals.stat_days_fmt, streak, streak),
-                    label = stringResource(R.string.stat_streak),
-                    modifier = Modifier.weight(1f)
+                SanctuarySettingsRow(
+                    title = stringResource(R.string.insights_history_row),
+                    valueOrSubtitle = "${focusSessions.size} sessions · ${formatDurationHours((totalFocusMs / MINUTE_MS).toInt())}",
+                    leadingIcon = Icons.Default.History,
+                    showDividerAfter = true
+                )
+                SanctuarySettingsRow(
+                    title = stringResource(R.string.insights_plus_row),
+                    leadingIcon = Icons.Default.Settings,
+                    showDividerAfter = false,
+                    onClick = onOpenSettings
                 )
             }
         }
 
-        // Virtual Focus Garden
+        // Focus Garden Card
         item {
             val stageName = when (garden.stageKey) {
                 "seed" -> stringResource(R.string.garden_stage_seed)
@@ -195,7 +356,7 @@ fun StatsScreen(
             BotanicalCard {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.garden_title), style = MaterialTheme.typography.titleLarge)
-                    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                    Surface(shape = RoundedCornerShape(14.dp), color = extras.matchaSoft) {
                         Text(
                             text = stageName,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -204,7 +365,7 @@ fun StatsScreen(
                         )
                     }
                 }
-                GardenIllustration(garden = garden, height = 124.dp)
+                GardenIllustration(garden = garden, height = 116.dp)
                 Text(
                     text = pluralStringResource(R.plurals.garden_meta_fmt, garden.leaves, garden.level, garden.leaves, garden.totalMinutes.toInt()),
                     style = MaterialTheme.typography.bodySmall,
@@ -214,12 +375,13 @@ fun StatsScreen(
                 val shareBody = pluralStringResource(
                     R.plurals.stats_share_fmt,
                     daysInRange,
-                    rangeMinutes.toInt(),
+                    rangeMinutes,
                     daysInRange,
                     streak,
                     garden.leaves
                 )
                 OutlinedButton(
+                    shape = RoundedCornerShape(24.dp),
                     onClick = {
                         val sendIntent = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
@@ -227,7 +389,7 @@ fun StatsScreen(
                         }
                         ctx.startActivity(Intent.createChooser(sendIntent, ctx.getString(R.string.stats_share_btn)))
                     },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
                 ) {
                     Icon(Icons.Default.Share, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
@@ -236,57 +398,7 @@ fun StatsScreen(
             }
         }
 
-        // Chart
-        item {
-            BotanicalCard {
-                Text(stringResource(R.string.stats_chart_title), style = MaterialTheme.typography.titleLarge)
-                if (chartMinutes.all { it == 0L }) {
-                    Text(
-                        text = stringResource(R.string.stats_chart_empty),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(168.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.Bottom
-                ) {
-                    chartMinutes.forEachIndexed { idx, mins ->
-                        val date = chartDates[idx]
-                        val label = if (daysInRange == 30) "${date.dayOfMonth}"
-                        else date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()).take(2)
-                        val highlighted = selectedBarIndex == idx
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable { selectedBarIndex = if (highlighted) -1 else idx }
-                                .semantics(mergeDescendants = true) {
-                                    contentDescription = "$date: $mins min"
-                                },
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text("$mins", style = MaterialTheme.typography.labelSmall)
-                            Spacer(Modifier.height(4.dp))
-                            Box(
-                                modifier = Modifier
-                                    .height((6 + (105f * mins / chartMax)).dp)
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(
-                                        if (highlighted) MaterialTheme.colorScheme.tertiary
-                                        else MaterialTheme.colorScheme.primary
-                                    )
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(label, style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
-                }
-            }
-        }
-
-        // 28-Day Focus Heatmap (real SQLite focus history only)
+        // 28-Day Focus Heatmap
         item {
             val dayMinutesMap = remember(focusSessions) {
                 focusSessions.groupBy { Instant.ofEpochMilli(it.start).atZone(zone).toLocalDate() }
@@ -321,22 +433,22 @@ fun StatsScreen(
             }
         }
 
-        // Adult-only distraction & launch insights (strictly hidden in child/unknown-age contexts)
+        // Adult-only completion insights (hidden in Child / Unknown profiles)
         if (snap.parentConfig.ageContext == UserAgeContext.ADULT_18_PLUS && !snap.parentConfig.kidsModeActive) {
             item {
                 val topOpened = todayUsage.maxByOrNull { it.launches }
                 val totalCompleted = focusSessions.count { it.actual >= it.duration }
                 val completionRate = if (focusSessions.isEmpty()) 0 else (totalCompleted * 100) / focusSessions.size
-                BotanicalCard {
-                    Text("Adult Study & Distraction Insights", style = MaterialTheme.typography.titleLarge)
+                BotanicalCard(containerColor = extras.lavenderTint.copy(alpha = 0.55f)) {
+                    Text(stringResource(R.string.insights_history_row), style = MaterialTheme.typography.titleMedium)
                     Text(
-                        text = "Strict & planned completion rate: $completionRate% (${focusSessions.size} sessions)",
-                        style = MaterialTheme.typography.bodyMedium
+                        text = "$completionRate% (${focusSessions.size} sessions)",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
                     )
                     if (topOpened != null && topOpened.launches > 0) {
                         val topName = apps.firstOrNull { it.pkg == topOpened.pkg }?.label ?: topOpened.pkg
                         Text(
-                            text = "Most frequently opened today: $topName (${topOpened.launches} opens)",
+                            text = "$topName · ${topOpened.launches}×",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -366,8 +478,7 @@ fun StatsScreen(
                         val unlocked = id in snap.unlockedAchievements
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = if (unlocked) MaterialTheme.colorScheme.primaryContainer
-                            else MaterialTheme.colorScheme.surfaceVariant
+                            color = if (unlocked) extras.matchaSoft else MaterialTheme.colorScheme.surfaceVariant
                         ) {
                             Text(
                                 text = (if (unlocked) "✓ " else "") + label,
@@ -383,24 +494,37 @@ fun StatsScreen(
             }
         }
 
-        // Subject totals
+        // Subject Totals
         item {
             BotanicalCard {
                 Text(stringResource(R.string.stats_subjects_title), style = MaterialTheme.typography.titleLarge)
                 if (rangeSessions.isEmpty()) {
                     Text(stringResource(R.string.stats_subjects_empty), style = MaterialTheme.typography.bodySmall)
                 } else {
+                    val maxSubjMins = rangeSessions.groupBy { it.subject }
+                        .maxOfOrNull { it.value.sumOf { s -> s.actual } / MINUTE_MS }?.coerceAtLeast(1L) ?: 1L
                     rangeSessions.groupBy { it.subject }.forEach { (subj, items) ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(subj, style = MaterialTheme.typography.bodyLarge)
-                            Text("${items.sumOf { it.actual } / MINUTE_MS} min", fontWeight = FontWeight.SemiBold)
+                        val mins = (items.sumOf { it.actual } / MINUTE_MS).toInt()
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(subj, style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    text = formatDurationHours(mins),
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            LinearProgressIndicator(
+                                progress = { (mins.toFloat() / maxSubjMins).coerceIn(0.05f, 1f) },
+                                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp))
+                            )
                         }
                     }
                 }
             }
         }
 
-        // Device Screen Time
+        // Device Screen Time Breakdown
         item {
             BotanicalCard {
                 Text(stringResource(R.string.stats_screentime_title), style = MaterialTheme.typography.titleLarge)
@@ -436,13 +560,17 @@ fun StatsScreen(
                                     }
                                 }
                                 Spacer(Modifier.width(10.dp))
-                                Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 val statText = if (entry.launches > 0) {
                                     "${entry.ms / MINUTE_MS}m · ${entry.launches}×"
                                 } else {
-                                    "${entry.ms / MINUTE_MS} min"
+                                    "${entry.ms / MINUTE_MS}m"
                                 }
-                                Text(statText, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    text = statText,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.SemiBold
+                                )
                             }
                             LinearProgressIndicator(
                                 progress = { (entry.ms.toFloat() / maxUsageMs).coerceIn(0.02f, 1f) },
@@ -454,7 +582,7 @@ fun StatsScreen(
             }
         }
 
-        // History
+        // Recent Sessions
         item {
             BotanicalCard {
                 Text(stringResource(R.string.stats_history_title), style = MaterialTheme.typography.titleLarge)
@@ -465,7 +593,11 @@ fun StatsScreen(
                         val d = Instant.ofEpochMilli(s.start).atZone(zone).toLocalDate()
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("$d · ${s.subject}", style = MaterialTheme.typography.bodyMedium)
-                            Text("${s.actual / MINUTE_MS} min", fontWeight = FontWeight.Medium)
+                            Text(
+                                text = "${s.actual / MINUTE_MS}m",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.Medium
+                            )
                         }
                     }
                 }
@@ -473,4 +605,11 @@ fun StatsScreen(
         }
         item { Spacer(Modifier.height(12.dp)) }
     }
+}
+
+private fun formatDurationHours(minutes: Int): String {
+    val safe = minutes.coerceAtLeast(0)
+    val h = safe / 60
+    val m = safe % 60
+    return if (h > 0) "${h}h ${m}m" else "${m}m"
 }

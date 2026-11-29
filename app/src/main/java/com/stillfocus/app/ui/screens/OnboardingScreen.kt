@@ -1,10 +1,11 @@
 package com.stillfocus.app.ui.screens
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,11 +13,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -24,22 +31,35 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.stillfocus.app.LocaleHelper
 import com.stillfocus.app.R
 import com.stillfocus.app.ui.components.BotanicalCard
+import com.stillfocus.app.ui.components.CalmHorizonArt
+import com.stillfocus.app.ui.components.FocusUpLogoMark
+import com.stillfocus.app.ui.components.KidsGardenMeadowArt
+import com.stillfocus.app.ui.components.SanctuaryHeroDeskArt
+import com.stillfocus.app.ui.components.SanctuaryPrimaryButton
+import com.stillfocus.app.ui.theme.LocalFocusExtras
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun OnboardingScreen(onComplete: () -> Unit) {
+fun OnboardingScreen(
+    onComplete: () -> Unit,
+    currentGoalMinutes: Int = 120,
+    onGoalSelect: (Int) -> Unit = {},
+    currentLang: String = LocaleHelper.LANG_SYSTEM,
+    onLanguageSelect: (String) -> Unit = {},
+    reduceMotion: Boolean = false
+) {
     val pagerState = rememberPagerState(pageCount = { 3 })
     val scope = rememberCoroutineScope()
+    val extras = LocalFocusExtras.current
+    val cs = MaterialTheme.colorScheme
 
     val titles = listOf(
         stringResource(R.string.intro_title_1),
@@ -55,7 +75,7 @@ fun OnboardingScreen(onComplete: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(24.dp),
+            .padding(horizontal = 24.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
@@ -63,14 +83,18 @@ fun OnboardingScreen(onComplete: () -> Unit) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = stringResource(R.string.overlay_brand),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                FocusUpLogoMark(size = 30.dp)
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = stringResource(R.string.overlay_brand),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = cs.primary
+                )
+            }
             if (pagerState.currentPage < 2) {
                 TextButton(onClick = onComplete) {
-                    Text(stringResource(R.string.intro_skip))
+                    Text(stringResource(R.string.intro_skip), color = cs.onSurfaceVariant)
                 }
             }
         }
@@ -80,32 +104,103 @@ fun OnboardingScreen(onComplete: () -> Unit) {
             modifier = Modifier.weight(1f)
         ) { page ->
             Column(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                OnboardingEmblem(page = page)
-                Spacer(Modifier.height(28.dp))
+                SanctuaryOnboardingHero(page = page)
+                Spacer(Modifier.height(24.dp))
                 Text(
                     text = titles[page],
-                    style = MaterialTheme.typography.displaySmall,
+                    style = MaterialTheme.typography.headlineLarge,
                     textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onBackground
+                    color = cs.onBackground
                 )
-                Spacer(Modifier.height(14.dp))
-                BotanicalCard(containerColor = MaterialTheme.colorScheme.surfaceVariant) {
+                Spacer(Modifier.height(12.dp))
+                BotanicalCard(
+                    containerColor = when (page) {
+                        0 -> extras.matchaSoft
+                        1 -> cs.surface
+                        else -> extras.honeyTint
+                    }
+                ) {
                     Text(
                         text = bodies[page],
                         style = MaterialTheme.typography.bodyLarge,
                         textAlign = TextAlign.Center,
+                        color = when (page) {
+                            2 -> extras.honeyInk
+                            else -> cs.onSurface
+                        },
                         modifier = Modifier.fillMaxWidth()
                     )
+                }
+
+                if (page == 0) {
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        text = stringResource(R.string.onboarding_lang_title),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = cs.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    val langs = listOf(
+                        LocaleHelper.LANG_EN to stringResource(R.string.lang_en),
+                        LocaleHelper.LANG_HI to stringResource(R.string.lang_hi),
+                        LocaleHelper.LANG_SYSTEM to stringResource(R.string.lang_system)
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        langs.forEach { (code, label) ->
+                            val selected = currentLang == code
+                            FilterChip(
+                                selected = selected,
+                                onClick = { if (currentLang != code) onLanguageSelect(code) },
+                                label = { Text(label) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = cs.primary,
+                                    selectedLabelColor = cs.onPrimary
+                                )
+                            )
+                        }
+                    }
+                } else if (page == 2) {
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        text = stringResource(R.string.onboarding_goal_title),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = cs.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(60, 120, 180, 240).forEach { mins ->
+                            val selected = currentGoalMinutes == mins
+                            FilterChip(
+                                selected = selected,
+                                onClick = { onGoalSelect(mins) },
+                                label = { Text(stringResource(R.string.focus_min_short_fmt, mins)) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = cs.primary,
+                                    selectedLabelColor = cs.onPrimary
+                                )
+                            )
+                        }
+                    }
                 }
             }
         }
 
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -114,82 +209,73 @@ fun OnboardingScreen(onComplete: () -> Unit) {
                     val selected = pagerState.currentPage == index
                     Box(
                         modifier = Modifier
-                            .size(width = if (selected) 24.dp else 8.dp, height = 8.dp)
+                            .size(width = if (selected) 26.dp else 8.dp, height = 8.dp)
                             .clip(CircleShape)
-                            .background(
-                                if (selected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.outlineVariant
-                            )
+                            .background(if (selected) cs.primary else extras.hairlineBorder)
                     )
                 }
             }
 
-            Button(
+            SanctuaryPrimaryButton(
+                text = if (pagerState.currentPage < 2) stringResource(R.string.intro_next)
+                else stringResource(R.string.intro_start),
+                reduceMotion = reduceMotion,
                 onClick = {
                     if (pagerState.currentPage < 2) {
                         scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
                     } else {
                         onComplete()
                     }
-                },
-                modifier = Modifier.fillMaxWidth().height(52.dp)
-            ) {
-                Text(
-                    text = if (pagerState.currentPage < 2) stringResource(R.string.intro_next)
-                    else stringResource(R.string.intro_start),
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
+                }
+            )
         }
     }
 }
 
 @Composable
-private fun OnboardingEmblem(page: Int) {
-    val primary = MaterialTheme.colorScheme.primary
-    val container = MaterialTheme.colorScheme.primaryContainer
-    val tertiary = MaterialTheme.colorScheme.tertiary
-
-    Canvas(modifier = Modifier.size(136.dp)) {
-        drawCircle(color = container, radius = size.minDimension / 2f)
-        val cx = size.width / 2f
-        val cy = size.height / 2f
-        when (page) {
-            0 -> {
-                val leaf = Path().apply {
-                    moveTo(cx - 18.dp.toPx(), cy + 20.dp.toPx())
-                    cubicTo(cx - 28.dp.toPx(), cy - 12.dp.toPx(), cx + 4.dp.toPx(), cy - 32.dp.toPx(), cx + 24.dp.toPx(), cy - 22.dp.toPx())
-                    cubicTo(cx + 28.dp.toPx(), cy + 12.dp.toPx(), cx + 2.dp.toPx(), cy + 28.dp.toPx(), cx - 18.dp.toPx(), cy + 20.dp.toPx())
+private fun SanctuaryOnboardingHero(page: Int) {
+    val extras = LocalFocusExtras.current
+    val cs = MaterialTheme.colorScheme
+    when (page) {
+        0 -> {
+            Surface(
+                modifier = Modifier.size(164.dp),
+                shape = CircleShape,
+                color = extras.matchaSoft
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    FocusUpLogoMark(size = 86.dp, badgeMode = false)
                 }
-                drawPath(leaf, color = primary)
-                drawLine(
-                    color = container,
-                    start = Offset(cx - 12.dp.toPx(), cy + 14.dp.toPx()),
-                    end = Offset(cx + 14.dp.toPx(), cy - 12.dp.toPx()),
-                    strokeWidth = 3.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
             }
-            1 -> {
-                drawCircle(
-                    color = primary,
-                    radius = 28.dp.toPx(),
-                    center = Offset(cx, cy),
-                    style = Stroke(width = 5.dp.toPx())
-                )
-                drawCircle(color = tertiary, radius = 10.dp.toPx(), center = Offset(cx, cy))
-            }
-            else -> {
-                val shield = Path().apply {
-                    moveTo(cx, cy - 30.dp.toPx())
-                    lineTo(cx + 24.dp.toPx(), cy - 18.dp.toPx())
-                    lineTo(cx + 20.dp.toPx(), cy + 10.dp.toPx())
-                    lineTo(cx, cy + 30.dp.toPx())
-                    lineTo(cx - 20.dp.toPx(), cy + 10.dp.toPx())
-                    lineTo(cx - 24.dp.toPx(), cy - 18.dp.toPx())
-                    close()
+        }
+        1 -> {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(28.dp),
+                color = cs.surfaceVariant
+            ) {
+                Box(
+                    modifier = Modifier.padding(vertical = 20.dp, horizontal = 16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    SanctuaryHeroDeskArt(modifier = Modifier.width(210.dp).height(130.dp))
                 }
-                drawPath(shield, color = primary, style = Stroke(width = 4.5.dp.toPx(), cap = StrokeCap.Round))
+            }
+        }
+        else -> {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(28.dp),
+                color = extras.skyTint
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    KidsGardenMeadowArt(modifier = Modifier.height(92.dp))
+                    CalmHorizonArt(accentColor = extras.skyInk, height = 56.dp)
+                }
             }
         }
     }

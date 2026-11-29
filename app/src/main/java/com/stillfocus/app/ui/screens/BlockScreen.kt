@@ -7,6 +7,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,11 +24,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.HourglassTop
+import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.AlertDialog
@@ -39,6 +48,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -69,6 +79,10 @@ import com.stillfocus.app.StoreSnapshot
 import com.stillfocus.app.ui.components.AccessibleSwitchRow
 import com.stillfocus.app.ui.components.BotanicalCard
 import com.stillfocus.app.ui.components.ChoiceDropdownRow
+import com.stillfocus.app.ui.components.SanctuaryDividerListCard
+import com.stillfocus.app.ui.components.SanctuaryPrimaryButton
+import com.stillfocus.app.ui.components.SanctuarySettingsRow
+import com.stillfocus.app.ui.theme.LocalFocusExtras
 import com.stillfocus.core.CURATED_STUDY_SHORTCUTS
 import com.stillfocus.core.DomainCategory
 import com.stillfocus.core.MINUTE_MS
@@ -93,8 +107,10 @@ fun BlockScreen(
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
+    val extras = LocalFocusExtras.current
+
     var showDisclosure by remember { mutableStateOf(false) }
-    var subTab by remember(initialSubTab) { mutableIntStateOf(initialSubTab) } // 0 = Apps, 1 = Web & Safe, 2 = YT Study, 3 = Kids/Parent
+    var subTab by remember(initialSubTab) { mutableIntStateOf(initialSubTab) }
     var search by remember { mutableStateOf("") }
     var appFilter by remember { mutableIntStateOf(0) } // 0 = All, 1 = Selected, 2 = Limits/Pause
     val allowlistMode = snap.legacyAllowlistMode
@@ -106,10 +122,14 @@ fun BlockScreen(
 
     val usageMap = remember(usageList) { usageList.associateBy { it.pkg } }
     val ruleMap = remember(snap.rules) { snap.rules.associateBy { it.pkg } }
+    val blockedCount = remember(snap.rules) { snap.rules.count { it.blocked } }
+    val limitsCount = remember(snap.rules) { snap.rules.count { it.limit > 0 || it.pause } }
 
     val filteredApps = remember(apps, search, appFilter, ruleMap) {
         apps.filter { app ->
-            val matchesQuery = search.isBlank() || app.label.contains(search, ignoreCase = true)
+            val matchesQuery = search.isBlank() ||
+                app.label.contains(search, ignoreCase = true) ||
+                app.pkg.contains(search, ignoreCase = true)
             val rule = ruleMap[app.pkg]
             val matchesFilter = when (appFilter) {
                 1 -> rule?.blocked == true
@@ -123,82 +143,137 @@ fun BlockScreen(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        // Organic Sanctuary Header
         item {
-            Text(stringResource(R.string.space_block), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.height(4.dp))
-            Text(stringResource(R.string.block_headline), style = MaterialTheme.typography.headlineLarge)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = stringResource(R.string.shield_title),
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Text(
+                    text = stringResource(R.string.shield_sub),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
 
+        // Calm Status Card (Matcha ON / Soft Honey OFF)
         item {
-            if (permitted && usageAllowed) {
-                BotanicalCard(containerColor = MaterialTheme.colorScheme.primaryContainer) {
+            if (permitted) {
+                BotanicalCard(containerColor = extras.statusActiveBg) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.block_service_on),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                            Text(
-                                text = stringResource(R.string.block_usage_on),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surface),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.CheckCircle,
+                                    contentDescription = null,
+                                    tint = extras.statusActiveInk
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = stringResource(R.string.shield_protection_on),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = extras.statusActiveInk
+                                )
+                                Text(
+                                    text = stringResource(R.string.shield_summary_fmt, blockedCount),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = extras.statusActiveInk.copy(alpha = 0.85f)
+                                )
+                            }
                         }
-                        androidx.compose.material3.TextButton(onClick = { showDisclosure = true }) {
-                            Text(stringResource(R.string.block_manage_short))
+                        Switch(
+                            checked = true,
+                            onCheckedChange = { showDisclosure = true }
+                        )
+                    }
+                    if (!usageAllowed) {
+                        OutlinedButton(
+                            onClick = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) },
+                            shape = RoundedCornerShape(24.dp),
+                            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+                        ) {
+                            Text(stringResource(R.string.block_usage_cta))
                         }
                     }
                 }
             } else {
-                BotanicalCard {
-                    Text(
-                        text = if (permitted) stringResource(R.string.block_service_on)
-                        else stringResource(R.string.block_service_off),
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Button(onClick = { showDisclosure = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.block_service_cta))
-                    }
-                    Text(
-                        text = if (usageAllowed) stringResource(R.string.block_usage_on)
-                        else stringResource(R.string.block_usage_off),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    OutlinedButton(
-                        onClick = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(stringResource(R.string.block_usage_cta))
+                BotanicalCard(containerColor = extras.statusOffBg) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = stringResource(R.string.shield_protection_off),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = extras.statusOffInk
+                        )
+                        Text(
+                            text = stringResource(R.string.block_service_off),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = extras.statusOffInk.copy(alpha = 0.88f)
+                        )
+                        SanctuaryPrimaryButton(
+                            text = stringResource(R.string.shield_turn_on),
+                            onClick = { showDisclosure = true }
+                        )
+                        if (!usageAllowed) {
+                            OutlinedButton(
+                                onClick = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) },
+                                shape = RoundedCornerShape(24.dp),
+                                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+                            ) {
+                                Text(stringResource(R.string.block_usage_cta))
+                            }
+                        }
                     }
                 }
             }
         }
 
-        if (batteryOptimized && permitted) {
+        if (permitted && batteryOptimized) {
             item {
                 val brand = remember {
                     Build.MANUFACTURER.replaceFirstChar { it.uppercase() }.ifBlank { "Android" }
                 }
-                BotanicalCard(containerColor = MaterialTheme.colorScheme.secondaryContainer) {
-                    Text(stringResource(R.string.block_battery_title, brand), style = MaterialTheme.typography.titleMedium)
-                    Text(stringResource(R.string.block_battery_desc), style = MaterialTheme.typography.bodySmall)
+                BotanicalCard(containerColor = extras.honeyTint) {
+                    Text(
+                        text = stringResource(R.string.block_battery_title, brand),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = extras.honeyInk
+                    )
+                    Text(
+                        text = stringResource(R.string.block_battery_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = extras.honeyInk.copy(alpha = 0.88f)
+                    )
                     OutlinedButton(
                         onClick = {
-                            val batteryIntent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-                            val appInfo = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                            val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                            val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                                 data = "package:${context.packageName}".toUri()
                             }
-                            runCatching { context.startActivity(batteryIntent) }
-                                .onFailure { runCatching { context.startActivity(appInfo) } }
-                        }
+                            runCatching { context.startActivity(intent) }
+                                .onFailure { runCatching { context.startActivity(fallback) } }
+                        },
+                        shape = RoundedCornerShape(24.dp),
+                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
                     ) {
                         Text(stringResource(R.string.block_battery_cta))
                     }
@@ -206,28 +281,22 @@ fun BlockScreen(
             }
         }
 
+        // Sub-Tab Pill Strip
         item {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                FilterChip(
-                    selected = subTab == 0,
-                    onClick = { subTab = 0 },
-                    label = { Text(stringResource(R.string.block_tab_apps)) }
-                )
-                FilterChip(
-                    selected = subTab == 1,
-                    onClick = { subTab = 1 },
-                    label = { Text(stringResource(R.string.block_tab_selective)) }
-                )
-                FilterChip(
-                    selected = subTab == 2,
-                    onClick = { subTab = 2 },
-                    label = { Text(stringResource(R.string.block_tab_yt)) }
-                )
-                FilterChip(
-                    selected = subTab == 3,
-                    onClick = { subTab = 3 },
-                    label = { Text(stringResource(R.string.block_tab_kids)) }
-                )
+            val shieldTabs = listOf(
+                0 to stringResource(R.string.block_tab_apps),
+                1 to stringResource(R.string.block_tab_selective),
+                2 to stringResource(R.string.block_tab_yt),
+                3 to stringResource(R.string.block_tab_kids)
+            )
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(shieldTabs, key = { it.first }) { (idx, label) ->
+                    FilterChip(
+                        selected = subTab == idx,
+                        onClick = { subTab = idx },
+                        label = { Text(label) }
+                    )
+                }
             }
         }
 
@@ -257,9 +326,11 @@ fun BlockScreen(
                         value = domains,
                         onValueChange = { domains = it },
                         label = { Text(stringResource(R.string.selective_domains_hint)) },
+                        shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Button(
+                    SanctuaryPrimaryButton(
+                        text = stringResource(R.string.selective_save),
                         onClick = {
                             val normalized = domains.split(',', ' ', '\n')
                                 .mapNotNull { normalizeDomainRule(it) }
@@ -268,11 +339,8 @@ fun BlockScreen(
                             store.setLegacyDomainsAsync(joined)
                             domains = joined
                             onNotice(savedMsg)
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(stringResource(R.string.selective_save))
-                    }
+                        }
+                    )
                 }
             }
             item {
@@ -333,9 +401,11 @@ fun BlockScreen(
                         onValueChange = { ytInput = it },
                         label = { Text(stringResource(R.string.yt_study_hint)) },
                         singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Button(
+                    SanctuaryPrimaryButton(
+                        text = stringResource(R.string.yt_study_add),
                         enabled = ytInput.isNotBlank(),
                         onClick = {
                             val parsed = parseYouTubeTarget(ytInput)
@@ -346,11 +416,8 @@ fun BlockScreen(
                             } else {
                                 onNotice(context.getString(R.string.block_yt_invalid))
                             }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(stringResource(R.string.yt_study_add))
-                    }
+                        }
+                    )
                     snap.youtubeItems.forEach { item ->
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
@@ -390,6 +457,7 @@ fun BlockScreen(
                                 Text(sc.channelOrTopic, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             OutlinedButton(
+                                shape = RoundedCornerShape(20.dp),
                                 onClick = {
                                     runCatching {
                                         context.startActivity(Intent(Intent.ACTION_VIEW, sc.officialUrl.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -412,52 +480,87 @@ fun BlockScreen(
                 )
             }
         } else {
+            // Signature Grouped Protection Overview Card
             item {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    FilterChip(
-                        selected = !allowlistMode,
-                        onClick = {
-                            store.setPrefBooleanAsync("allowlist_mode", false)
-                        },
-                        label = { Text(stringResource(R.string.block_mode_blocklist)) }
+                SanctuaryDividerListCard {
+                    SanctuarySettingsRow(
+                        title = stringResource(R.string.shield_row_blocked_apps),
+                        valueOrSubtitle = stringResource(R.string.shield_apps_count_fmt, blockedCount),
+                        leadingIcon = Icons.Default.Apps,
+                        showDividerAfter = true,
+                        onClick = { appFilter = 1 }
                     )
-                    FilterChip(
-                        selected = allowlistMode,
-                        onClick = {
-                            store.setPrefBooleanAsync("allowlist_mode", true)
-                        },
-                        label = { Text(stringResource(R.string.block_mode_allowlist)) }
+                    SanctuarySettingsRow(
+                        title = stringResource(R.string.shield_row_daily_limits),
+                        valueOrSubtitle = stringResource(R.string.shield_limits_count_fmt, limitsCount),
+                        leadingIcon = Icons.Default.HourglassTop,
+                        showDividerAfter = true,
+                        onClick = { appFilter = 2 }
+                    )
+                    SanctuarySettingsRow(
+                        title = stringResource(R.string.shield_row_shorts_reels),
+                        valueOrSubtitle = stringResource(if (snap.legacyShortsEnabled) R.string.shield_shorts_on else R.string.shield_shorts_off),
+                        leadingIcon = Icons.Default.PlayCircle,
+                        showDividerAfter = true,
+                        onClick = { subTab = 1 }
+                    )
+                    SanctuarySettingsRow(
+                        title = stringResource(R.string.shield_row_schedule),
+                        valueOrSubtitle = stringResource(R.string.shield_schedule_count_fmt, snap.plans.size),
+                        leadingIcon = Icons.Default.Schedule,
+                        showDividerAfter = false
                     )
                 }
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = search,
-                    onValueChange = { search = it },
-                    label = { Text(stringResource(R.string.block_search_hint)) },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(8.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    FilterChip(
-                        selected = appFilter == 0,
-                        onClick = { appFilter = 0 },
-                        label = { Text("${stringResource(R.string.filter_all)} (${apps.size})") }
+            }
+
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = stringResource(R.string.shield_choose_block),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onBackground
                     )
-                    FilterChip(
-                        selected = appFilter == 1,
-                        onClick = { appFilter = 1 },
-                        label = { Text("${stringResource(R.string.filter_selected)} (${snap.rules.count { it.blocked }})") }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        FilterChip(
+                            selected = !allowlistMode,
+                            onClick = { store.setPrefBooleanAsync("allowlist_mode", false) },
+                            label = { Text(stringResource(R.string.block_mode_blocklist)) }
+                        )
+                        FilterChip(
+                            selected = allowlistMode,
+                            onClick = { store.setPrefBooleanAsync("allowlist_mode", true) },
+                            label = { Text(stringResource(R.string.block_mode_allowlist)) }
+                        )
+                    }
+                    OutlinedTextField(
+                        value = search,
+                        onValueChange = { search = it },
+                        label = { Text(stringResource(R.string.block_search_hint)) },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
                     )
-                    FilterChip(
-                        selected = appFilter == 2,
-                        onClick = { appFilter = 2 },
-                        label = { Text(stringResource(R.string.filter_limits)) }
-                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        FilterChip(
+                            selected = appFilter == 0,
+                            onClick = { appFilter = 0 },
+                            label = { Text("${stringResource(R.string.filter_all)} (${apps.size})") }
+                        )
+                        FilterChip(
+                            selected = appFilter == 1,
+                            onClick = { appFilter = 1 },
+                            label = { Text("${stringResource(R.string.filter_selected)} ($blockedCount)") }
+                        )
+                        FilterChip(
+                            selected = appFilter == 2,
+                            onClick = { appFilter = 2 },
+                            label = { Text(stringResource(R.string.filter_limits)) }
+                        )
+                    }
                 }
             }
 

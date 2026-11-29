@@ -13,18 +13,32 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.BatterySaver
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Subscriptions
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -36,6 +50,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -56,6 +71,11 @@ import com.stillfocus.app.StoreSnapshot
 import com.stillfocus.app.ui.components.AccessibleSwitchRow
 import com.stillfocus.app.ui.components.BotanicalCard
 import com.stillfocus.app.ui.components.ChoiceDropdownRow
+import com.stillfocus.app.ui.components.FocusUpLogoMark
+import com.stillfocus.app.ui.components.SanctuaryDividerListCard
+import com.stillfocus.app.ui.components.SanctuaryPrimaryButton
+import com.stillfocus.app.ui.components.SanctuarySettingsRow
+import com.stillfocus.app.ui.theme.LocalFocusExtras
 import com.stillfocus.core.UserAgeContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -80,10 +100,13 @@ fun MoreScreen(
     onLanguageChange: (String) -> Unit,
     onOpenParentArea: () -> Unit,
     onNotice: (String) -> Unit,
-    onRestartActivity: () -> Unit
+    onRestartActivity: () -> Unit,
+    onBackToInsights: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val extras = LocalFocusExtras.current
+    val cs = MaterialTheme.colorScheme
 
     val dndAuto = snap.autoDndEnabled
     val floatingPill = snap.floatingTimerEnabled
@@ -148,23 +171,44 @@ fun MoreScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Text(stringResource(R.string.space_more), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    FocusUpLogoMark(size = 24.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.space_more), style = MaterialTheme.typography.labelMedium, color = cs.primary)
+                }
+                if (onBackToInsights != null) {
+                    TextButton(onClick = onBackToInsights) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.insights_back_overview))
+                    }
+                }
+            }
             Spacer(Modifier.height(4.dp))
-            Text(stringResource(R.string.more_headline), style = MaterialTheme.typography.headlineLarge)
+            Text(stringResource(R.string.more_headline), style = MaterialTheme.typography.headlineLarge, color = cs.onBackground)
         }
 
         if (!snap.vaultHealthy) {
             item {
-                BotanicalCard(containerColor = MaterialTheme.colorScheme.errorContainer) {
+                BotanicalCard(containerColor = cs.errorContainer) {
                     Text(
                         text = stringResource(R.string.more_vault_warning_title),
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onErrorContainer
+                        color = cs.onErrorContainer
                     )
                     Text(
                         text = stringResource(R.string.more_vault_warning_body),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer
+                        color = cs.onErrorContainer
                     )
                 }
             }
@@ -173,15 +217,18 @@ fun MoreScreen(
         item {
             val isAdultContext = snap.parentConfig.ageContext == UserAgeContext.ADULT_18_PLUS && !snap.parentConfig.kidsModeActive
             if (!isAdultContext) {
-                BotanicalCard(containerColor = MaterialTheme.colorScheme.secondaryContainer) {
-                    Text(stringResource(R.string.parent_age_title), style = MaterialTheme.typography.titleMedium)
+                BotanicalCard(containerColor = extras.skyTint) {
+                    Text(stringResource(R.string.parent_age_title), style = MaterialTheme.typography.titleMedium, color = extras.skyInk)
                     Text(
                         text = stringResource(R.string.pref_age_adfree_summary),
-                        style = MaterialTheme.typography.bodySmall
+                        style = MaterialTheme.typography.bodySmall,
+                        color = extras.skyInk.copy(alpha = 0.85f)
                     )
-                    Button(onClick = onOpenParentArea, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.parent_area_title))
-                    }
+                    SanctuaryPrimaryButton(
+                        text = stringResource(R.string.parent_area_title),
+                        reduceMotion = reduceMotion,
+                        onClick = onOpenParentArea
+                    )
                 }
             } else {
                 val statusLine = when {
@@ -193,31 +240,37 @@ fun MoreScreen(
                     money.premium -> stringResource(R.string.plus_active)
                     else -> stringResource(R.string.plus_offer_fmt, money.price)
                 }
+                val cardBg = if (money.premium) extras.matchaSoft else extras.honeyTint
+                val cardInk = if (money.premium) cs.onSurface else extras.honeyInk
 
-                BotanicalCard {
-                    Text(stringResource(R.string.plus_title), style = MaterialTheme.typography.headlineSmall)
+                BotanicalCard(containerColor = cardBg) {
+                    Text(stringResource(R.string.plus_title), style = MaterialTheme.typography.headlineSmall, color = cardInk)
                     Text(
                         text = statusLine,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (money.premium) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                        color = if (money.premium) cs.primary else cardInk
                     )
                     Text(
                         text = stringResource(R.string.plus_desc),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = cardInk.copy(alpha = 0.82f)
                     )
                     Text(
                         text = pluralStringResource(R.plurals.plus_credits_fmt, money.credits, money.credits),
                         style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Medium,
+                        color = cardInk
                     )
 
-                    Button(onClick = { money.buy() }, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.plus_subscribe))
-                    }
+                    SanctuaryPrimaryButton(
+                        text = stringResource(R.string.plus_subscribe),
+                        reduceMotion = reduceMotion,
+                        onClick = { money.buy() }
+                    )
                     OutlinedButton(
                         onClick = { money.restore(explicit = true) },
-                        modifier = Modifier.fillMaxWidth()
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 46.dp)
                     ) {
                         Text(stringResource(R.string.plus_restore))
                     }
@@ -225,7 +278,12 @@ fun MoreScreen(
                     Button(
                         enabled = !money.busy && !money.premium,
                         onClick = { money.ad() },
-                        modifier = Modifier.fillMaxWidth()
+                        shape = RoundedCornerShape(999.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = cs.surface,
+                            contentColor = cs.onSurface
+                        ),
+                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 46.dp)
                     ) {
                         Text(
                             if (money.busy) stringResource(R.string.plus_preparing_ad)
@@ -233,28 +291,33 @@ fun MoreScreen(
                         )
                     }
 
-                    TextButton(onClick = { money.refresh() }) {
-                        Text(stringResource(R.string.plus_refresh))
-                    }
-                    TextButton(onClick = { money.privacy() }) {
-                        Text(stringResource(R.string.plus_privacy_ads))
-                    }
-                    TextButton(onClick = { showRecovery = true }) {
-                        Text(stringResource(R.string.plus_access_code))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        TextButton(onClick = { money.refresh() }) {
+                            Text(stringResource(R.string.plus_refresh), color = cardInk)
+                        }
+                        TextButton(onClick = { money.privacy() }) {
+                            Text(stringResource(R.string.plus_privacy_ads), color = cardInk)
+                        }
+                        TextButton(onClick = { showRecovery = true }) {
+                            Text(stringResource(R.string.plus_access_code), color = cardInk)
+                        }
                     }
 
                     if (money.message.isNotBlank()) {
                         Text(
                             text = money.message,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary
+                            color = cs.primary
                         )
                     }
                     if (BuildConfig.DEBUG) {
                         Text(
                             text = stringResource(R.string.more_debug_test_note),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = cardInk.copy(alpha = 0.72f)
                         )
                     }
                 }
@@ -262,92 +325,108 @@ fun MoreScreen(
         }
 
         item {
-            BotanicalCard {
-                AccessibleSwitchRow(
-                    label = stringResource(R.string.pref_dark_theme),
-                    checked = dark,
-                    onCheckedChange = onDarkChange
-                )
-                AccessibleSwitchRow(
-                    label = stringResource(R.string.pref_reduce_motion),
-                    checked = reduceMotion,
-                    onCheckedChange = onReduceMotionChange
-                )
-                AccessibleSwitchRow(
-                    label = stringResource(R.string.pref_floating_timer),
-                    subtitle = stringResource(R.string.pref_floating_timer_desc),
-                    checked = floatingPill
-                ) { enabled ->
-                    store.setPrefBooleanAsync("floating_timer", enabled)
-                }
-                if (floatingPill) {
-                    TextButton(
-                        onClick = {
-                            store.prefs.edit {
-                                remove("floating_x")
-                                remove("floating_y")
+            SanctuaryDividerListCard {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    AccessibleSwitchRow(
+                        label = stringResource(R.string.pref_dark_theme),
+                        checked = dark,
+                        onCheckedChange = onDarkChange
+                    )
+                    HorizontalDivider(color = extras.hairlineBorder.copy(alpha = 0.65f))
+                    AccessibleSwitchRow(
+                        label = stringResource(R.string.pref_reduce_motion),
+                        checked = reduceMotion,
+                        onCheckedChange = onReduceMotionChange
+                    )
+                    HorizontalDivider(color = extras.hairlineBorder.copy(alpha = 0.65f))
+                    AccessibleSwitchRow(
+                        label = stringResource(R.string.pref_floating_timer),
+                        subtitle = stringResource(R.string.pref_floating_timer_desc),
+                        checked = floatingPill
+                    ) { enabled ->
+                        store.setPrefBooleanAsync("floating_timer", enabled)
+                    }
+                    if (floatingPill) {
+                        TextButton(
+                            onClick = {
+                                store.prefs.edit {
+                                    remove("floating_x")
+                                    remove("floating_y")
+                                }
+                                onNotice(context.getString(R.string.more_floating_reset_notice))
                             }
-                            onNotice(context.getString(R.string.more_floating_reset_notice))
+                        ) {
+                            Text(stringResource(R.string.more_floating_reset_pos))
                         }
-                    ) {
-                        Text(stringResource(R.string.more_floating_reset_pos))
                     }
+                    HorizontalDivider(color = extras.hairlineBorder.copy(alpha = 0.65f))
+                    AccessibleSwitchRow(
+                        label = stringResource(R.string.pref_dnd_auto),
+                        subtitle = if (DndHelper.hasPolicyAccess(context)) {
+                            stringResource(R.string.pref_dnd_granted_desc)
+                        } else {
+                            stringResource(R.string.pref_dnd_settings_desc)
+                        },
+                        checked = dndAuto
+                    ) { enabled ->
+                        if (enabled && !DndHelper.hasPolicyAccess(context)) {
+                            DndHelper.openPolicySettings(context)
+                            onNotice(context.getString(R.string.more_dnd_grant_notice))
+                        } else {
+                            store.setPrefBooleanAsync("dnd_auto", enabled)
+                            if (!enabled) DndHelper.applyFocusDnd(context, store, false)
+                        }
+                    }
+                    HorizontalDivider(color = extras.hairlineBorder.copy(alpha = 0.65f))
+                    ChoiceDropdownRow(
+                        label = stringResource(R.string.pref_language),
+                        value = currentLangLabel,
+                        options = langOptions.map { it.second },
+                        onSelect = { chosen ->
+                            val code = langOptions.firstOrNull { it.second == chosen }?.first ?: LocaleHelper.LANG_SYSTEM
+                            onLanguageChange(code)
+                        }
+                    )
+                    HorizontalDivider(color = extras.hairlineBorder.copy(alpha = 0.65f))
+                    ChoiceDropdownRow(
+                        label = stringResource(R.string.pref_daily_goal),
+                        value = stringResource(R.string.focus_min_short_fmt, goalMinutes),
+                        options = listOf(30, 60, 120, 180, 240).map {
+                            stringResource(R.string.focus_min_short_fmt, it)
+                        },
+                        onSelect = { chosen ->
+                            val mins = chosen.takeWhile { it.isDigit() }.toIntOrNull() ?: 120
+                            onGoalChange(mins)
+                        }
+                    )
                 }
-                AccessibleSwitchRow(
-                    label = stringResource(R.string.pref_dnd_auto),
-                    subtitle = if (DndHelper.hasPolicyAccess(context)) {
-                        stringResource(R.string.pref_dnd_granted_desc)
-                    } else {
-                        stringResource(R.string.pref_dnd_settings_desc)
-                    },
-                    checked = dndAuto
-                ) { enabled ->
-                    if (enabled && !DndHelper.hasPolicyAccess(context)) {
-                        DndHelper.openPolicySettings(context)
-                        onNotice(context.getString(R.string.more_dnd_grant_notice))
-                    } else {
-                        store.setPrefBooleanAsync("dnd_auto", enabled)
-                        if (!enabled) DndHelper.applyFocusDnd(context, store, false)
-                    }
-                }
-                ChoiceDropdownRow(
-                    label = stringResource(R.string.pref_language),
-                    value = currentLangLabel,
-                    options = langOptions.map { it.second },
-                    onSelect = { chosen ->
-                        val code = langOptions.firstOrNull { it.second == chosen }?.first ?: LocaleHelper.LANG_SYSTEM
-                        onLanguageChange(code)
-                    }
-                )
-                ChoiceDropdownRow(
-                    label = stringResource(R.string.pref_daily_goal),
-                    value = stringResource(R.string.focus_min_short_fmt, goalMinutes),
-                    options = listOf(30, 60, 120, 180, 240).map {
-                        stringResource(R.string.focus_min_short_fmt, it)
-                    },
-                    onSelect = { chosen ->
-                        val mins = chosen.takeWhile { it.isDigit() }.toIntOrNull() ?: 120
-                        onGoalChange(mins)
-                    }
-                )
-                OutlinedButton(
-                    onClick = { exportLauncher.launch("focusup-backup.json") },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text(stringResource(R.string.pref_backup_export)) }
-                OutlinedButton(
-                    onClick = { importLauncher.launch(arrayOf("application/json", "text/*")) },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text(stringResource(R.string.pref_backup_import)) }
+            }
+        }
 
-                Text(
-                    text = stringResource(R.string.pref_privacy_note),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+        item {
+            SanctuaryDividerListCard {
+                SanctuarySettingsRow(
+                    title = stringResource(R.string.pref_backup_export),
+                    leadingIcon = Icons.Default.CloudDownload,
+                    showDividerAfter = true,
+                    onClick = { exportLauncher.launch("focusup-backup.json") }
                 )
-                TextButton(onClick = onOpenParentArea) {
-                    Text(stringResource(R.string.parent_area_title))
-                }
-                TextButton(
+                SanctuarySettingsRow(
+                    title = stringResource(R.string.pref_backup_import),
+                    leadingIcon = Icons.Default.UploadFile,
+                    showDividerAfter = true,
+                    onClick = { importLauncher.launch(arrayOf("application/json", "text/*")) }
+                )
+                SanctuarySettingsRow(
+                    title = stringResource(R.string.parent_area_title),
+                    leadingIcon = Icons.Default.Shield,
+                    showDividerAfter = true,
+                    onClick = onOpenParentArea
+                )
+                SanctuarySettingsRow(
+                    title = stringResource(R.string.pref_battery_help),
+                    leadingIcon = Icons.Default.BatterySaver,
+                    showDividerAfter = true,
                     onClick = {
                         val batteryIntent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
                         val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
@@ -356,22 +435,35 @@ fun MoreScreen(
                         runCatching { context.startActivity(batteryIntent) }
                             .onFailure { runCatching { context.startActivity(fallback) } }
                     }
-                ) {
-                    Text(stringResource(R.string.pref_battery_help))
-                }
-                TextButton(
+                )
+                SanctuarySettingsRow(
+                    title = stringResource(R.string.pref_manage_subs),
+                    leadingIcon = Icons.Default.Subscriptions,
+                    showDividerAfter = false,
                     onClick = {
                         context.startActivity(
                             Intent(Intent.ACTION_VIEW, "https://play.google.com/store/account/subscriptions".toUri())
                         )
                     }
+                )
+            }
+        }
+
+        item {
+            BotanicalCard(containerColor = cs.surfaceVariant) {
+                Text(
+                    text = stringResource(R.string.pref_privacy_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant
+                )
+                OutlinedButton(
+                    onClick = { showDeleteConfirm = true },
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 46.dp)
                 ) {
-                    Text(stringResource(R.string.pref_manage_subs))
-                }
-                TextButton(onClick = { showDeleteConfirm = true }) {
                     Text(
                         text = stringResource(R.string.pref_delete_all),
-                        color = MaterialTheme.colorScheme.error
+                        color = cs.error
                     )
                 }
             }

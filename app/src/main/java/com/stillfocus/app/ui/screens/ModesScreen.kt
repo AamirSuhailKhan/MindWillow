@@ -1,5 +1,6 @@
 package com.stillfocus.app.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -37,6 +39,7 @@ import androidx.compose.material.icons.filled.ChildCare
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Pause
@@ -46,6 +49,7 @@ import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Spa
 import androidx.compose.material.icons.filled.SportsEsports
@@ -60,6 +64,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -75,6 +80,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -97,14 +103,27 @@ import com.stillfocus.app.StoreSnapshot
 import com.stillfocus.app.bootCount
 import com.stillfocus.app.ui.components.AccessibleSwitchRow
 import com.stillfocus.app.ui.components.BotanicalCard
+import com.stillfocus.app.ui.components.FocusUpLogoMark
+import com.stillfocus.app.ui.components.ModeAccentTile
+import com.stillfocus.app.ui.components.SanctuaryDividerListCard
+import com.stillfocus.app.ui.components.SanctuaryHeroDeskArt
+import com.stillfocus.app.ui.components.SanctuaryPrimaryButton
+import com.stillfocus.app.ui.components.SanctuarySettingsRow
 import com.stillfocus.app.ui.components.SearchableAppPickerDialog
 import com.stillfocus.app.ui.components.formatClockDuration
 import com.stillfocus.app.ui.components.localizedCategoryName
 import com.stillfocus.app.ui.components.localizedModeName
+import com.stillfocus.app.ui.theme.LocalFocusExtras
+import com.stillfocus.app.ui.theme.modeCardTint
+import com.stillfocus.core.MINUTE_MS
 import com.stillfocus.core.ModeCategory
 import com.stillfocus.core.ModeConfig
 import com.stillfocus.core.SessionExitPolicy
 import java.time.DayOfWeek
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -118,17 +137,54 @@ fun ModesScreen(
     nowTickMs: Long,
     onActivateMode: (ModeConfig) -> Unit,
     onOpenKidsParent: () -> Unit,
-    onNotice: (String) -> Unit
+    onNotice: (String) -> Unit,
+    goalMinutes: Int = snap.dailyGoalMin,
+    reduceMotion: Boolean = false,
+    onOpenSettings: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
+    val extras = LocalFocusExtras.current
+
+    var showLibrary by rememberSaveable { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
-    var selectedCategory by remember { mutableStateOf<String>("ALL") }
+    var selectedCategory by remember { mutableStateOf("ALL") }
     var editingMode by remember { mutableStateOf<ModeConfig?>(null) }
     var showCreateCustom by remember { mutableStateOf(false) }
     var showFutureDialog by remember { mutableStateOf(false) }
     var confirmStop by remember { mutableStateOf(false) }
     var unlockAt by remember { mutableLongStateOf(0L) }
+
+    val zone = ZoneId.systemDefault()
+    val today = LocalDate.now(zone)
+    val todayFocusMins = remember(snap.history, today) {
+        (snap.history
+            .filter { it.kind == "focus" && Instant.ofEpochMilli(it.start).atZone(zone).toLocalDate() == today }
+            .sumOf { it.actual } / MINUTE_MS).toInt()
+    }
+    val goalPct = remember(todayFocusMins, goalMinutes) {
+        if (goalMinutes <= 0) 0 else ((todayFocusMins * 100f) / goalMinutes).roundToInt().coerceIn(0, 100)
+    }
+    val greeting = remember(nowTickMs / 60_000L) {
+        when (LocalTime.now().hour) {
+            in 4..11 -> R.string.greeting_morning
+            in 12..16 -> R.string.greeting_afternoon
+            else -> R.string.greeting_evening
+        }
+    }
+
+    val favouriteModes = remember(snap.modes) {
+        val explicitFavs = snap.modes.filter { it.favorite && !it.futureScoped }
+        if (explicitFavs.size >= 3) explicitFavs.take(3)
+        else {
+            val defaults = listOf("study", "deep_focus", "kids")
+                .mapNotNull { id -> snap.modes.firstOrNull { it.id == id } }
+            (explicitFavs + defaults).distinctBy { it.id }.take(3)
+        }
+    }
+    val quickStudyMode = remember(snap.modes) {
+        snap.modes.firstOrNull { it.id == "study" } ?: snap.modes.first { !it.futureScoped }
+    }
 
     val filtered = remember(snap.modes, query, selectedCategory) {
         snap.modes.filter { mode ->
@@ -151,14 +207,69 @@ fun ModesScreen(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        // Brand Top Bar
         item {
-            Text(stringResource(R.string.space_modes), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.height(4.dp))
-            Text(stringResource(R.string.modes_headline), style = MaterialTheme.typography.headlineLarge)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    FocusUpLogoMark(size = 30.dp)
+                    Text(
+                        text = stringResource(R.string.app_name),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                }
+                IconButton(
+                    onClick = onOpenSettings,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surface)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Settings,
+                        contentDescription = stringResource(R.string.insights_settings_cta),
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
         }
 
+        // Welcome Editorial Hero + Desk Illustration
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f).padding(end = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = stringResource(greeting),
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Text(
+                        text = stringResource(R.string.modes_welcome_sub),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                SanctuaryHeroDeskArt()
+            }
+        }
+
+        // Live Running Mode Banner
         if (activeState != null && activeModeObj != null) {
             item {
                 val boot = remember { bootCount(context) }
@@ -170,7 +281,7 @@ fun ModesScreen(
                     }
                     (ms / 1000L).coerceAtLeast(0L)
                 }
-                BotanicalCard(containerColor = MaterialTheme.colorScheme.primaryContainer) {
+                BotanicalCard(containerColor = extras.matchaSoft) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -191,14 +302,13 @@ fun ModesScreen(
                                 Text(
                                     text = stringResource(R.string.mode_paused_badge),
                                     style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                             }
                         }
                         Text(
                             text = formatClockDuration(secs),
-                            style = MaterialTheme.typography.headlineSmall,
+                            style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
@@ -210,7 +320,8 @@ fun ModesScreen(
                                     if (activeState.clock.paused) store.resumeActiveModeAsync()
                                     else store.pauseActiveModeAsync()
                                 },
-                                modifier = Modifier.weight(1f)
+                                shape = RoundedCornerShape(24.dp),
+                                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
                             ) {
                                 Icon(
                                     if (activeState.clock.paused) Icons.Default.PlayArrow else Icons.Default.Pause,
@@ -230,7 +341,8 @@ fun ModesScreen(
                                     confirmStop = true
                                 }
                             },
-                            modifier = Modifier.weight(1f)
+                            shape = RoundedCornerShape(24.dp),
+                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
                         ) {
                             Text(stringResource(R.string.modes_finish))
                         }
@@ -239,85 +351,181 @@ fun ModesScreen(
             }
         }
 
+        // Daily Focus Progress Card + Primary CTA
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(
-                    onClick = onOpenKidsParent,
-                    modifier = Modifier.weight(1f)
+            BotanicalCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Default.ChildCare, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.mode_kids_title))
+                    Text(
+                        text = stringResource(R.string.modes_today_focus),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "$goalPct%",
+                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.primary
+                    )
                 }
-                Button(
-                    onClick = { showCreateCustom = true },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.modes_new_custom))
-                }
-            }
-        }
-
-        item {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                label = { Text(stringResource(R.string.modes_search_hint)) },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(8.dp))
-            val filters = listOf(
-                "ALL" to stringResource(R.string.modes_filter_all_fmt, snap.modes.size),
-                "FAV" to stringResource(R.string.modes_filter_fav),
-                ModeCategory.STUDY.name to stringResource(R.string.modes_cat_study),
-                ModeCategory.DETOX.name to stringResource(R.string.modes_cat_detox),
-                ModeCategory.WELLBEING.name to stringResource(R.string.modes_cat_wellbeing),
-                ModeCategory.PRODUCTIVITY.name to stringResource(R.string.modes_cat_productivity),
-                ModeCategory.FAMILY.name to stringResource(R.string.modes_cat_family),
-                ModeCategory.SAFETY.name to stringResource(R.string.modes_cat_safety),
-                ModeCategory.CUSTOM.name to stringResource(R.string.modes_cat_custom)
-            )
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(vertical = 2.dp)
-            ) {
-                items(filters, key = { it.first }) { (key, label) ->
-                    FilterChip(
-                        selected = selectedCategory == key,
-                        onClick = { selectedCategory = key },
-                        label = { Text(label) }
+                Text(
+                    text = "${formatCompactMinutes(todayFocusMins)} / ${formatCompactMinutes(goalMinutes)}",
+                    style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                LinearProgressIndicator(
+                    progress = { (goalPct / 100f).coerceIn(0.02f, 1f) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(4.dp)),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant
+                )
+                if (activeState == null) {
+                    Spacer(Modifier.height(2.dp))
+                    SanctuaryPrimaryButton(
+                        text = stringResource(R.string.focus_cta_main),
+                        reduceMotion = reduceMotion,
+                        leadingIcon = Icons.Default.PlayArrow,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            if (quickStudyMode.hasInvalidEmptyAllowlist()) {
+                                editingMode = quickStudyMode
+                            } else {
+                                onActivateMode(quickStudyMode)
+                            }
+                        }
                     )
                 }
             }
         }
 
-        items(filtered, key = { it.id }) { mode ->
-            ModeCardRow(
-                mode = mode,
-                isActive = activeState?.modeId == mode.id || (mode.id == "kids" && snap.parentConfig.kidsModeActive),
-                onActivate = {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    when {
-                        mode.futureScoped -> showFutureDialog = true
-                        mode.id == "kids" -> onOpenKidsParent()
-                        mode.hasInvalidEmptyAllowlist() -> {
-                            onNotice(context.getString(R.string.modes_notice_empty_allowlist))
-                            editingMode = mode
-                        }
-                        else -> onActivateMode(mode)
+        // 3-Column Favourite Mode Tiles
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = stringResource(R.string.modes_fav_section),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    favouriteModes.forEach { mode ->
+                        val (bg, fg) = modeCardTint(mode.category, mode.templateKey)
+                        val isActive = activeState?.modeId == mode.id || (mode.id == "kids" && snap.parentConfig.kidsModeActive)
+                        ModeAccentTile(
+                            title = localizedModeName(mode),
+                            subtitle = if (mode.id == "kids") null else "${mode.durationMin}m",
+                            icon = modeIconFor(mode.iconKey),
+                            containerColor = bg,
+                            contentColor = fg,
+                            isActive = isActive,
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                when {
+                                    mode.id == "kids" -> onOpenKidsParent()
+                                    mode.hasInvalidEmptyAllowlist() -> {
+                                        onNotice(context.getString(R.string.modes_notice_empty_allowlist))
+                                        editingMode = mode
+                                    }
+                                    else -> onActivateMode(mode)
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
                     }
-                },
-                onCustomize = {
-                    if (mode.futureScoped) showFutureDialog = true
-                    else if (mode.id == "kids") onOpenKidsParent()
-                    else editingMode = mode
-                },
-                onToggleFavorite = { store.toggleModeFavoriteAsync(mode.id) }
-            )
+                }
+            }
+        }
+
+        // Progressive Disclosure Trigger Row: All 24 Modes + Quick Actions
+        item {
+            SanctuaryDividerListCard {
+                SanctuarySettingsRow(
+                    title = stringResource(R.string.modes_all_count_fmt, snap.modes.size),
+                    valueOrSubtitle = if (showLibrary) stringResource(R.string.modes_hide_library)
+                    else stringResource(R.string.modes_library_title),
+                    leadingIcon = Icons.Default.GridView,
+                    showDividerAfter = true,
+                    onClick = { showLibrary = !showLibrary }
+                )
+                SanctuarySettingsRow(
+                    title = stringResource(R.string.modes_new_custom),
+                    leadingIcon = Icons.Default.Add,
+                    showDividerAfter = false,
+                    onClick = { showCreateCustom = true }
+                )
+            }
+        }
+
+        // Expandable Complete 24-Mode Library
+        if (showLibrary) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        label = { Text(stringResource(R.string.modes_search_hint)) },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    val filters = listOf(
+                        "ALL" to stringResource(R.string.modes_filter_all_fmt, snap.modes.size),
+                        "FAV" to stringResource(R.string.modes_filter_fav),
+                        ModeCategory.STUDY.name to stringResource(R.string.modes_cat_study),
+                        ModeCategory.DETOX.name to stringResource(R.string.modes_cat_detox),
+                        ModeCategory.WELLBEING.name to stringResource(R.string.modes_cat_wellbeing),
+                        ModeCategory.PRODUCTIVITY.name to stringResource(R.string.modes_cat_productivity),
+                        ModeCategory.FAMILY.name to stringResource(R.string.modes_cat_family),
+                        ModeCategory.SAFETY.name to stringResource(R.string.modes_cat_safety),
+                        ModeCategory.CUSTOM.name to stringResource(R.string.modes_cat_custom)
+                    )
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(vertical = 2.dp)
+                    ) {
+                        items(filters, key = { it.first }) { (key, label) ->
+                            FilterChip(
+                                selected = selectedCategory == key,
+                                onClick = { selectedCategory = key },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            items(filtered, key = { it.id }) { mode ->
+                ModeCardRow(
+                    mode = mode,
+                    isActive = activeState?.modeId == mode.id || (mode.id == "kids" && snap.parentConfig.kidsModeActive),
+                    onActivate = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        when {
+                            mode.futureScoped -> showFutureDialog = true
+                            mode.id == "kids" -> onOpenKidsParent()
+                            mode.hasInvalidEmptyAllowlist() -> {
+                                onNotice(context.getString(R.string.modes_notice_empty_allowlist))
+                                editingMode = mode
+                            }
+                            else -> onActivateMode(mode)
+                        }
+                    },
+                    onCustomize = {
+                        if (mode.futureScoped) showFutureDialog = true
+                        else if (mode.id == "kids") onOpenKidsParent()
+                        else editingMode = mode
+                    },
+                    onToggleFavorite = { store.toggleModeFavoriteAsync(mode.id) }
+                )
+            }
         }
 
         item { Spacer(Modifier.height(12.dp)) }
@@ -404,6 +612,17 @@ fun ModesScreen(
     }
 }
 
+private fun formatCompactMinutes(minutes: Int): String {
+    val safe = minutes.coerceAtLeast(0)
+    val h = safe / 60
+    val m = safe % 60
+    return when {
+        h > 0 && m > 0 -> "${h}h ${m}m"
+        h > 0 -> "${h}h"
+        else -> "${m}m"
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ModeCardRow(
@@ -413,26 +632,27 @@ private fun ModeCardRow(
     onCustomize: () -> Unit,
     onToggleFavorite: () -> Unit
 ) {
-    val accentColor = remember(mode.colorHex) {
-        runCatching { Color(mode.colorHex.toColorInt()) }.getOrDefault(Color(0xFF1E5641))
-    }
+    val (tintBg, tintFg) = modeCardTint(mode.category, mode.templateKey)
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
-        color = if (isActive) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, if (isActive) accentColor else MaterialTheme.colorScheme.outlineVariant)
+        color = if (isActive) LocalFocusExtras.current.matchaSoft else MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            width = if (isActive) 1.5.dp else 1.dp,
+            color = if (isActive) MaterialTheme.colorScheme.primary else LocalFocusExtras.current.hairlineBorder
+        )
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Box(
                     modifier = Modifier
                         .size(44.dp)
-                        .clip(CircleShape)
-                        .background(accentColor.copy(alpha = 0.16f)),
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(tintBg),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(modeIconFor(mode.iconKey), contentDescription = null, tint = accentColor)
+                    Icon(modeIconFor(mode.iconKey), contentDescription = null, tint = tintFg)
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
@@ -446,29 +666,42 @@ private fun ModeCardRow(
                     }.joinToString(" · ")
                     Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                IconButton(onClick = onToggleFavorite) {
+                IconButton(onClick = onToggleFavorite, modifier = Modifier.size(48.dp)) {
                     Icon(
                         imageVector = if (mode.favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                         contentDescription = stringResource(R.string.modes_fav_desc),
-                        tint = if (mode.favorite) accentColor else MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = if (mode.favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
 
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (mode.allowlistMode) ModeTag(stringResource(R.string.modes_tag_allowlist))
-                if (mode.blockShorts || mode.blockReels) ModeTag(stringResource(R.string.modes_tag_shorts_reels))
-                if (mode.youtubeStudyOnly) ModeTag(stringResource(R.string.modes_tag_yt_study))
-                if (mode.blockUnsafeDomains) ModeTag(stringResource(R.string.modes_tag_safe_browsing))
-                if (mode.dndSuggested) ModeTag(stringResource(R.string.modes_tag_auto_dnd))
-                if (mode.requiresKidsPinToExit) ModeTag(stringResource(R.string.modes_tag_kids_pin))
+            val tags = buildList {
+                if (mode.allowlistMode) add(stringResource(R.string.modes_tag_allowlist))
+                if (mode.blockShorts || mode.blockReels) add(stringResource(R.string.modes_tag_shorts_reels))
+                if (mode.youtubeStudyOnly) add(stringResource(R.string.modes_tag_yt_study))
+                if (mode.blockUnsafeDomains) add(stringResource(R.string.modes_tag_safe_browsing))
+                if (mode.dndSuggested) add(stringResource(R.string.modes_tag_auto_dnd))
+                if (mode.requiresKidsPinToExit) add(stringResource(R.string.modes_tag_kids_pin))
+            }
+            AnimatedVisibility(visible = tags.isNotEmpty()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    tags.forEach { ModeTag(it) }
+                }
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(onClick = onCustomize, modifier = Modifier.weight(1f)) {
+                OutlinedButton(
+                    onClick = onCustomize,
+                    shape = RoundedCornerShape(24.dp),
+                    modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
+                ) {
                     Text(stringResource(R.string.modes_edit))
                 }
-                Button(onClick = onActivate, modifier = Modifier.weight(1f)) {
+                Button(
+                    onClick = onActivate,
+                    shape = RoundedCornerShape(24.dp),
+                    modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
+                ) {
                     Text(if (mode.futureScoped) stringResource(R.string.ok) else stringResource(R.string.modes_start))
                 }
             }
@@ -492,8 +725,8 @@ private fun ModeTag(label: String) {
 }
 
 private val MODE_COLOR_PALETTE = listOf(
-    "#1E5641", "#2D6A4F", "#3A5A40", "#1D4E89",
-    "#6B4E71", "#8C5E34", "#9E3B33", "#2F4858"
+    "#204A39", "#3A6351", "#456D59", "#1D4E89",
+    "#5A4D7C", "#946421", "#BA433D", "#2F4858"
 )
 
 private val MODE_ICON_CHOICES = listOf(
@@ -569,7 +802,7 @@ private fun ModeCustomizeDialog(
                 Text(stringResource(R.string.modes_customize_color), style = MaterialTheme.typography.labelLarge)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(MODE_COLOR_PALETTE, key = { it }) { hex ->
-                        val swatchColor = remember(hex) { runCatching { Color(hex.toColorInt()) }.getOrDefault(Color(0xFF1E5641)) }
+                        val swatchColor = remember(hex) { runCatching { Color(hex.toColorInt()) }.getOrDefault(Color(0xFF204A39)) }
                         val selected = colorHex.equals(hex, ignoreCase = true)
                         Box(
                             modifier = Modifier
@@ -893,7 +1126,7 @@ private fun CreateCustomModeDialog(
 ) {
     var name by remember { mutableStateOf("") }
     var iconKey by remember { mutableStateOf("tune") }
-    var colorHex by remember { mutableStateOf("#34644E") }
+    var colorHex by remember { mutableStateOf("#204A39") }
     var duration by remember { mutableIntStateOf(30) }
     var allowlist by remember { mutableStateOf(false) }
     var strict by remember { mutableStateOf(false) }
@@ -923,7 +1156,7 @@ private fun CreateCustomModeDialog(
                 Text(stringResource(R.string.modes_customize_color), style = MaterialTheme.typography.labelLarge)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(MODE_COLOR_PALETTE, key = { it }) { hex ->
-                        val swatchColor = remember(hex) { runCatching { Color(hex.toColorInt()) }.getOrDefault(Color(0xFF1E5641)) }
+                        val swatchColor = remember(hex) { runCatching { Color(hex.toColorInt()) }.getOrDefault(Color(0xFF204A39)) }
                         val selected = colorHex.equals(hex, ignoreCase = true)
                         Box(
                             modifier = Modifier
