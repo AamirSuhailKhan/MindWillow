@@ -1133,20 +1133,20 @@ private fun AppRuleRowCard(
                 Image(
                     bitmap = iconBitmap!!.asImageBitmap(),
                     contentDescription = null,
-                    modifier = Modifier.size(40.dp).clip(RoundedCornerShape(10.dp))
+                    modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp))
                 )
             } else {
                 Surface(
-                    modifier = Modifier.size(40.dp),
+                    modifier = Modifier.size(36.dp),
                     shape = RoundedCornerShape(10.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.Shield, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Default.Shield, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
                 }
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 AccessibleSwitchRow(
                     label = app.label,
@@ -1157,7 +1157,10 @@ private fun AppRuleRowCard(
                     }
                 )
             }
-            IconButton(onClick = { expanded = !expanded }) {
+            IconButton(
+                onClick = { expanded = !expanded },
+                modifier = Modifier.size(48.dp)
+            ) {
                 Icon(
                     imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                     contentDescription = stringResource(R.string.block_daily_limit)

@@ -40,6 +40,8 @@
     <!-- Navigation -->
     <string name="nav_focus">Focus</string>
     <string name="nav_plan">Plan</string>
+    <string name="nav_more">More</string>
+    <string name="nav_menu_desc">Plan and Insights menu</string>
     <string name="space_focus">YOUR SPACE</string>
     <string name="space_more">PREFERENCES</string>
 
@@ -240,7 +242,10 @@
     <string name="access_copied">Code copied to clipboard</string>
     <string name="access_input_hint">Paste existing 64-character code</string>
     <string name="access_restore_btn">Restore code</string>
-    <string name="pref_dark_theme">Dark theme</string>
+    <string name="pref_appearance_mode">Appearance</string>
+    <string name="appearance_system">System</string>
+    <string name="appearance_light">Light Sanctuary</string>
+    <string name="appearance_dark">Dark Canopy</string>
     <string name="pref_language">Language</string>
     <string name="lang_system">System default</string>
     <string name="lang_en">English</string>

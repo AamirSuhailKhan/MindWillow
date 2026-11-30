@@ -85,6 +85,7 @@ import com.stillfocus.app.ui.components.SanctuaryPrimaryButton
 import com.stillfocus.app.ui.components.SanctuarySettingsRow
 import com.stillfocus.app.ui.components.localizedCompactMinutes
 import com.stillfocus.app.ui.theme.LocalFocusExtras
+import com.stillfocus.core.AppearanceMode
 import com.stillfocus.core.ParentSensitiveAction
 import com.stillfocus.core.UserAgeContext
 import kotlinx.coroutines.Dispatchers
@@ -102,10 +103,10 @@ fun MoreScreen(
     snap: StoreSnapshot,
     money: Monetization,
     parentAuth: ParentAuthController,
-    dark: Boolean,
+    appearanceMode: AppearanceMode,
     reduceMotion: Boolean,
     goalMinutes: Int,
-    onDarkChange: (Boolean) -> Unit,
+    onAppearanceChange: (AppearanceMode) -> Unit,
     onReduceMotionChange: (Boolean) -> Unit,
     onGoalChange: (Int) -> Unit,
     onLanguageChange: (String) -> Unit,
@@ -350,12 +351,28 @@ fun MoreScreen(
 
         item {
             SanctuaryDividerListCard {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    AccessibleSwitchRow(
-                        label = stringResource(R.string.pref_dark_theme),
-                        checked = dark,
-                        onCheckedChange = onDarkChange
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = stringResource(R.string.pref_appearance_mode),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        listOf(
+                            AppearanceMode.SYSTEM to R.string.appearance_system,
+                            AppearanceMode.LIGHT to R.string.appearance_light,
+                            AppearanceMode.DARK to R.string.appearance_dark
+                        ).forEach { (mode, labelRes) ->
+                            FilterChip(
+                                selected = appearanceMode == mode,
+                                onClick = { onAppearanceChange(mode) },
+                                label = { Text(stringResource(labelRes)) }
+                            )
+                        }
+                    }
                     HorizontalDivider(color = extras.hairlineBorder.copy(alpha = 0.65f))
                     AccessibleSwitchRow(
                         label = stringResource(R.string.pref_reduce_motion),

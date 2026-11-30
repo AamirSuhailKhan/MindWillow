@@ -1,0 +1,7 @@
+<resources>
+    <color name="widget_bg_fill">#16241D</color>
+    <color name="widget_bg_stroke">#2B3E33</color>
+    <color name="widget_brand_text">#8FC7A2</color>
+    <color name="widget_summary_text">#EAF1EA</color>
+    <color name="widget_chrono_text">#8FC7A2</color>
+</resources>

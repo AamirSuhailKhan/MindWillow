@@ -18,6 +18,7 @@ import androidx.core.content.edit
 import androidx.core.database.sqlite.transaction
 import com.stillfocus.core.ActiveModeClock
 import com.stillfocus.core.ActiveSessionDescriptor
+import com.stillfocus.core.AppearanceMode
 import com.stillfocus.core.CURRENT_MODE_PRESET_VERSION
 import com.stillfocus.core.DomainCategory
 import com.stillfocus.core.FocusClock
@@ -216,6 +217,7 @@ data class StoreSnapshot(
     val activeSessionId: Long? = null,
     val lastNaturalFocusEventId: Long = 0L,
     val lastNaturalFocusSubject: String? = null,
+    val appearanceMode: AppearanceMode = AppearanceMode.SYSTEM,
     val presetUpdates: List<ModePresetUpdateCandidate> = emptyList(),
     val revision: Int = 0
 ) {
@@ -592,6 +594,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
             activeSessionId = currentActive?.id ?: currentActiveMode?.clock?.startWall,
             lastNaturalFocusEventId = lastNaturalFocusEventId,
             lastNaturalFocusSubject = lastNaturalFocusSubject,
+            appearanceMode = appearanceMode(),
             presetUpdates = presetUpdates,
             revision = _snapshot.value.revision + 1
         )
@@ -1426,6 +1429,27 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         refreshSnapshotAsync()
     }
 
+    fun appearanceMode(): AppearanceMode {
+        val raw = prefs.getString("appearance_mode", null)
+        return AppearanceMode.resolveInitial(
+            persistedMode = raw,
+            hasLegacyDarkKey = prefs.contains("dark"),
+            legacyDarkValue = prefs.getBoolean("dark", false)
+        )
+    }
+
+    fun setAppearanceModeAsync(mode: AppearanceMode) {
+        prefs.edit {
+            putString("appearance_mode", mode.storageKey)
+            when (mode) {
+                AppearanceMode.SYSTEM -> remove("dark")
+                AppearanceMode.LIGHT -> putBoolean("dark", false)
+                AppearanceMode.DARK -> putBoolean("dark", true)
+            }
+        }
+        refreshSnapshotAsync()
+    }
+
     fun setPrefIntAsync(key: String, value: Int) {
         prefs.edit { putInt(key, value) }
         refreshSnapshotAsync()
@@ -2052,6 +2076,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                 .put("yt_block_comments", snap.ytBlockComments)
                 .put("floating_timer", snap.floatingTimerEnabled)
                 .put("dnd_auto", snap.autoDndEnabled)
+                .put("appearance_mode", snap.appearanceMode.storageKey)
         )
         return root.toString(2)
     }
@@ -2308,6 +2333,11 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                 if (p.has("yt_block_comments")) putBoolean("yt_block_comments", p.optBoolean("yt_block_comments", true))
                 if (p.has("floating_timer")) putBoolean("floating_timer", p.optBoolean("floating_timer"))
                 if (p.has("dnd_auto")) putBoolean("dnd_auto", p.optBoolean("dnd_auto"))
+                if (p.has("appearance_mode")) {
+                    AppearanceMode.fromStorageKey(p.optString("appearance_mode"))?.let {
+                        putString("appearance_mode", it.storageKey)
+                    }
+                }
             }
         }
         emitSnapshot()

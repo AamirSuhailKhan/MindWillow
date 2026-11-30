@@ -89,6 +89,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -123,6 +124,7 @@ import com.stillfocus.core.AllowlistValidationReport
 import com.stillfocus.core.MINUTE_MS
 import com.stillfocus.core.ModeCategory
 import com.stillfocus.core.ModeConfig
+import com.stillfocus.core.ResponsiveLayoutPolicy
 import com.stillfocus.core.SessionExitPolicy
 import com.stillfocus.core.StrictExitProof
 import com.stillfocus.core.isStandaloneSessionId
@@ -512,55 +514,80 @@ fun ModesScreen(
             }
         }
 
-        // Favourite Mode Tiles (3-col standard, wrapping responsively at >= 1.35x fontScale)
+        // Favourite Mode Tiles (3-col standard, 2-col or stacked responsively at >= 1.35x / narrow)
         item {
-            val largeScale = LocalDensity.current.fontScale >= 1.35f
+            val density = LocalDensity.current
+            val config = LocalConfiguration.current
+            val favSpec = remember(config.screenWidthDp, density.fontScale) {
+                ResponsiveLayoutPolicy.evaluate(config.screenWidthDp, density.fontScale)
+            }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = stringResource(R.string.modes_fav_section),
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onBackground
                 )
-                if (largeScale) {
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        maxItemsInEachRow = 2,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        favouriteModes.forEach { mode ->
-                            val (bg, fg) = modeCardTint(mode.category, mode.templateKey)
-                            val isActive = activeState?.modeId == mode.id || (mode.id == "kids" && snap.parentConfig.kidsModeActive)
-                            ModeAccentTile(
-                                title = localizedModeName(mode),
-                                subtitle = if (mode.id == "kids") stringResource(R.string.modes_tag_kids_short) else localizedCompactMinutes(mode.durationMin),
-                                icon = modeIconFor(mode.iconKey),
-                                containerColor = bg,
-                                contentColor = fg,
-                                isActive = isActive,
-                                onClick = { requestActivateMode(mode) },
-                                modifier = Modifier.weight(1f)
-                            )
+                when (favSpec.favouriteColumns) {
+                    1 -> {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            favouriteModes.forEach { mode ->
+                                val (bg, fg) = modeCardTint(mode.category, mode.templateKey)
+                                val isActive = activeState?.modeId == mode.id || (mode.id == "kids" && snap.parentConfig.kidsModeActive)
+                                ModeAccentTile(
+                                    title = localizedModeName(mode),
+                                    subtitle = if (mode.id == "kids") stringResource(R.string.modes_tag_kids_short) else localizedCompactMinutes(mode.durationMin),
+                                    icon = modeIconFor(mode.iconKey),
+                                    containerColor = bg,
+                                    contentColor = fg,
+                                    isActive = isActive,
+                                    onClick = { requestActivateMode(mode) },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
                         }
                     }
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        favouriteModes.forEach { mode ->
-                            val (bg, fg) = modeCardTint(mode.category, mode.templateKey)
-                            val isActive = activeState?.modeId == mode.id || (mode.id == "kids" && snap.parentConfig.kidsModeActive)
-                            ModeAccentTile(
-                                title = localizedModeName(mode),
-                                subtitle = if (mode.id == "kids") stringResource(R.string.modes_tag_kids_short) else localizedCompactMinutes(mode.durationMin),
-                                icon = modeIconFor(mode.iconKey),
-                                containerColor = bg,
-                                contentColor = fg,
-                                isActive = isActive,
-                                onClick = { requestActivateMode(mode) },
-                                modifier = Modifier.weight(1f).fillMaxHeight()
-                            )
+                    2 -> {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            maxItemsInEachRow = 2,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            favouriteModes.forEach { mode ->
+                                val (bg, fg) = modeCardTint(mode.category, mode.templateKey)
+                                val isActive = activeState?.modeId == mode.id || (mode.id == "kids" && snap.parentConfig.kidsModeActive)
+                                ModeAccentTile(
+                                    title = localizedModeName(mode),
+                                    subtitle = if (mode.id == "kids") stringResource(R.string.modes_tag_kids_short) else localizedCompactMinutes(mode.durationMin),
+                                    icon = modeIconFor(mode.iconKey),
+                                    containerColor = bg,
+                                    contentColor = fg,
+                                    isActive = isActive,
+                                    onClick = { requestActivateMode(mode) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                    else -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            favouriteModes.forEach { mode ->
+                                val (bg, fg) = modeCardTint(mode.category, mode.templateKey)
+                                val isActive = activeState?.modeId == mode.id || (mode.id == "kids" && snap.parentConfig.kidsModeActive)
+                                ModeAccentTile(
+                                    title = localizedModeName(mode),
+                                    subtitle = if (mode.id == "kids") stringResource(R.string.modes_tag_kids_short) else localizedCompactMinutes(mode.durationMin),
+                                    icon = modeIconFor(mode.iconKey),
+                                    containerColor = bg,
+                                    contentColor = fg,
+                                    isActive = isActive,
+                                    onClick = { requestActivateMode(mode) },
+                                    modifier = Modifier.weight(1f).fillMaxHeight()
+                                )
+                            }
                         }
                     }
                 }

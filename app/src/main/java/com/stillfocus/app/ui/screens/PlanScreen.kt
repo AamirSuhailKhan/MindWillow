@@ -59,6 +59,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -75,6 +77,7 @@ import com.stillfocus.app.ui.components.ChoiceDropdownRow
 import com.stillfocus.app.ui.components.SanctuaryPrimaryButton
 import com.stillfocus.app.ui.components.localizedCompactMinutes
 import com.stillfocus.app.ui.theme.LocalFocusExtras
+import com.stillfocus.core.ResponsiveLayoutPolicy
 import com.stillfocus.core.TimetableBlock
 import com.stillfocus.core.TimetableInputSubject
 import com.stillfocus.core.TimetableReasonType
@@ -96,6 +99,11 @@ fun PlanScreen(
     onNotice: (String) -> Unit
 ) {
     val resources = LocalResources.current
+    val density = LocalDensity.current
+    val config = LocalConfiguration.current
+    val layoutSpec = remember(config.screenWidthDp, density.fontScale) {
+        ResponsiveLayoutPolicy.evaluate(config.screenWidthDp, density.fontScale)
+    }
     val extras = LocalFocusExtras.current
 
     var showAddTaskDialog by remember { mutableStateOf(false) }
@@ -202,8 +210,12 @@ fun PlanScreen(
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 Text(
-                                    text = d.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()).take(3),
+                                    text = d.dayOfWeek.getDisplayName(
+                                        if (layoutSpec.compactDayLabels) TextStyle.NARROW else TextStyle.SHORT,
+                                        Locale.getDefault()
+                                    ).let { if (layoutSpec.compactDayLabels) it else it.take(3) },
                                     style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
                                     color = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
                                     else MaterialTheme.colorScheme.onSurfaceVariant
                                 )

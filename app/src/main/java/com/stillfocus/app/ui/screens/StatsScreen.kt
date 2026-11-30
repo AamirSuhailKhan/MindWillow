@@ -59,6 +59,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
@@ -83,6 +84,7 @@ import com.stillfocus.app.ui.components.localizedCompactMinutes
 import com.stillfocus.app.ui.components.localizedDurationHours
 import com.stillfocus.app.ui.theme.LocalFocusExtras
 import com.stillfocus.core.MINUTE_MS
+import com.stillfocus.core.ResponsiveLayoutPolicy
 import com.stillfocus.core.UserAgeContext
 import com.stillfocus.core.calculateStreak
 import com.stillfocus.core.gardenSummary
@@ -106,6 +108,11 @@ fun StatsScreen(
     onGoalUpdate: (Int) -> Unit = {}
 ) {
     val extras = LocalFocusExtras.current
+    val density = LocalDensity.current
+    val config = LocalConfiguration.current
+    val layoutSpec = remember(config.screenWidthDp, density.fontScale) {
+        ResponsiveLayoutPolicy.evaluate(config.screenWidthDp, density.fontScale)
+    }
     var rangeIdx by remember { mutableIntStateOf(1) } // 0 = Today, 1 = 7d, 2 = 30d
     var selectedBarIndex by remember { mutableIntStateOf(-1) }
     var showGoalDialog by remember { mutableStateOf(false) }
@@ -229,9 +236,10 @@ fun StatsScreen(
 
         // Signature Matcha + Honey Hero Stat Tiles
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            @Composable
+            fun FocusHeroTile(modifier: Modifier = Modifier) {
                 Surface(
-                    modifier = Modifier.weight(1f).semantics(mergeDescendants = true) {},
+                    modifier = modifier.semantics(mergeDescendants = true) {},
                     shape = RoundedCornerShape(22.dp),
                     color = extras.matchaSoft,
                     border = BorderStroke(1.dp, extras.hairlineBorder)
@@ -250,8 +258,12 @@ fun StatsScreen(
                         )
                     }
                 }
+            }
+
+            @Composable
+            fun ScreenTimeHeroTile(modifier: Modifier = Modifier) {
                 Surface(
-                    modifier = Modifier.weight(1f).semantics(mergeDescendants = true) {},
+                    modifier = modifier.semantics(mergeDescendants = true) {},
                     shape = RoundedCornerShape(22.dp),
                     color = extras.honeyTint,
                     border = BorderStroke(1.dp, extras.hairlineBorder)
@@ -272,6 +284,18 @@ fun StatsScreen(
                     }
                 }
             }
+
+            if (layoutSpec.stackedHeroMetrics) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FocusHeroTile(Modifier.fillMaxWidth())
+                    ScreenTimeHeroTile(Modifier.fillMaxWidth())
+                }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    FocusHeroTile(Modifier.weight(1f))
+                    ScreenTimeHeroTile(Modifier.weight(1f))
+                }
+            }
         }
 
         // Weekly Bar Chart Card
@@ -286,7 +310,7 @@ fun StatsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
-                    val compactLabels = LocalDensity.current.fontScale >= 1.35f
+                    val compactLabels = layoutSpec.compactDayLabels
                     Row(
                         modifier = Modifier.fillMaxWidth().height(168.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -310,13 +334,15 @@ fun StatsScreen(
                                     },
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Text(
-                                    text = "$mins",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1
-                                )
-                                Spacer(Modifier.height(4.dp))
+                                if (!compactLabels && daysInRange <= 7) {
+                                    Text(
+                                        text = "$mins",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                }
                                 Box(
                                     modifier = Modifier
                                         .height((6 + (104f * mins / chartMax)).dp)

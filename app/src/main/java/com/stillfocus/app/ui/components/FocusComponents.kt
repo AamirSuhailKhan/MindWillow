@@ -238,7 +238,7 @@ fun SanctuaryPrimaryButton(
         ),
         modifier = modifier
             .fillMaxWidth()
-            .height(54.dp)
+            .defaultMinSize(minHeight = 54.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -252,8 +252,10 @@ fun SanctuaryPrimaryButton(
             text = text,
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(vertical = 4.dp)
         )
     }
 }
@@ -529,16 +531,18 @@ fun FocusRing(
         modifier = Modifier.fillMaxWidth(),
         contentAlignment = Alignment.Center
     ) {
-        BotanicalSprig(
-            mirrored = false,
-            tint = primary.copy(alpha = if (isRunning) 0.78f else 0.50f),
-            modifier = Modifier.align(Alignment.CenterStart).padding(start = 2.dp)
-        )
-        BotanicalSprig(
-            mirrored = true,
-            tint = primary.copy(alpha = if (isRunning) 0.78f else 0.50f),
-            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 2.dp)
-        )
+        if (size >= 216.dp) {
+            BotanicalSprig(
+                mirrored = false,
+                tint = primary.copy(alpha = if (isRunning) 0.78f else 0.50f),
+                modifier = Modifier.align(Alignment.CenterStart).padding(start = 2.dp)
+            )
+            BotanicalSprig(
+                mirrored = true,
+                tint = primary.copy(alpha = if (isRunning) 0.78f else 0.50f),
+                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 2.dp)
+            )
+        }
         Box(
             modifier = Modifier.size(size),
             contentAlignment = Alignment.Center

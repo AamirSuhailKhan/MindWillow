@@ -46,7 +46,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -56,7 +58,9 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.stillfocus.app.Monetization
@@ -77,6 +81,7 @@ import com.stillfocus.app.ui.components.localizedModeName
 import com.stillfocus.app.ui.theme.BodyFontFamily
 import com.stillfocus.app.ui.theme.LocalFocusExtras
 import com.stillfocus.core.MINUTE_MS
+import com.stillfocus.core.ResponsiveLayoutPolicy
 import com.stillfocus.core.SessionExitPolicy
 import com.stillfocus.core.StrictExitProof
 import com.stillfocus.core.UserAgeContext
@@ -118,6 +123,11 @@ fun FocusScreen(
     onRefundRecovery: () -> Unit
 ) {
     val context = LocalContext.current
+    val density = LocalDensity.current
+    val config = LocalConfiguration.current
+    val layoutSpec = remember(config.screenWidthDp, density.fontScale) {
+        ResponsiveLayoutPolicy.evaluate(config.screenWidthDp, density.fontScale)
+    }
     val extras = LocalFocusExtras.current
     val session = snap.active
     val activeModeState = snap.activeMode
@@ -175,55 +185,100 @@ fun FocusScreen(
                 pomodoroCycle -> 2
                 else -> 0
             }
+            val kinds = listOf(
+                0 to stringResource(R.string.focus_tab_focus),
+                1 to stringResource(R.string.focus_tab_stopwatch),
+                2 to stringResource(R.string.focus_tab_pomodoro)
+            )
             Surface(
                 shape = RoundedCornerShape(28.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant,
                 border = BorderStroke(1.dp, extras.hairlineBorder),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
-                    modifier = Modifier.padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    listOf(
-                        0 to stringResource(R.string.focus_tab_focus),
-                        1 to stringResource(R.string.focus_tab_stopwatch),
-                        2 to stringResource(R.string.focus_tab_pomodoro)
-                    ).forEach { (idx, label) ->
-                        val active = selectedKind == idx
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 44.dp)
-                                .clip(RoundedCornerShape(24.dp))
-                                .background(if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
-                                .clickable {
-                                    when (idx) {
-                                        0 -> {
-                                            onStopwatchChange(false)
-                                            onPomodoroCycleChange(false)
-                                        }
-                                        1 -> {
-                                            onStopwatchChange(true)
-                                            onPomodoroCycleChange(false)
-                                        }
-                                        else -> {
-                                            onStopwatchChange(false)
-                                            onPomodoroCycleChange(true)
-                                            onMinutesChange(25)
+                if (layoutSpec.stackedTimerKinds) {
+                    Column(
+                        modifier = Modifier.padding(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        kinds.forEach { (idx, label) ->
+                            val active = selectedKind == idx
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .clip(RoundedCornerShape(24.dp))
+                                    .background(if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+                                    .clickable {
+                                        when (idx) {
+                                            0 -> {
+                                                onStopwatchChange(false)
+                                                onPomodoroCycleChange(false)
+                                            }
+                                            1 -> {
+                                                onStopwatchChange(true)
+                                                onPomodoroCycleChange(false)
+                                            }
+                                            else -> {
+                                                onStopwatchChange(false)
+                                                onPomodoroCycleChange(true)
+                                                onMinutesChange(25)
+                                            }
                                         }
                                     }
-                                }
-                                .padding(horizontal = 8.dp, vertical = 10.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        kinds.forEach { (idx, label) ->
+                            val active = selectedKind == idx
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 44.dp)
+                                    .clip(RoundedCornerShape(24.dp))
+                                    .background(if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+                                    .clickable {
+                                        when (idx) {
+                                            0 -> {
+                                                onStopwatchChange(false)
+                                                onPomodoroCycleChange(false)
+                                            }
+                                            1 -> {
+                                                onStopwatchChange(true)
+                                                onPomodoroCycleChange(false)
+                                            }
+                                            else -> {
+                                                onStopwatchChange(false)
+                                                onPomodoroCycleChange(true)
+                                                onMinutesChange(25)
+                                            }
+                                        }
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
@@ -281,7 +336,9 @@ fun FocusScreen(
                             subjectLabel = ringSubjectLabel,
                             kindLabel = ringKindLabel,
                             seconds = seconds,
-                            progress = ringProgress
+                            progress = ringProgress,
+                            ringSize = layoutSpec.ringDiameterDp.dp,
+                            metadataOutside = layoutSpec.showMetadataOutsideRing
                         )
                     }
                     Column(Modifier.weight(1.1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -299,6 +356,7 @@ fun FocusScreen(
                             stopwatchMode = stopwatchMode,
                             reduceMotion = reduceMotion,
                             starting = starting,
+                            presetColumns = layoutSpec.presetColumns,
                             activeSound = activeSound,
                             money = money,
                             showAdvancedOptions = showAdvancedOptions,
@@ -334,7 +392,9 @@ fun FocusScreen(
                             subjectLabel = ringSubjectLabel,
                             kindLabel = ringKindLabel,
                             seconds = seconds,
-                            progress = ringProgress
+                            progress = ringProgress,
+                            ringSize = layoutSpec.ringDiameterDp.dp,
+                            metadataOutside = layoutSpec.showMetadataOutsideRing
                         )
                     }
                     FocusControlsSection(
@@ -351,6 +411,7 @@ fun FocusScreen(
                         stopwatchMode = stopwatchMode,
                         reduceMotion = reduceMotion,
                         starting = starting,
+                        presetColumns = layoutSpec.presetColumns,
                         activeSound = activeSound,
                         money = money,
                         showAdvancedOptions = showAdvancedOptions,
@@ -525,31 +586,55 @@ private fun TimerRingBlock(
     subjectLabel: String,
     kindLabel: String,
     seconds: Long,
-    progress: Float
+    progress: Float,
+    ringSize: Dp = 236.dp,
+    metadataOutside: Boolean = false
 ) {
     val formatted = formatClockDuration(seconds)
     Column(
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        FocusRing(progress = progress, isRunning = isRunning, isBreak = isBreak, reduceMotion = reduceMotion) {
+        if (metadataOutside) {
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant
             ) {
                 Text(
                     text = kindLabel,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
             }
-            Spacer(Modifier.height(4.dp))
+        }
+        FocusRing(
+            progress = progress,
+            isRunning = isRunning,
+            isBreak = isBreak,
+            reduceMotion = reduceMotion,
+            size = ringSize
+        ) {
+            if (!metadataOutside) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant
+                ) {
+                    Text(
+                        text = kindLabel,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+            }
             Text(
                 text = formatted,
                 style = TextStyle(
                     fontFamily = BodyFontFamily,
-                    fontSize = 44.sp,
+                    fontSize = if (metadataOutside) 34.sp else 44.sp,
                     fontWeight = FontWeight.Medium,
                     fontFeatureSettings = "tnum"
                 ),
@@ -559,11 +644,23 @@ private fun TimerRingBlock(
                     if (isRunning) liveRegion = LiveRegionMode.Polite
                 }
             )
+            if (!metadataOutside) {
+                Text(
+                    text = subjectLabel,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (metadataOutside) {
             Text(
                 text = subjectLabel,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -586,6 +683,7 @@ private fun FocusControlsSection(
     stopwatchMode: Boolean,
     reduceMotion: Boolean,
     starting: Boolean,
+    presetColumns: Int = 3,
     activeSound: SoundMode,
     money: Monetization,
     showAdvancedOptions: Boolean,
@@ -614,7 +712,7 @@ private fun FocusControlsSection(
     if (!isRunningSession) {
         if (!stopwatchMode) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(15, 25, 50, 90, 180, 360).chunked(3).forEach { rowPresets ->
+                listOf(15, 25, 50, 90, 180, 360).chunked(presetColumns.coerceIn(2, 3)).forEach { rowPresets ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -632,7 +730,8 @@ private fun FocusControlsSection(
                                         Text(
                                             text = stringResource(R.string.focus_min_short_fmt, preset),
                                             style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                                            maxLines = 1
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 2
                                         )
                                     }
                                 }

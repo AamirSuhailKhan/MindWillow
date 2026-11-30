@@ -6,9 +6,12 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Color
 import android.os.SystemClock
 import android.view.View
 import android.widget.RemoteViews
+import com.stillfocus.core.AppearanceMode
 import com.stillfocus.core.isStandaloneSessionId
 import java.time.Instant
 import java.time.LocalDate
@@ -77,8 +80,21 @@ class FocusWidgetProvider : AppWidgetProvider() {
             val nowElapsed = SystemClock.elapsedRealtime()
             val boot = bootCount(context)
 
+            val systemDark = (localized.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+            val darkWidget = AppearanceMode.resolveEffectiveDark(store.appearanceMode(), systemDark)
+            val brandColor = Color.parseColor(if (darkWidget) "#8FC7A2" else "#204A39")
+            val summaryColor = Color.parseColor(if (darkWidget) "#EAF1EA" else "#203C30")
+
             for (id in ids) {
                 val views = RemoteViews(context.packageName, R.layout.widget_focus).apply {
+                    setInt(
+                        R.id.widget_root,
+                        "setBackgroundResource",
+                        if (darkWidget) R.drawable.widget_bg_dark else R.drawable.widget_bg_light
+                    )
+                    setTextColor(R.id.widget_brand, brandColor)
+                    setTextColor(R.id.widget_summary, summaryColor)
+                    setTextColor(R.id.widget_chronometer, brandColor)
                     setTextViewText(R.id.widget_brand, localized.getString(R.string.overlay_brand))
                     setTextViewText(R.id.widget_summary, summary)
                     setTextViewText(R.id.widget_action, localized.getString(R.string.widget_cta))

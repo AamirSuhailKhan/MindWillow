@@ -18,7 +18,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -40,11 +42,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -78,9 +84,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.edit
 import androidx.lifecycle.lifecycleScope
 import com.stillfocus.app.ui.screens.BlockScreen
@@ -94,7 +100,9 @@ import com.stillfocus.app.ui.screens.StatsScreen
 import com.stillfocus.app.ui.components.formatClockDuration
 import com.stillfocus.app.ui.theme.LocalFocusExtras
 import com.stillfocus.app.ui.theme.StillFocusTheme
+import com.stillfocus.core.AppearanceMode
 import com.stillfocus.core.ModeConfig
+import com.stillfocus.core.ResponsiveLayoutPolicy
 import com.stillfocus.core.StrictExitProof
 import com.stillfocus.core.TransitionResult
 import com.stillfocus.core.UserAgeContext
@@ -151,7 +159,9 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun StillFocusAppRoot() {
-        var dark by remember { mutableStateOf(store.prefs.getBoolean("dark", false)) }
+        var appearanceMode by remember { mutableStateOf(store.appearanceMode()) }
+        val systemDark = isSystemInDarkTheme()
+        val dark = AppearanceMode.resolveEffectiveDark(appearanceMode, systemDark)
         var reduceMotion by remember { mutableStateOf(store.prefs.getBoolean("reduce_motion", false)) }
         var intro by remember { mutableStateOf(!store.prefs.getBoolean("intro", false)) }
         var goalMinutes by remember { mutableIntStateOf(store.prefs.getInt("goal", 120)) }
@@ -294,6 +304,7 @@ class MainActivity : ComponentActivity() {
         @OptIn(ExperimentalLayoutApi::class)
         val imeVisible = WindowInsets.isImeVisible
         val showChromeNav = !intro && !kidsLocked
+        var navOverflowExpanded by remember { mutableStateOf(false) }
         val navItems = listOf(
             stringResource(R.string.nav_modes) to Icons.Default.GridView,
             stringResource(R.string.nav_focus) to Icons.Default.Timer,
@@ -301,52 +312,124 @@ class MainActivity : ComponentActivity() {
             stringResource(R.string.nav_plan) to Icons.Default.CheckCircle,
             stringResource(R.string.nav_insights) to Icons.Default.BarChart
         )
-        val navTextStyle = MaterialTheme.typography.labelMedium.copy(
-            fontSize = if (density.fontScale >= 1.5f) 10.sp else 12.sp
-        )
+        val navTextStyle = MaterialTheme.typography.labelMedium
 
         StillFocusTheme(darkTheme = dark) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
-                val isWideScreen = maxWidth >= 600.dp
+                val layoutSpec = ResponsiveLayoutPolicy.evaluate(
+                    widthDp = maxWidth.value.toInt(),
+                    fontScale = density.fontScale
+                )
+                val isWideScreen = layoutSpec.useNavigationRail
                 Scaffold(
                 containerColor = MaterialTheme.colorScheme.background,
                 snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
                 bottomBar = {
                     if (showChromeNav && !isWideScreen && !imeVisible) {
-                        Column(Modifier.fillMaxWidth()) {
-                            HorizontalDivider(color = LocalFocusExtras.current.hairlineBorder, thickness = 1.dp)
-                            NavigationBar(
-                                containerColor = MaterialTheme.colorScheme.surface,
-                                tonalElevation = 0.dp
-                            ) {
-                                val navItemColors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                                    indicatorColor = LocalFocusExtras.current.matchaSoft,
-                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                navItems.forEachIndexed { idx, (label, icon) ->
-                                    NavigationBarItem(
-                                        selected = tab == idx,
-                                        onClick = {
-                                            if (idx == 4) {
-                                                insightsSubTab = 0
-                                            }
-                                            tab = idx
-                                        },
-                                        icon = { Icon(icon, contentDescription = label) },
-                                        label = {
-                                            Text(
-                                                text = label,
-                                                style = navTextStyle,
-                                                maxLines = 1,
-                                                softWrap = false,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        },
-                                        colors = navItemColors
+                        Box(Modifier.fillMaxWidth()) {
+                            Column(Modifier.fillMaxWidth()) {
+                                HorizontalDivider(color = LocalFocusExtras.current.hairlineBorder, thickness = 1.dp)
+                                NavigationBar(
+                                    containerColor = MaterialTheme.colorScheme.surface,
+                                    tonalElevation = 0.dp
+                                ) {
+                                    val navItemColors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                                        indicatorColor = LocalFocusExtras.current.matchaSoft,
+                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                    if (layoutSpec.useAdaptiveNavMenu) {
+                                        for (idx in 0..2) {
+                                            val (label, icon) = navItems[idx]
+                                            NavigationBarItem(
+                                                selected = tab == idx,
+                                                onClick = { tab = idx },
+                                                icon = { Icon(icon, contentDescription = label) },
+                                                label = {
+                                                    Text(
+                                                        text = label,
+                                                        style = navTextStyle,
+                                                        maxLines = 1,
+                                                        softWrap = false
+                                                    )
+                                                },
+                                                colors = navItemColors
+                                            )
+                                        }
+                                        val moreLabel = stringResource(R.string.nav_more)
+                                        NavigationBarItem(
+                                            selected = tab == 3 || tab == 4,
+                                            onClick = { navOverflowExpanded = true },
+                                            icon = {
+                                                Icon(
+                                                    Icons.Default.MoreHoriz,
+                                                    contentDescription = stringResource(R.string.nav_menu_desc)
+                                                )
+                                            },
+                                            label = {
+                                                Text(
+                                                    text = moreLabel,
+                                                    style = navTextStyle,
+                                                    maxLines = 1,
+                                                    softWrap = false
+                                                )
+                                            },
+                                            colors = navItemColors
+                                        )
+                                    } else {
+                                        navItems.forEachIndexed { idx, (label, icon) ->
+                                            NavigationBarItem(
+                                                selected = tab == idx,
+                                                onClick = {
+                                                    if (idx == 4) {
+                                                        insightsSubTab = 0
+                                                    }
+                                                    tab = idx
+                                                },
+                                                icon = { Icon(icon, contentDescription = label) },
+                                                label = {
+                                                    Text(
+                                                        text = label,
+                                                        style = navTextStyle,
+                                                        maxLines = 1,
+                                                        softWrap = false,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                },
+                                                colors = navItemColors
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            if (layoutSpec.useAdaptiveNavMenu) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(end = 12.dp)
+                                ) {
+                                    DropdownMenu(
+                                        expanded = navOverflowExpanded,
+                                        onDismissRequest = { navOverflowExpanded = false }
+                                    ) {
+                                        for (idx in 3..4) {
+                                            val (destLabel, destIcon) = navItems[idx]
+                                            DropdownMenuItem(
+                                                leadingIcon = { Icon(destIcon, contentDescription = null) },
+                                                trailingIcon = if (tab == idx) {
+                                                    { Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
+                                                } else null,
+                                                text = { Text(destLabel) },
+                                                onClick = {
+                                                    navOverflowExpanded = false
+                                                    if (idx == 4) insightsSubTab = 0
+                                                    tab = idx
+                                                }
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -383,8 +466,8 @@ class MainActivity : ComponentActivity() {
                                         Text(
                                             text = label,
                                             style = navTextStyle,
-                                            maxLines = 1,
-                                            softWrap = false,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     },
@@ -690,12 +773,12 @@ class MainActivity : ComponentActivity() {
                                     snap = snap,
                                     money = money,
                                     parentAuth = parentAuth,
-                                    dark = dark,
+                                    appearanceMode = appearanceMode,
                                     reduceMotion = reduceMotion,
                                     goalMinutes = goalMinutes,
-                                    onDarkChange = {
-                                        dark = it
-                                        store.setPrefBooleanAsync("dark", it)
+                                    onAppearanceChange = { mode ->
+                                        appearanceMode = mode
+                                        store.setAppearanceModeAsync(mode)
                                     },
                                     onReduceMotionChange = {
                                         reduceMotion = it

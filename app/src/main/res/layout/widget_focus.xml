@@ -18,7 +18,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/app_name"
-            android:textColor="#204A39"
+            android:textColor="@color/widget_brand_text"
             android:textSize="12sp"
             android:textStyle="bold" />
 
@@ -28,7 +28,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:text="@string/focus_headline_idle"
-            android:textColor="#203C30"
+            android:textColor="@color/widget_summary_text"
             android:textSize="14sp"
             android:textStyle="bold" />
 
@@ -37,7 +37,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:textColor="#204A39"
+            android:textColor="@color/widget_chrono_text"
             android:textSize="16sp"
             android:textStyle="bold"
             android:visibility="gone" />

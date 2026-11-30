@@ -40,6 +40,8 @@
     <!-- Navigation -->
     <string name="nav_focus">फ़ोकस</string>
     <string name="nav_plan">योजना</string>
+    <string name="nav_more">अधिक</string>
+    <string name="nav_menu_desc">योजना और प्रगति मेनू</string>
     <string name="space_focus">आपका स्थान</string>
     <string name="space_more">प्राथमिकताएँ</string>
 
@@ -240,7 +242,10 @@
     <string name="access_copied">कोड क्लिपबोर्ड पर कॉपी हो गया</string>
     <string name="access_input_hint">मौजूदा 64-अक्षर कोड पेस्ट करें</string>
     <string name="access_restore_btn">कोड पुनर्स्थापित करें</string>
-    <string name="pref_dark_theme">डार्क थीम</string>
+    <string name="pref_appearance_mode">रूप-रंग</string>
+    <string name="appearance_system">सिस्टम</string>
+    <string name="appearance_light">लाइट सैंक्चुअरी</string>
+    <string name="appearance_dark">डार्क कैनोपी</string>
     <string name="pref_language">भाषा</string>
     <string name="lang_system">सिस्टम डिफ़ॉल्ट</string>
     <string name="lang_en">English</string>

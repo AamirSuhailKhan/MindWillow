@@ -23,6 +23,8 @@ import android.view.accessibility.AccessibilityWindowInfo
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.net.toUri
+import com.stillfocus.core.ActiveModeClock
+import com.stillfocus.core.AppearanceMode
 import com.stillfocus.core.BlockAction
 import com.stillfocus.core.BROWSER_URL_VIEW_IDS
 import com.stillfocus.core.BrowserObservationResult
@@ -91,6 +93,7 @@ class FocusAccessibility : AccessibilityService() {
 
     private var lastContentScanMs = 0L
     private val browserTracker = BrowserSessionTracker(hiddenToolbarCacheTtlMs = BROWSER_HOST_CACHE_MS)
+    private var lastAttachedOverlayDark: Boolean? = null
     private var screenInteractive = true
 
     private val pulse = object : Runnable {
@@ -491,6 +494,7 @@ class FocusAccessibility : AccessibilityService() {
         val decision = ModePolicyEngine.evaluate(policyCtx)
         val uiCtx = LocaleHelper.wrapContext(this)
         val currentLang = store.prefs.getString("lang", LocaleHelper.LANG_SYSTEM).orEmpty()
+        val isDarkOverlay = isDarkOverlayTheme(uiCtx)
 
         if (decision.action == BlockAction.ALLOW) {
             removeOverlayOnly()
@@ -507,7 +511,7 @@ class FocusAccessibility : AccessibilityService() {
             modeName = decision.modeName,
             strict = decision.strict,
             enforceWithoutEmergency = decision.enforceWithoutEmergency,
-            langTag = currentLang
+            langTag = "$currentLang|dark=$isDarkOverlay"
         )
         val remainingMs = decision.remainingMs ?: legacySession?.remaining(this)
         val remainingLabel = remainingMs?.let {
@@ -531,7 +535,7 @@ class FocusAccessibility : AccessibilityService() {
             }
             is OverlayActionDirective.UpdateContentInPlace -> {
                 val existing = overlayHandles
-                if (existing != null) {
+                if (existing != null && lastAttachedOverlayDark == isDarkOverlay) {
                     val appLabel = resolveAppLabel(pkg)
                     val reason = localizedReasonFor(uiCtx, decision)
                     BlockingOverlay.updateDecisionInPlace(
@@ -544,13 +548,18 @@ class FocusAccessibility : AccessibilityService() {
                     )
                     overlayController.onOverlayAttached(directive.key, directive.remainingText)
                 } else {
-                    attachOverlayForDirective(uiCtx, pkg, decision, newKey, remainingLabel, nowElapsed)
+                    attachOverlayForDirective(uiCtx, pkg, decision, newKey, remainingLabel, nowElapsed, isDarkOverlay)
                 }
             }
             is OverlayActionDirective.ShowNew -> {
-                attachOverlayForDirective(uiCtx, pkg, decision, directive.key, directive.remainingText, nowElapsed)
+                attachOverlayForDirective(uiCtx, pkg, decision, directive.key, directive.remainingText, nowElapsed, isDarkOverlay)
             }
         }
+    }
+
+    private fun isDarkOverlayTheme(ctx: Context): Boolean {
+        val systemDark = (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        return AppearanceMode.resolveEffectiveDark(store.appearanceMode(), systemDark)
     }
 
     private fun attachOverlayForDirective(
@@ -559,12 +568,14 @@ class FocusAccessibility : AccessibilityService() {
         decision: PolicyDecision,
         key: OverlayRestrictionKey,
         remainingLabel: String?,
-        nowElapsed: Long
+        nowElapsed: Long,
+        darkTheme: Boolean
     ) {
+        lastAttachedOverlayDark = darkTheme
         when (decision.action) {
-            BlockAction.MINDFUL_PAUSE -> showMindfulPauseOverlay(uiCtx, pkg, key, nowElapsed)
-            BlockAction.KIDS_YOUTUBE_REDIRECT -> showKidsYouTubeOverlay(uiCtx, pkg, key)
-            else -> showDecisionOverlay(uiCtx, pkg, decision, key, remainingLabel)
+            BlockAction.MINDFUL_PAUSE -> showMindfulPauseOverlay(uiCtx, pkg, key, nowElapsed, darkTheme)
+            BlockAction.KIDS_YOUTUBE_REDIRECT -> showKidsYouTubeOverlay(uiCtx, pkg, key, darkTheme)
+            else -> showDecisionOverlay(uiCtx, pkg, decision, key, remainingLabel, darkTheme)
         }
     }
 
@@ -761,7 +772,8 @@ class FocusAccessibility : AccessibilityService() {
         pkg: String,
         decision: PolicyDecision,
         key: OverlayRestrictionKey,
-        remainingLabel: String?
+        remainingLabel: String?,
+        darkTheme: Boolean
     ) {
         removeOverlayOnly()
         val reason = localizedReasonFor(uiCtx, decision)
@@ -774,6 +786,7 @@ class FocusAccessibility : AccessibilityService() {
             remainingText = remainingLabel,
             showEmergency = !decision.enforceWithoutEmergency,
             reduceMotion = isReducedMotion(),
+            darkTheme = darkTheme,
             onReturnHome = {
                 bypassUntilByPkg[pkg] = SystemClock.elapsedRealtime() + HOME_BYPASS_MS
                 removeOverlayOnly()
@@ -798,13 +811,14 @@ class FocusAccessibility : AccessibilityService() {
         attachOverlay(handles, key, remainingLabel)
     }
 
-    private fun showKidsYouTubeOverlay(uiCtx: Context, pkg: String, key: OverlayRestrictionKey) {
+    private fun showKidsYouTubeOverlay(uiCtx: Context, pkg: String, key: OverlayRestrictionKey, darkTheme: Boolean) {
         removeOverlayOnly()
         val launchYtKids = packageManager.getLaunchIntentForPackage(YOUTUBE_KIDS_PKG)
         val handles = BlockingOverlay.buildKidsYouTubeRedirect(
             context = uiCtx,
             ytKidsInstalled = launchYtKids != null,
             reduceMotion = isReducedMotion(),
+            darkTheme = darkTheme,
             onOpenYouTubeKids = {
                 removeOverlayOnly()
                 val intent = launchYtKids?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -834,7 +848,8 @@ class FocusAccessibility : AccessibilityService() {
         uiCtx: Context,
         pkg: String,
         key: OverlayRestrictionKey,
-        nowElapsed: Long
+        nowElapsed: Long,
+        darkTheme: Boolean
     ) {
         removeOverlayOnly()
         val deadlineElapsed = overlayController.getOrInitMindfulDeadline(pkg, nowElapsed, MINDFUL_PAUSE_DURATION_MS)
@@ -845,6 +860,7 @@ class FocusAccessibility : AccessibilityService() {
             appName = appLabel,
             deadlineElapsedMs = deadlineElapsed,
             reduceMotion = isReducedMotion(),
+            darkTheme = darkTheme,
             onReturnHome = {
                 bypassUntilByPkg[pkg] = SystemClock.elapsedRealtime() + HOME_BYPASS_MS
                 overlayController.clearMindfulCountdown()

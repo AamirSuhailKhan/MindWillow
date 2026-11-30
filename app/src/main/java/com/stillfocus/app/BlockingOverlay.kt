@@ -116,6 +116,7 @@ object BlockingOverlay {
         remainingText: String?,
         showEmergency: Boolean = true,
         reduceMotion: Boolean = false,
+        darkTheme: Boolean = false,
         onReturnHome: () -> Unit,
         onEmergency: () -> Unit,
         onOpenSettings: () -> Unit
@@ -123,47 +124,62 @@ object BlockingOverlay {
         val dp = context.resources.displayMetrics.density
         fun px(v: Int): Int = (v * dp).toInt()
 
-        val root = createRootContainer(context, ::px, onReturnHome)
+        val cardBg = if (darkTheme) "#16241D" else "#F8F7F2"
+        val cardStroke = if (darkTheme) "#2B3E33" else "#DDE0D5"
+        val brandInk = if (darkTheme) "#8FC7A2" else "#204A39"
+        val titleInk = if (darkTheme) "#EAF1EA" else "#203C30"
+        val bodyInk = if (darkTheme) "#B8C7BC" else "#5D6E62"
+        val haloFill = if (darkTheme) "#338FC7A2" else "#55C5D8B3"
+        val primaryBg = if (darkTheme) "#8FC7A2" else "#204A39"
+        val primaryFg = if (darkTheme) "#0B2A1C".toColorInt() else Color.WHITE
+        val secondaryBg = if (darkTheme) "#203229" else "#EFEFE8"
+        val secondaryStroke = if (darkTheme) "#2B3E33" else "#D6DACD"
+        val emergencyStroke = if (darkTheme) "#3D5547" else "#C8D0C2"
+
+        val root = createRootContainer(context, ::px, darkTheme, onReturnHome)
         val scroll = createScrollContainer(context)
-        val card = createCard(context, ::px)
+        val card = createCard(context, ::px, bgHex = cardBg, strokeHex = cardStroke)
 
         val (halo, haloAnimator) = createBreathingHalo(
             context = context,
             px = ::px,
             sizeDp = 64,
             durationMs = 2400L,
-            reduceMotion = reduceMotion
+            reduceMotion = reduceMotion,
+            fillHex = haloFill,
+            strokeHex = brandInk,
+            iconTintHex = brandInk
         )
         card.addView(halo)
 
-        card.addView(createLabel(context, ::px, context.getString(R.string.overlay_brand), 12f, "#204A39", bold = true))
-        card.addView(createLabel(context, ::px, context.getString(R.string.overlay_headline), 25f, "#203C30", topMarginDp = 8, bold = true))
+        card.addView(createLabel(context, ::px, context.getString(R.string.overlay_brand), 12f, brandInk, bold = true))
+        card.addView(createLabel(context, ::px, context.getString(R.string.overlay_headline), 25f, titleInk, topMarginDp = 8, bold = true))
 
         val appReasonView = createLabel(
             context,
             ::px,
             if (appName.isNotBlank()) "$appName \u00B7 $reasonText" else reasonText,
             15f,
-            "#204A39",
+            brandInk,
             topMarginDp = 8,
             bold = true
         )
         card.addView(appReasonView)
 
-        val remainingView = createLabel(context, ::px, remainingText.orEmpty(), 14f, "#204A39", topMarginDp = 6, bold = true).apply {
+        val remainingView = createLabel(context, ::px, remainingText.orEmpty(), 14f, brandInk, topMarginDp = 6, bold = true).apply {
             visibility = if (remainingText.isNullOrBlank()) View.GONE else View.VISIBLE
         }
         card.addView(remainingView)
-        card.addView(createLabel(context, ::px, context.getString(R.string.overlay_sanctuary_quote), 14f, "#203C30", topMarginDp = 10, bold = true))
-        card.addView(createLabel(context, ::px, context.getString(R.string.overlay_subhead), 13f, "#5D6E62", topMarginDp = 4))
+        card.addView(createLabel(context, ::px, context.getString(R.string.overlay_sanctuary_quote), 14f, titleInk, topMarginDp = 10, bold = true))
+        card.addView(createLabel(context, ::px, context.getString(R.string.overlay_subhead), 13f, bodyInk, topMarginDp = 4))
 
         card.addView(
             styledButton(
                 context = context,
                 px = ::px,
                 label = context.getString(R.string.overlay_return_home),
-                bgHex = "#204A39",
-                textColor = Color.WHITE,
+                bgHex = primaryBg,
+                textColor = primaryFg,
                 cornerDp = 28,
                 topDp = 22,
                 onClick = onReturnHome
@@ -174,9 +190,9 @@ object BlockingOverlay {
             px = ::px,
             label = if (showEmergency) context.getString(R.string.overlay_open_settings)
             else context.getString(R.string.overlay_open_parent_area),
-            bgHex = "#EFEFE8",
-            textColor = "#203C30".toColorInt(),
-            strokeHex = "#D6DACD",
+            bgHex = secondaryBg,
+            textColor = titleInk.toColorInt(),
+            strokeHex = secondaryStroke,
             cornerDp = 18,
             topDp = 10,
             onClick = onOpenSettings
@@ -188,8 +204,8 @@ object BlockingOverlay {
             px = ::px,
             label = context.getString(R.string.overlay_emergency),
             bgHex = "#00000000",
-            textColor = "#5D6E62".toColorInt(),
-            strokeHex = "#C8D0C2",
+            textColor = bodyInk.toColorInt(),
+            strokeHex = emergencyStroke,
             cornerDp = 18,
             topDp = 10,
             onClick = onEmergency
@@ -233,6 +249,7 @@ object BlockingOverlay {
         context: Context,
         ytKidsInstalled: Boolean,
         reduceMotion: Boolean = false,
+        darkTheme: Boolean = false,
         onOpenYouTubeKids: () -> Unit,
         onOpenParentArea: () -> Unit,
         onReturnHome: () -> Unit
@@ -240,9 +257,19 @@ object BlockingOverlay {
         val dp = context.resources.displayMetrics.density
         fun px(v: Int): Int = (v * dp).toInt()
 
-        val root = createRootContainer(context, ::px, onReturnHome)
+        val cardBg = if (darkTheme) "#16241D" else "#F8F7F2"
+        val cardStroke = if (darkTheme) "#2D4E5A" else "#BFD7DF"
+        val skyInk = if (darkTheme) "#CBE9F2" else "#193844"
+        val subInk = if (darkTheme) "#A8C6CF" else "#35535E"
+        val noteInk = if (darkTheme) "#B8C7BC" else "#5D6E62"
+        val haloFill = if (darkTheme) "#44284B57" else "#66D2E5EB"
+        val primaryBg = if (darkTheme) "#8FC7A2" else "#204A39"
+        val primaryFg = if (darkTheme) "#0B2A1C".toColorInt() else Color.WHITE
+        val secBg = if (darkTheme) "#18323B" else "#D2E5EB"
+
+        val root = createRootContainer(context, ::px, darkTheme, onReturnHome)
         val scroll = createScrollContainer(context)
-        val card = createCard(context, ::px, bgHex = "#F8F7F2", strokeHex = "#BFD7DF")
+        val card = createCard(context, ::px, bgHex = cardBg, strokeHex = cardStroke)
 
         val (halo, haloAnimator) = createBreathingHalo(
             context = context,
@@ -250,16 +277,16 @@ object BlockingOverlay {
             sizeDp = 68,
             durationMs = 2600L,
             reduceMotion = reduceMotion,
-            fillHex = "#66D2E5EB",
-            strokeHex = "#193844",
-            iconTintHex = "#193844"
+            fillHex = haloFill,
+            strokeHex = skyInk,
+            iconTintHex = skyInk
         )
         card.addView(halo)
 
-        card.addView(createLabel(context, ::px, context.getString(R.string.overlay_brand), 12f, "#193844", bold = true))
-        card.addView(createLabel(context, ::px, context.getString(R.string.kids_yt_redirect_title), 24f, "#193844", topMarginDp = 8, bold = true))
-        card.addView(createLabel(context, ::px, context.getString(R.string.kids_yt_redirect_desc), 15f, "#35535E", topMarginDp = 10))
-        val noteView = createLabel(context, ::px, context.getString(R.string.kids_yt_disclaimer_short), 12f, "#5D6E62", topMarginDp = 8)
+        card.addView(createLabel(context, ::px, context.getString(R.string.overlay_brand), 12f, skyInk, bold = true))
+        card.addView(createLabel(context, ::px, context.getString(R.string.kids_yt_redirect_title), 24f, skyInk, topMarginDp = 8, bold = true))
+        card.addView(createLabel(context, ::px, context.getString(R.string.kids_yt_redirect_desc), 15f, subInk, topMarginDp = 10))
+        val noteView = createLabel(context, ::px, context.getString(R.string.kids_yt_disclaimer_short), 12f, noteInk, topMarginDp = 8)
         card.addView(noteView)
 
         card.addView(
@@ -267,8 +294,8 @@ object BlockingOverlay {
                 context = context,
                 px = ::px,
                 label = if (ytKidsInstalled) context.getString(R.string.kids_open_yt_kids) else context.getString(R.string.kids_install_yt_kids),
-                bgHex = "#204A39",
-                textColor = Color.WHITE,
+                bgHex = primaryBg,
+                textColor = primaryFg,
                 cornerDp = 28,
                 topDp = 22,
                 onClick = onOpenYouTubeKids
@@ -279,9 +306,9 @@ object BlockingOverlay {
                 context = context,
                 px = ::px,
                 label = context.getString(R.string.overlay_return_home),
-                bgHex = "#D2E5EB",
-                textColor = "#193844".toColorInt(),
-                strokeHex = "#B7D1DA",
+                bgHex = secBg,
+                textColor = skyInk.toColorInt(),
+                strokeHex = cardStroke,
                 cornerDp = 18,
                 topDp = 10,
                 onClick = onReturnHome
@@ -293,8 +320,8 @@ object BlockingOverlay {
                 px = ::px,
                 label = context.getString(R.string.overlay_open_parent_area),
                 bgHex = "#00000000",
-                textColor = "#193844".toColorInt(),
-                strokeHex = "#B7D1DA",
+                textColor = skyInk.toColorInt(),
+                strokeHex = cardStroke,
                 cornerDp = 18,
                 topDp = 10,
                 onClick = onOpenParentArea
@@ -311,15 +338,28 @@ object BlockingOverlay {
         appName: String,
         deadlineElapsedMs: Long,
         reduceMotion: Boolean = false,
+        darkTheme: Boolean = false,
         onReturnHome: () -> Unit,
         onContinue: () -> Unit
     ): OverlayHandles {
         val dp = context.resources.displayMetrics.density
         fun px(v: Int): Int = (v * dp).toInt()
 
-        val root = createRootContainer(context, ::px, onReturnHome)
+        val cardBg = if (darkTheme) "#16241D" else "#F8F7F2"
+        val cardStroke = if (darkTheme) "#524129" else "#E4D3B5"
+        val amberInk = if (darkTheme) "#F5DBB6" else "#946421"
+        val titleInk = if (darkTheme) "#EAF1EA" else "#203C30"
+        val bodyInk = if (darkTheme) "#B8C7BC" else "#5D6E62"
+        val haloFill = if (darkTheme) "#55322618" else "#66E9CA9C"
+        val primaryBg = if (darkTheme) "#8FC7A2" else "#204A39"
+        val primaryFg = if (darkTheme) "#0B2A1C".toColorInt() else Color.WHITE
+        val secBg = if (darkTheme) "#203229" else "#EFEFE8"
+        val secDisabledInk = if (darkTheme) "#85968B" else "#7B877E"
+        val secStroke = if (darkTheme) "#2B3E33" else "#D6DACD"
+
+        val root = createRootContainer(context, ::px, darkTheme, onReturnHome)
         val scroll = createScrollContainer(context)
-        val card = createCard(context, ::px, bgHex = "#F8F7F2", strokeHex = "#E4D3B5")
+        val card = createCard(context, ::px, bgHex = cardBg, strokeHex = cardStroke)
 
         val (halo, haloAnimator) = createBreathingHalo(
             context = context,
@@ -327,16 +367,16 @@ object BlockingOverlay {
             sizeDp = 84,
             durationMs = 2500L,
             reduceMotion = reduceMotion,
-            fillHex = "#66E9CA9C",
-            strokeHex = "#946421",
-            iconTintHex = "#3E290D"
+            fillHex = haloFill,
+            strokeHex = amberInk,
+            iconTintHex = amberInk
         )
         card.addView(halo)
 
         val displayApp = appName.ifBlank { context.getString(R.string.app_name) }
-        card.addView(createLabel(context, ::px, context.getString(R.string.overlay_brand), 12f, "#946421", bold = true))
-        card.addView(createLabel(context, ::px, context.getString(R.string.pause_headline), 25f, "#203C30", topMarginDp = 8, bold = true))
-        card.addView(createLabel(context, ::px, context.getString(R.string.pause_subhead_fmt, displayApp), 15f, "#5D6E62", topMarginDp = 8))
+        card.addView(createLabel(context, ::px, context.getString(R.string.overlay_brand), 12f, amberInk, bold = true))
+        card.addView(createLabel(context, ::px, context.getString(R.string.pause_headline), 25f, titleInk, topMarginDp = 8, bold = true))
+        card.addView(createLabel(context, ::px, context.getString(R.string.pause_subhead_fmt, displayApp), 15f, bodyInk, topMarginDp = 8))
 
         fun initialSecs(): Int = ((deadlineElapsedMs - SystemClock.elapsedRealtime() + 999L) / 1000L).toInt().coerceIn(0, 5)
         val countdownView = createLabel(
@@ -344,7 +384,7 @@ object BlockingOverlay {
             ::px,
             context.getString(R.string.pause_countdown_fmt, initialSecs().coerceAtLeast(1)),
             16f,
-            "#946421",
+            amberInk,
             topMarginDp = 10,
             bold = true
         )
@@ -355,8 +395,8 @@ object BlockingOverlay {
                 context = context,
                 px = ::px,
                 label = context.getString(R.string.overlay_return_home),
-                bgHex = "#204A39",
-                textColor = Color.WHITE,
+                bgHex = primaryBg,
+                textColor = primaryFg,
                 cornerDp = 28,
                 topDp = 22,
                 onClick = onReturnHome
@@ -367,9 +407,9 @@ object BlockingOverlay {
             context = context,
             px = ::px,
             label = context.getString(R.string.pause_continue_btn),
-            bgHex = "#EFEFE8",
-            textColor = "#7B877E".toColorInt(),
-            strokeHex = "#D6DACD",
+            bgHex = secBg,
+            textColor = secDisabledInk.toColorInt(),
+            strokeHex = secStroke,
             cornerDp = 18,
             topDp = 10,
             onClick = onContinue
@@ -383,12 +423,12 @@ object BlockingOverlay {
                 countdownView.text = context.getString(R.string.pause_countdown_fmt, secs)
                 continueBtn.isEnabled = false
                 continueBtn.alpha = 0.65f
-                continueBtn.setTextColor("#7B877E".toColorInt())
+                continueBtn.setTextColor(secDisabledInk.toColorInt())
             } else {
                 countdownView.visibility = View.GONE
                 continueBtn.isEnabled = true
                 continueBtn.alpha = 1f
-                continueBtn.setTextColor("#203C30".toColorInt())
+                continueBtn.setTextColor(titleInk.toColorInt())
             }
         }
         applyPauseTick()
@@ -465,12 +505,12 @@ object BlockingOverlay {
         return FloatingPillHandles(container, labelView, hideButton)
     }
 
-    private fun createRootContainer(context: Context, px: (Int) -> Int, onBack: () -> Unit): LinearLayout =
+    private fun createRootContainer(context: Context, px: (Int) -> Int, darkTheme: Boolean, onBack: () -> Unit): LinearLayout =
         LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(px(20), px(28), px(20), px(28))
-            setBackgroundColor("#E8172E24".toColorInt())
+            setBackgroundColor((if (darkTheme) "#EC09110D" else "#E8172E24").toColorInt())
             isFocusableInTouchMode = true
             requestFocus()
             setOnKeyListener { _, keyCode, event ->
