@@ -1,0 +1,228 @@
+﻿
+11-30 12:48:44.939  3528  3568 I Usf_ThermalService/ThermalEngine: [tran_thermal_engine] event=updateBoardTemperature, 
+op=apply, vtShell=false, temp=41.81C, level=41, scene=defaultScene, fgPkg=com.stillfocus.app, 
+fgAct=com.stillfocus.app.MainActivity, screenOn=true, backlight=247, multiWin=false, gameMode=0, gameFuncMode=1, 
+curFps=0, touch=false, limits{cpu=0,cluster0=1800000,cluster1=2200000,cluster2=0,gpu=0,isoCpu=0,brightness=0,refreshRat
+e=0,limitFps=0,charge=0,modem=0,camera=0,torch=0,flash=0,wifi=0,hotspot=0,bt=0,volume=0,hbm=0,bgProcess=0}
+11-30 12:48:44.988  2134  2134 I BufferQueueProducer: 
+[com.stillfocus.app/com.stillfocus.app.MainActivity#112198](this:0xb40000731187b170,id:-1,api:0,p:-1,c:2134) 
+queueBuffer: fps=1.01 dur=1985.94 max=1001.08 min=984.86
+11-30 12:48:45.515 30204 30204 I AndroidRuntime: Using default boot image
+11-30 12:48:45.515 30204 30204 I AndroidRuntime: Leaving lock profiling enabled
+11-30 12:48:45.928  2765  2866 I PowerHalWrapper: amsBoostNotify pid:18503,activity:com.stillfocus.app.MainActivity, 
+package:com.stillfocus.app, mProcessCreatePackcom.JindoBlu.FourPlayers 
+11-30 12:48:45.929  2765  2866 I ScnModule: [GameDetection] requestedPermissions1/1:: com.stillfocus.app:: 
+[android.permission.INTERNET, android.permission.ACCESS_NETWORK_STATE, android.permission.ACCESS_NOTIFICATION_POLICY, 
+android.permission.USE_BIOMETRIC, android.permission.RECEIVE_BOOT_COMPLETED, android.permission.POST_NOTIFICATIONS, 
+android.permission.SCHEDULE_EXACT_ALARM, android.permission.FOREGROUND_SERVICE, 
+android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK, android.permission.PACKAGE_USAGE_STATS, 
+com.android.vending.BILLING, com.stillfocus.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION] 
+11-30 12:48:45.929  2765  2866 I ScnModule: [GameDetection] numOfPermissiom:: com.stillfocus.app:: 12 
+11-30 12:48:45.929  2765  2866 I ScnModule: [GameDetection] inputPermissions:: com.stillfocus.app:: [0.0, 0.0, 0.0, 
+0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 
+1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 
+0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 
+0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 
+0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 
+0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 
+0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 
+0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 
+0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] 
+11-30 12:48:45.929  2765  2866 I ScnModule: [GameDetection] inputGameFeature:: com.stillfocus.app:: [-1.2728753, 0.0, 
+0.0, 0.0] 
+11-30 12:48:45.929  2765  2866 I ScnModule: [GameDetection] GamePredictor:: com.stillfocus.app:: 
+nonGame:13.9007,isGame:-15.5086 
+11-30 12:48:45.929  2765  2866 I mtkpower_client: [PowerHal_Wrap_notifyAppState] 
+com.stillfocus.app/com.stillfocus.app.MainActivity pid=18503 activityId:159971322 state:0
+11-30 12:48:45.929  2071  2071 I vendor.mediatek.hardware.mtkpower_applist-service.mediatek: packName: 
+com.stillfocus.app actName: com.stillfocus.app.MainActivity pid: 18503 uid: 10116 state: 0
+11-30 12:48:45.929  2071  2071 I MTK_APPList: [notifyAPPstate] com.stillfocus.app/com.stillfocus.app.MainActivity, 
+pid=18503, uid=10116, state:PAUSED, fps:-1, win:0
+11-30 12:48:45.931  2765  2866 I PowerHalWrapper: <amsBoostResume> last:com.stillfocus.app, 
+next:com.JindoBlu.FourPlayershasATProcess:true 
+11-30 12:48:45.937  2765  4942 W WindowManager: Changing focus from Window{88f6951 u0 
+com.stillfocus.app/com.stillfocus.app.MainActivity} to null displayId=0 
+Callers=com.android.server.wm.RootWindowContainer.updateFocusedWindowLocked:532 
+com.android.server.wm.WindowManagerService.updateFocusedWindowLocked:7157 
+com.android.server.wm.ActivityTaskManagerService.setLastResumedActivityUncheckLocked:5804 
+com.android.server.wm.ActivityTaskSupervisor.updateTopResumedActivityIfNeeded:2579 
+11-30 12:48:45.937  2765  6226 I HS/TranUsfAppState: APP_SWITCH uid:10001 pkgName:com.JindoBlu.FourPlayers 
+prevUid:10116 prevPkgName:com.stillfocus.app
+11-30 12:48:45.943  2765  4942 I Transition:  syncId = -1, mSyncId = 5699, recentAnim = false, wc = 
+ActivityRecord{159971322 u0 com.stillfocus.app/.MainActivity t2736},wc.requestVisible = true, wc.visible = true
+11-30 12:48:45.948  2071  2071 I MTK_APPList: [notifyAPPstate] pc:0, com.stillfocus.app => com.JindoBlu.FourPlayers
+11-30 12:48:45.950  2071  2071 I MTK_APPList: [notifyAPPstate] act com.stillfocus.app.MainActivity => 
+com.unity3d.player.UnityPlayerActivity
+11-30 12:48:45.973  2134  3382 I SurfaceFlinger: onHandleDestroyed: layerId=112225, name=SnapshotStartingWindow for 
+taskId=2737 - task-snapshot-surface#112225
+11-30 12:48:45.976  2765  2879 I ITranUsageStatsService: reportEvent, pid = 10603, component = 
+ComponentInfo{com.stillfocus.app/com.stillfocus.app.MainActivity}, userId = 0, eventType = 2, instanceId = 193087709, 
+taskRoot = ComponentInfo{com.stillfocus.app/com.stillfocus.app.MainActivity}
+11-30 12:48:45.977  5515  6097 I SimpleEventAdapt: onActivityEvent get com.stillfocus.app, 
+com.stillfocus.app.MainActivity,false
+11-30 12:48:45.978  2765  2880 I TransitionHelper: updateFlagsFromDynamicIslandToWindow pkgName = com.stillfocus.app 
+flagsArr[0] = 0
+11-30 12:48:45.985  5515 29883 I Kolun_AI.SystemEventSubscribe: [16.03.00.021] onPublishData {"type":"activity_event","
+time":1796023125978,"data":"{\"className\":\"com.stillfocus.app.MainActivity\",\"isResumed\":false,\"packageName\":\"co
+m.stillfocus.app\"}","provider":"dc","user_id":0}
+11-30 12:48:45.993 10603 10603 I TAB.AppPredictManager: onBusEvent com.stillfocus.app false
+11-30 12:48:45.997  5515  6097 I SimpleEventAdapt: onAppForegroundEvent get com.stillfocus.app, false
+11-30 12:48:46.000 30204 30204 I AndroidRuntime: VM exiting with result code 0.
+11-30 12:48:46.012  5515 29883 I Kolun_AI.SystemEventSubscribe: [16.03.00.021] onPublishData {"type":"app_foreground","
+time":1796023126011,"data":"{\"isForeground\":false,\"packageName\":\"com.stillfocus.app\"}","provider":"dc","user_id":
+0}
+11-30 12:48:46.012  5515 29883 I Kolun_AI.SystemEventSubscribeheh: [16.03.00.021]SimpleEventBus post event 
+AppForegroundEvent{mPackageName='com.stillfocus.app', mIsForeground=false} 1796023126011
+11-30 12:48:46.013  5515  6001 I Kolun_AI.SceneIdentify: [16.03.00.021]onBusEvent AppForegroundEvent   
+com.stillfocus.app, false, SceneIdentify
+11-30 12:48:46.013  5515  6001 I Kolun_AI.SceneIdentify: [16.03.00.021]checkShortVideo com.stillfocus.app false 
+11-30 12:48:46.013  5515  6001 I Kolun_AI.SceneIdentify: [16.03.00.021]checkGameOut  com.stillfocus.app, 
+11-30 12:48:46.013  5515  6001 I Kolun_AI.SceneIdentify: [16.03.00.021]checkSocialOut  com.stillfocus.app, 
+11-30 12:48:46.041  3877  4523 I Dy(260902)_IslandPluginService: onStateChange 
+isFullscreen=true,userId=0,isExpanded=false, 
+barState=0,isHeadsUpPinned=false,isScreenON=true,currentVisibleProcess=[com.stillfocus.app]
+11-30 12:48:46.041  3877  4523 I Dy(260902)_StatusDataDispatcher: processList:[com.stillfocus.app], 
+newList=[com.stillfocus.app]
+11-30 12:48:46.078  2134  3382 I SurfaceFlinger: onHandleDestroyed: layerId=112217, name=Surface(name=a09e71c 
+StatusBar)/@0x2f1095 - animation-leash of insets_animation#112217
+11-30 12:48:46.078  2134  3382 I SurfaceFlinger: onHandleDestroyed: layerId=112218, name=Surface(name=efd9449 
+Taskbar)/@0x1023f5e - animation-leash of insets_animation#112218
+11-30 12:48:46.088  2134  2134 I SurfaceFlinger: onHandleDestroyed: layerId=112164, name=[Gesture Monitor] 
+swipe-up#112164
+11-30 12:48:46.102  2765  2961 I WindowManager: from lastthunderback to other, hide inset, so reset insettarget ime 
+state lastInThunderback: false currentInThunderback: false lastImeInputTarget: Window{88f6951 u0 
+com.stillfocus.app/com.stillfocus.app.MainActivity} mImeInputTarget: Window{3aa68f0 u0 
+com.JindoBlu.FourPlayers/com.unity3d.player.UnityPlayerActivity}
+11-30 12:48:46.139  2134  3382 I SurfaceFlinger: onHandleDestroyed: layerId=112220, name=Surface(name=db04c3f 
+InputMethod)/@0xce74255 - animation-leash of insets_animation#112220
+11-30 12:48:46.172  5792  6888 I TurboSceneManager: handlerTurboStart  currentPackage = com.stillfocus.app  pkgName = 
+com.JindoBlu.FourPlayers  className = com.unity3d.player.UnityPlayerActivity
+11-30 12:48:46.222  2134  2134 I SurfaceFlinger: onHandleDestroyed: layerId=112202, name=WindowToken{2f58b40 type=2024 
+android.os.BinderProxy@f6b56c3}#112202
+11-30 12:48:46.222  2134  2134 I SurfaceFlinger: onHandleDestroyed: layerId=112203, name=679fa79 
+SmartPanel_handleView#112203
+11-30 12:48:46.222  2134  2134 I SurfaceFlinger: onHandleDestroyed: layerId=112204, name=SmartPanel_handleView#112204
+11-30 12:48:46.293  2765  2879 I PowerHalWrapper: amsBoostNotify pid:18503,activity:com.stillfocus.app.MainActivity, 
+package:com.stillfocus.app, mProcessCreatePackcom.JindoBlu.FourPlayers 
+11-30 12:48:46.294  2765  2879 I ScnModule: [GameDetection] requestedPermissions1/1:: com.stillfocus.app:: 
+[android.permission.INTERNET, android.permission.ACCESS_NETWORK_STATE, android.permission.ACCESS_NOTIFICATION_POLICY, 
+android.permission.USE_BIOMETRIC, android.permission.RECEIVE_BOOT_COMPLETED, android.permission.POST_NOTIFICATIONS, 
+android.permission.SCHEDULE_EXACT_ALARM, android.permission.FOREGROUND_SERVICE, 
+android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK, android.permission.PACKAGE_USAGE_STATS, 
+com.android.vending.BILLING, com.stillfocus.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION] 
+11-30 12:48:46.294  2765  2879 I ScnModule: [GameDetection] numOfPermissiom:: com.stillfocus.app:: 12 
+11-30 12:48:46.294  2765  2879 I ScnModule: [GameDetection] inputPermissions:: com.stillfocus.app:: [0.0, 0.0, 0.0, 
+0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 
+1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 
+0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 
+0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 
+0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 
+0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 
+0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 
+0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 
+0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] 
+11-30 12:48:46.294  2765  2879 I ScnModule: [GameDetection] inputGameFeature:: com.stillfocus.app:: [-1.2728753, 0.0, 
+0.0, 0.0] 
+11-30 12:48:46.294  2765  2879 I ScnModule: [GameDetection] GamePredictor:: com.stillfocus.app:: 
+nonGame:13.9007,isGame:-15.5086 
+11-30 12:48:46.294  2765  2879 I mtkpower_client: [PowerHal_Wrap_notifyAppState] 
+com.stillfocus.app/com.stillfocus.app.MainActivity pid=18503 activityId:159971322 state:0
+11-30 12:48:46.294  2071  2071 I vendor.mediatek.hardware.mtkpower_applist-service.mediatek: packName: 
+com.stillfocus.app actName: com.stillfocus.app.MainActivity pid: 18503 uid: 10116 state: 0
+11-30 12:48:46.294  2071  2071 I MTK_APPList: [notifyAPPstate] com.stillfocus.app/com.stillfocus.app.MainActivity, 
+pid=18503, uid=10116, state:PAUSED, fps:-1, win:0
+11-30 12:48:46.305  2134  2134 I SurfaceFlinger: onHandleDestroyed: layerId=112226, name=Transition Root: 
+Task=2737#112226
+11-30 12:48:46.322  2134  2134 I SurfaceFlinger: onHandleDestroyed: layerId=112197, name=3bf1ab 
+ActivityRecordInputSink com.stillfocus.app/.MainActivity#112197
+11-30 12:48:46.355  2134  2134 I SurfaceFlinger: onHandleDestroyed: layerId=112224, name=SnapshotStartingWindow for 
+taskId=2737#112224
+11-30 12:48:46.355  2134  2134 I SurfaceFlinger: onHandleDestroyed: layerId=112237, name=Surface(name=bb9768a 
+SnapshotStartingWindow for taskId=2737)/@0x524209e - animation-leash of window_animation#112237
+11-30 12:48:46.356  2134  2134 I SurfaceFlinger: onHandleDestroyed: layerId=112223, name=bb9768a 
+SnapshotStartingWindow for taskId=2737#112223
+11-30 12:48:46.379 18503 18503 I .stillfocus.app: AssetManager2(0xb400007549610338) locale list changing from [] to 
+[en-US]
+11-30 12:48:46.417  3877  4523 I Dy(260902)_StatusDataDispatcher: processList:[com.stillfocus.app], 
+newList=[com.JindoBlu.FourPlayers]
+11-30 12:48:46.435  2765  6226 W WindowManager: Changing focus from Window{3aa68f0 u0 
+com.JindoBlu.FourPlayers/com.unity3d.player.UnityPlayerActivity} to Window{f0a8758 u0 com.stillfocus.app} displayId=0 
+Callers=com.android.server.wm.RootWindowContainer.updateFocusedWindowLocked:532 
+com.android.server.wm.WindowManagerService.updateFocusedWindowLocked:7157 
+com.android.server.wm.WindowManagerService.addWindowInner:2289 
+com.android.server.wm.WindowManagerService.addWindow:2202 
+11-30 12:48:46.437  2765  6226 I WindowManager: updateSystemBarAttributes appearance:0, win appearance:0, 
+opaqueAppearance:0, win:Window{f0a8758 u0 com.stillfocus.app}, appearanceRegions=[AppearanceRegion{ 
+bounds=[0,0][720,1600]}]
+11-30 12:48:46.476  2765  3411 I WindowManager: System monitor finishDrawingWindow w: Window{f0a8758 u0 
+com.stillfocus.app}; mDrawState = DRAW_PENDING
+11-30 12:48:46.478  2765  2880 I WindowManager:   isAnimating=false  okToAnimate=true  win=Window{f0a8758 u0 
+com.stillfocus.app}
+11-30 12:48:46.480  2765  2879 I ITranUsageStatsService: reportEvent, pid = 10603, component = 
+ComponentInfo{com.stillfocus.app/com.stillfocus.app.MainActivity}, userId = 0, eventType = 23, instanceId = 193087709, 
+taskRoot = ComponentInfo{com.stillfocus.app/com.stillfocus.app.MainActivity}
+11-30 12:48:46.489  2765  2880 I WindowManager: real show surface  sc: Surface(name=)/@0xf9596ed win : Window{f0a8758 
+u0 com.stillfocus.app}
+11-30 12:48:46.490  2134  2134 I SurfaceFlinger: onHandleDestroyed: layerId=112198, 
+name=com.stillfocus.app/com.stillfocus.app.MainActivity#112198
+11-30 12:48:49.615 30287 30287 W screencap: Thread Pool max thread count is 0. Cannot cache binder as linkToDeath 
+cannot be implemented. serviceName: SurfaceFlingerAIDL
+11-30 12:48:50.351 30292 30292 I AndroidRuntime: Using default boot image
+11-30 12:48:50.351 30292 30292 I AndroidRuntime: Leaving lock profiling enabled
+11-30 12:48:50.575  2765  3411 I rmsSS_WinState: logWinInfoByPkg: pkg=com.stillfocus.app, info={id=252348248, 
+oPkg=com.stillfocus.app, proc=com.stillfocus.app, pid=18503, surface=1, mode=1(split:false, pip:false), multi=0:false, 
+fm={[0,74,720,1600], [720, 1526]}, isInScreen=true, rw=720, rh=1526, pFm={[0,0,0,0], [0, 0]}, t=com.stillfocus.app, 
+act=false, aff=, id=-1}
+11-30 12:48:50.580  2765  3411 I WindowManager:   isAnimating=false  okToAnimate=true  win=Window{f0a8758 u0 
+com.stillfocus.app}
+11-30 12:48:50.582  2765  3411 I WindowManager:   isAnimating=false  okToAnimate=true  win=Window{f0a8758 u0 
+com.stillfocus.app}
+11-30 12:48:50.584  2765  3411 W WindowManager: Changing focus from Window{f0a8758 u0 com.stillfocus.app} to 
+Window{3aa68f0 u0 com.JindoBlu.FourPlayers/com.unity3d.player.UnityPlayerActivity} displayId=0 
+Callers=com.android.server.wm.RootWindowContainer.updateFocusedWindowLocked:532 
+com.android.server.wm.WindowManagerService.updateFocusedWindowLocked:7157 
+com.android.server.wm.RootWindowContainer.performSurfacePlacementNoTrace:833 
+com.android.server.wm.RootWindowContainer.performSurfacePlacement:815 
+11-30 12:48:50.609  2134  2134 I SurfaceFlinger: onHandleDestroyed: layerId=112222, name=WindowToken{52b4f87 type=2032 
+android.os.Binder@31df3c6}#112222
+11-30 12:48:50.609  2134  2134 I SurfaceFlinger: onHandleDestroyed: layerId=112238, name=f0a8758 
+com.stillfocus.app#112238
+11-30 12:48:50.609  2134  2134 I SurfaceFlinger: onHandleDestroyed: layerId=112239, name=#112239
+11-30 12:48:50.947  3528  3628 I Usf_Hiber/importantScene: accessibility_service: packageName=com.stillfocus.app
+11-30 12:48:51.677  2134  2134 I SurfaceFlinger: onHandleDestroyed: layerId=112243, name=WindowToken{f1ad55c type=2032 
+android.os.Binder@b6547cf}#112243
+11-30 12:48:51.766  2765  4942 W WindowManager: Changing focus from Window{3aa68f0 u0 
+com.JindoBlu.FourPlayers/com.unity3d.player.UnityPlayerActivity} to Window{4e22d8e u0 com.stillfocus.app} displayId=0 
+Callers=com.android.server.wm.RootWindowContainer.updateFocusedWindowLocked:532 
+com.android.server.wm.WindowManagerService.updateFocusedWindowLocked:7157 
+com.android.server.wm.WindowManagerService.addWindowInner:2289 
+com.android.server.wm.WindowManagerService.addWindow:2202 
+11-30 12:48:51.767  2765  4942 I WindowManager: updateSystemBarAttributes appearance:0, win appearance:0, 
+opaqueAppearance:0, win:Window{4e22d8e u0 com.stillfocus.app}, appearanceRegions=[AppearanceRegion{ 
+bounds=[0,0][720,1600]}]
+11-30 12:48:51.828  2765  6226 I WindowManager: System monitor finishDrawingWindow w: Window{4e22d8e u0 
+com.stillfocus.app}; mDrawState = DRAW_PENDING
+11-30 12:48:51.843  2765  2880 I WindowManager:   isAnimating=false  okToAnimate=true  win=Window{4e22d8e u0 
+com.stillfocus.app}
+11-30 12:48:51.850  2765  2880 I WindowManager: real show surface  sc: Surface(name=)/@0xfa0ada8 win : Window{4e22d8e 
+u0 com.stillfocus.app}
+11-30 12:48:53.257 22502 22502 I adbd    : adbd service requested 'shell,v2,TERM=dumb,raw:dumpsys window windows | 
+grep -E 'Window #|mCurrentFocus|FocusAccessibility|BlockingOverlay|FourPlayers''
+11-30 12:48:53.424 22502 22502 I adbd    : adbd service requested 'shell,v2,TERM=dumb,raw:dumpsys meminfo 
+com.stillfocus.app | grep -E 'TOTAL PSS|Views:|ViewRootImpl:|AppContexts:|Activities:''
+11-30 12:48:53.569 18503 24909 I .stillfocus.app: Explicit concurrent mark compact GC freed 2376KB AllocSpace bytes, 
+0(0B) LOS objects, 37% free, 6960KB/10MB, paused 140us,2.302ms total 47.202ms
+11-30 12:48:55.956  3528  3628 I Usf_Hiber/importantScene: accessibility_service: packageName=com.stillfocus.app
+11-30 12:49:05.967  3528  3628 I Usf_Hiber/importantScene: accessibility_service: packageName=com.stillfocus.app
+11-30 12:49:18.656 22502 22502 I adbd    : adbd service requested 'shell,v2,TERM=dumb,raw:dumpsys window windows | 
+grep -E 'Window #|mCurrentFocus|FocusAccessibility|BlockingOverlay|FourPlayers''
+11-30 12:49:20.976  3528  3628 I Usf_Hiber/importantScene: accessibility_service: packageName=com.stillfocus.app
+11-30 12:49:40.980  3528  3628 I Usf_Hiber/importantScene: accessibility_service: packageName=com.stillfocus.app
+11-30 12:49:50.844 22502 22502 I adbd    : adbd service requested 'shell,v2,TERM=dumb,raw:dumpsys window windows | 
+grep -E 'Window #|mCurrentFocus|FocusAccessibility|BlockingOverlay|FourPlayers''
+11-30 12:49:51.009 22502 22502 I adbd    : adbd service requested 'shell,v2,TERM=dumb,raw:dumpsys meminfo 
+com.stillfocus.app | grep -E 'TOTAL PSS|Views:|ViewRootImpl:|AppContexts:|Activities:''
+11-30 12:49:51.168 18503 29967 I .stillfocus.app: Explicit concurrent mark compact GC freed 1664KB AllocSpace bytes, 
+1(20KB) LOS objects, 36% free, 6988KB/10MB, paused 138us,3.881ms total 52.737ms
+
+

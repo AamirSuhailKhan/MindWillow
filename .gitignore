@@ -1,3 +1,12 @@
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+artifacts/stage-d-acceptance/logs/*
+!artifacts/stage-d-acceptance/logs/stage_d_blocking_60s_logcat.txt
+!artifacts/stage-d-acceptance/logs/yt_channel_real_ids.xml
+!artifacts/stage-d-acceptance/logs/yt_watch_real_ids.xml
+!artifacts/stage-d-acceptance/logs/original_screen_timeout.txt
 .gradle/
 **/build/
 local.properties
