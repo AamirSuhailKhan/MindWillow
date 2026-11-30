@@ -2094,7 +2094,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
 
         writableDatabase.transaction {
             if (importMode == BackupImportMode.REPLACE) {
-                listOf("tasks", "chapters", "exams", "plans", "rules", "youtube_study_rules", "browser_categories", "unlocked_achievements").forEach {
+                listOf("tasks", "chapters", "exams", "plans", "rules", "mode_preset_state", "youtube_study_rules", "browser_categories", "unlocked_achievements").forEach {
                     delete(it, null, null)
                 }
                 delete("sessions", "finished IS NOT NULL", null)
@@ -2215,6 +2215,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                 }
             }
             root.optJSONArray("modes")?.let { arr ->
+                val defaultsById = ModeCatalog.defaultModes().associateBy { it.id }
                 fun jsonToSet(ja: JSONArray?): Set<String> = buildSet {
                     if (ja != null) for (j in 0 until ja.length()) ja.optString(j).trim().takeIf { it.isNotBlank() }?.let { add(it) }
                 }
@@ -2253,6 +2254,17 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                         enabled = o.optBoolean("enabled", true)
                     ).sanitizeForSave()
                     insertWithOnConflict("modes", null, modeToValues(mode), SQLiteDatabase.CONFLICT_REPLACE)
+                    if (!mode.id.startsWith("custom_")) {
+                        defaultsById[mode.id]?.let { def ->
+                            val migratedState = PresetSyncEngine.deriveStateForLegacyMigration(mode, def)
+                            insertWithOnConflict(
+                                "mode_preset_state",
+                                null,
+                                presetStateToValues(migratedState),
+                                SQLiteDatabase.CONFLICT_IGNORE
+                            )
+                        }
+                    }
                 }
             }
             root.optJSONArray("history")?.let { arr ->

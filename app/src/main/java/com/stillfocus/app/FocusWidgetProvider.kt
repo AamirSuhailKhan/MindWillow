@@ -7,10 +7,10 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
-import android.graphics.Color
 import android.os.SystemClock
 import android.view.View
 import android.widget.RemoteViews
+import androidx.core.graphics.toColorInt
 import com.stillfocus.core.AppearanceMode
 import com.stillfocus.core.isStandaloneSessionId
 import java.time.Instant
@@ -82,8 +82,8 @@ class FocusWidgetProvider : AppWidgetProvider() {
 
             val systemDark = (localized.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
             val darkWidget = AppearanceMode.resolveEffectiveDark(store.appearanceMode(), systemDark)
-            val brandColor = Color.parseColor(if (darkWidget) "#8FC7A2" else "#204A39")
-            val summaryColor = Color.parseColor(if (darkWidget) "#EAF1EA" else "#203C30")
+            val brandColor = (if (darkWidget) "#8FC7A2" else "#204A39").toColorInt()
+            val summaryColor = (if (darkWidget) "#EAF1EA" else "#203C30").toColorInt()
 
             for (id in ids) {
                 val views = RemoteViews(context.packageName, R.layout.widget_focus).apply {

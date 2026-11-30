@@ -46,9 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -78,10 +76,10 @@ import com.stillfocus.app.ui.components.SanctuaryPrimaryButton
 import com.stillfocus.app.ui.components.SanctuarySettingsRow
 import com.stillfocus.app.ui.components.formatClockDuration
 import com.stillfocus.app.ui.components.localizedModeName
+import com.stillfocus.app.ui.components.rememberAdaptiveLayoutSpec
 import com.stillfocus.app.ui.theme.BodyFontFamily
 import com.stillfocus.app.ui.theme.LocalFocusExtras
 import com.stillfocus.core.MINUTE_MS
-import com.stillfocus.core.ResponsiveLayoutPolicy
 import com.stillfocus.core.SessionExitPolicy
 import com.stillfocus.core.StrictExitProof
 import com.stillfocus.core.UserAgeContext
@@ -123,11 +121,7 @@ fun FocusScreen(
     onRefundRecovery: () -> Unit
 ) {
     val context = LocalContext.current
-    val density = LocalDensity.current
-    val config = LocalConfiguration.current
-    val layoutSpec = remember(config.screenWidthDp, density.fontScale) {
-        ResponsiveLayoutPolicy.evaluate(config.screenWidthDp, density.fontScale)
-    }
+    val layoutSpec = rememberAdaptiveLayoutSpec()
     val extras = LocalFocusExtras.current
     val session = snap.active
     val activeModeState = snap.activeMode

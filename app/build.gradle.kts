@@ -12,8 +12,8 @@ android {
         applicationId = "com.stillfocus.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "2.2.0"
+        versionCode = 4
+        versionName = "2.3.0"
         buildConfigField("String", "API_URL", quoted(prop("API_URL")))
         buildConfigField("String", "AD_UNIT", quoted(prop("ADMOB_REWARDED_ID", "ca-app-pub-3940256099942544/5224354917")))
         buildConfigField("String", "PRODUCT_ID", quoted(prop("PLAY_PRODUCT_ID", "stillfocus_monthly")))

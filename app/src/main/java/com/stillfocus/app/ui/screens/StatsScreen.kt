@@ -59,9 +59,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -82,9 +80,9 @@ import com.stillfocus.app.ui.components.SanctuaryDividerListCard
 import com.stillfocus.app.ui.components.SanctuarySettingsRow
 import com.stillfocus.app.ui.components.localizedCompactMinutes
 import com.stillfocus.app.ui.components.localizedDurationHours
+import com.stillfocus.app.ui.components.rememberAdaptiveLayoutSpec
 import com.stillfocus.app.ui.theme.LocalFocusExtras
 import com.stillfocus.core.MINUTE_MS
-import com.stillfocus.core.ResponsiveLayoutPolicy
 import com.stillfocus.core.UserAgeContext
 import com.stillfocus.core.calculateStreak
 import com.stillfocus.core.gardenSummary
@@ -108,11 +106,7 @@ fun StatsScreen(
     onGoalUpdate: (Int) -> Unit = {}
 ) {
     val extras = LocalFocusExtras.current
-    val density = LocalDensity.current
-    val config = LocalConfiguration.current
-    val layoutSpec = remember(config.screenWidthDp, density.fontScale) {
-        ResponsiveLayoutPolicy.evaluate(config.screenWidthDp, density.fontScale)
-    }
+    val layoutSpec = rememberAdaptiveLayoutSpec()
     var rangeIdx by remember { mutableIntStateOf(1) } // 0 = Today, 1 = 7d, 2 = 30d
     var selectedBarIndex by remember { mutableIntStateOf(-1) }
     var showGoalDialog by remember { mutableStateOf(false) }

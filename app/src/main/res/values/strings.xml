@@ -779,7 +779,10 @@
     <string name="modes_preset_dialog_title">Review preset updates</string>
     <string name="modes_preset_dialog_intro">Applying updates adds only new recommended apps below while keeping your durations, customizations, and removed apps.</string>
     <string name="modes_preset_installed_fmt">Installed on this device: %1$s</string>
-    <string name="modes_preset_add_count_fmt">+%1$d recommended apps</string>
+    <plurals name="modes_preset_add_count_fmt">
+        <item quantity="one">+%1$d recommended app</item>
+        <item quantity="other">+%1$d recommended apps</item>
+    </plurals>
     <string name="modes_preset_customized_note">Your custom duration and settings stay intact.</string>
     <string name="modes_preset_accept_all">Apply updates</string>
     <string name="modes_preset_updated_notice">Recommended mode presets updated</string>

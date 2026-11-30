@@ -89,9 +89,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -118,13 +116,13 @@ import com.stillfocus.app.ui.components.SearchableAppPickerDialog
 import com.stillfocus.app.ui.components.formatClockDuration
 import com.stillfocus.app.ui.components.localizedCategoryName
 import com.stillfocus.app.ui.components.localizedModeName
+import com.stillfocus.app.ui.components.rememberAdaptiveLayoutSpec
 import com.stillfocus.app.ui.theme.LocalFocusExtras
 import com.stillfocus.app.ui.theme.modeCardTint
 import com.stillfocus.core.AllowlistValidationReport
 import com.stillfocus.core.MINUTE_MS
 import com.stillfocus.core.ModeCategory
 import com.stillfocus.core.ModeConfig
-import com.stillfocus.core.ResponsiveLayoutPolicy
 import com.stillfocus.core.SessionExitPolicy
 import com.stillfocus.core.StrictExitProof
 import com.stillfocus.core.isStandaloneSessionId
@@ -516,11 +514,7 @@ fun ModesScreen(
 
         // Favourite Mode Tiles (3-col standard, 2-col or stacked responsively at >= 1.35x / narrow)
         item {
-            val density = LocalDensity.current
-            val config = LocalConfiguration.current
-            val favSpec = remember(config.screenWidthDp, density.fontScale) {
-                ResponsiveLayoutPolicy.evaluate(config.screenWidthDp, density.fontScale)
-            }
+            val favSpec = rememberAdaptiveLayoutSpec()
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = stringResource(R.string.modes_fav_section),
@@ -750,7 +744,11 @@ fun ModesScreen(
                             ) {
                                 Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                                 Text(
-                                    text = stringResource(R.string.modes_preset_add_count_fmt, upd.addedApps.size),
+                                    text = pluralStringResource(
+                                        R.plurals.modes_preset_add_count_fmt,
+                                        upd.addedApps.size,
+                                        upd.addedApps.size
+                                    ),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.primary
                                 )

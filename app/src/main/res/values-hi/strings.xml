@@ -779,7 +779,10 @@
     <string name="modes_preset_dialog_title">प्रीसेट अपडेट की समीक्षा करें</string>
     <string name="modes_preset_dialog_intro">अपडेट लागू करने पर आपकी अवधि, कस्टम नियम और हटाए गए ऐप सुरक्षित रहते हैं और केवल नीचे दिए गए नए अनुशंसित ऐप जुड़ते हैं।</string>
     <string name="modes_preset_installed_fmt">इस फ़ोन पर इंस्टॉल: %1$s</string>
-    <string name="modes_preset_add_count_fmt">+%1$d सुझाए गए ऐप</string>
+    <plurals name="modes_preset_add_count_fmt">
+        <item quantity="one">+%1$d अनुशंसित ऐप</item>
+        <item quantity="other">+%1$d अनुशंसित ऐप्स</item>
+    </plurals>
     <string name="modes_preset_customized_note">आपकी कस्टम अवधि और सेटिंग्स सुरक्षित रहेंगी।</string>
     <string name="modes_preset_accept_all">अपडेट लागू करें</string>
     <string name="modes_preset_updated_notice">अनुशंसित मोड प्रीसेट अपडेट किए गए</string>

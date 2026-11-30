@@ -77,6 +77,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -91,9 +93,11 @@ import com.stillfocus.app.LocaleHelper
 import com.stillfocus.app.PendingSpend
 import com.stillfocus.app.R
 import com.stillfocus.app.ui.theme.LocalFocusExtras
+import com.stillfocus.core.AdaptiveLayoutSpec
 import com.stillfocus.core.AppPickCategory
 import com.stillfocus.core.ModeCategory
 import com.stillfocus.core.ModeConfig
+import com.stillfocus.core.ResponsiveLayoutPolicy
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -871,5 +875,20 @@ fun localizedCompactMinutes(minutes: Int): String {
         h > 0 && m > 0 -> stringResource(R.string.duration_hm_fmt, h, m)
         h > 0 -> stringResource(R.string.duration_short_h_fmt, h)
         else -> stringResource(R.string.duration_m_fmt, m)
+    }
+}
+
+@Composable
+fun rememberAdaptiveLayoutSpec(): AdaptiveLayoutSpec {
+    val density = LocalDensity.current
+    val windowInfo = LocalWindowInfo.current
+    val pxWidth = windowInfo.containerSize.width
+    val widthDp = if (pxWidth > 0) {
+        with(density) { pxWidth.toDp().value.toInt() }
+    } else {
+        360
+    }
+    return remember(widthDp, density.fontScale) {
+        ResponsiveLayoutPolicy.evaluate(widthDp, density.fontScale)
     }
 }
