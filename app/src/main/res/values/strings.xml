@@ -269,6 +269,7 @@
     <string name="modes_resume">Resume</string>
     <string name="modes_finish">End mode</string>
     <string name="modes_start">Activate</string>
+    <string name="modes_preview_btn">Preview</string>
     <string name="modes_edit">Customize</string>
     <string name="modes_new_custom">New custom mode</string>
     <string name="modes_future_badge">Future networked scope</string>

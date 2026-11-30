@@ -269,6 +269,7 @@
     <string name="modes_resume">जारी रखें</string>
     <string name="modes_finish">समाप्त करें</string>
     <string name="modes_start">शुरू करें</string>
+    <string name="modes_preview_btn">जानकारी</string>
     <string name="modes_edit">कस्टमाइज़ करें</string>
     <string name="modes_new_custom">नया कस्टम मोड</string>
     <string name="modes_future_badge">भविष्य नेटवर्क सुविधा</string>

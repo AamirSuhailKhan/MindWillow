@@ -1,6 +1,7 @@
 package com.stillfocus.app.ui.screens
 
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -488,7 +489,10 @@ fun StatsScreen(
                         style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
                     )
                     if (topOpened != null && topOpened.launches > 0) {
-                        val topName = apps.firstOrNull { it.pkg == topOpened.pkg }?.label ?: topOpened.pkg
+                        val pm = LocalContext.current.packageManager
+                        val topName = remember(topOpened.pkg, apps) {
+                            resolveDisplayAppName(pm, apps, topOpened.pkg)
+                        }
                         Text(
                             text = stringResource(R.string.insights_opens_short_fmt, topName, topOpened.launches),
                             style = MaterialTheme.typography.bodySmall,
@@ -577,9 +581,12 @@ fun StatsScreen(
                     Text(stringResource(R.string.stats_screentime_empty), style = MaterialTheme.typography.bodySmall)
                 } else {
                     val context = LocalContext.current
+                    val pm = context.packageManager
                     val maxUsageMs = deviceUsage.maxOfOrNull { it.ms }?.coerceAtLeast(1L) ?: 1L
                     deviceUsage.take(12).forEach { entry ->
-                        val label = apps.firstOrNull { it.pkg == entry.pkg }?.label ?: entry.pkg
+                        val label = remember(entry.pkg, apps) {
+                            resolveDisplayAppName(pm, apps, entry.pkg)
+                        }
                         val iconBmp by produceState<Bitmap?>(initialValue = null, key1 = entry.pkg) {
                             value = withContext(Dispatchers.IO) { AppIconCache.getBitmap(context, entry.pkg) }
                         }
@@ -724,4 +731,15 @@ fun StatsScreen(
             }
         )
     }
+}
+
+private fun resolveDisplayAppName(
+    pm: PackageManager,
+    apps: List<InstalledAppInfo>,
+    pkg: String
+): String {
+    apps.firstOrNull { it.pkg == pkg }?.let { return it.label }
+    return runCatching {
+        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString().takeIf { it.isNotBlank() }
+    }.getOrNull() ?: pkg
 }

@@ -643,6 +643,17 @@ private fun FocusControlsSection(
             }
         }
 
+        SanctuaryPrimaryButton(
+            text = if (starting) stringResource(R.string.focus_checking_btn) else stringResource(R.string.focus_cta_main),
+            enabled = !starting,
+            reduceMotion = reduceMotion,
+            leadingIcon = Icons.Default.PlayArrow,
+            onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                onStartFocus()
+            }
+        )
+
         // Grouped Ivory Settings Card
         SanctuaryDividerListCard {
             SanctuarySettingsRow(
@@ -723,17 +734,6 @@ private fun FocusControlsSection(
                 }
             }
         }
-
-        SanctuaryPrimaryButton(
-            text = if (starting) stringResource(R.string.focus_checking_btn) else stringResource(R.string.focus_cta_main),
-            enabled = !starting,
-            reduceMotion = reduceMotion,
-            leadingIcon = Icons.Default.PlayArrow,
-            onClick = {
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                onStartFocus()
-            }
-        )
 
         OutlinedButton(
             onClick = onStartBreak,

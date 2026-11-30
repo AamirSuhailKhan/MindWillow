@@ -9,10 +9,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -502,7 +504,7 @@ fun ModesScreen(
                     }
                 } else {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         favouriteModes.forEach { mode ->
@@ -516,7 +518,7 @@ fun ModesScreen(
                                 contentColor = fg,
                                 isActive = isActive,
                                 onClick = { requestActivateMode(mode) },
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f).fillMaxHeight()
                             )
                         }
                     }
@@ -568,7 +570,7 @@ fun ModesScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
                     val filters = listOf(
-                        "ALL" to stringResource(R.string.modes_filter_all_fmt, snap.modes.size),
+                        "ALL" to stringResource(R.string.modes_filter_all_fmt, snap.modes.count { !it.futureScoped }),
                         "FAV" to stringResource(R.string.modes_filter_fav),
                         ModeCategory.STUDY.name to stringResource(R.string.modes_cat_study),
                         ModeCategory.DETOX.name to stringResource(R.string.modes_cat_detox),
@@ -923,7 +925,7 @@ private fun ModeCardRow(
                     shape = RoundedCornerShape(24.dp),
                     modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
                 ) {
-                    Text(if (mode.futureScoped) stringResource(R.string.ok) else stringResource(R.string.modes_start))
+                    Text(if (mode.futureScoped) stringResource(R.string.modes_preview_btn) else stringResource(R.string.modes_start))
                 }
             }
         }
@@ -1078,8 +1080,11 @@ private fun ModeCustomizeDialog(
                     }
                 }
                 Text(stringResource(R.string.modes_customize_duration_fmt, duration), style = MaterialTheme.typography.bodyMedium)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(listOf(15, 25, 50, 90, 180, 360, 480, 720), key = { it }) { mins ->
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    listOf(15, 25, 50, 90, 180, 360).forEach { mins ->
                         FilterChip(
                             selected = duration == mins,
                             onClick = { duration = mins },
