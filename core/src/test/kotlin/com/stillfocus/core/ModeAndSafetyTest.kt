@@ -312,4 +312,273 @@ class ModeAndSafetyTest {
         assertEquals(120, plan.sumOf { it.allocatedMinutes })
         assertNotNull(plan[0].reason)
     }
+
+    @Test
+    fun browserSessionTrackerDistinguishesChromePopupAddressEntryTabSwitchAndExpiry() {
+        val tracker = BrowserSessionTracker(hiddenToolbarCacheTtlMs = 10_000L, addressEntryGraceMs = 15_000L)
+        val allowDomains = setOf("khanacademy.org", "wikipedia.org")
+        val chrome = "com.android.chrome"
+        val brave = "com.brave.browser"
+
+        // 1. Main Chrome window on approved Khan Academy passes cleanly
+        val mainObs = tracker.evaluate(
+            pkg = chrome,
+            samePkgWindows = listOf(
+                BrowserWindowSnapshot(
+                    pkg = chrome,
+                    isFocused = true,
+                    viewIds = setOf("com.android.chrome:id/url_bar"),
+                    visibleHost = "khanacademy.org",
+                    pageTitle = "Khan Academy"
+                )
+            ),
+            nowElapsedMs = 1_000L
+        )
+        assertEquals(BrowserSurfaceState.MAIN_URL_VISIBLE, mainObs.surfaceState)
+        assertNull(
+            evaluateBrowserObservation(
+                pkg = chrome,
+                observation = mainObs,
+                fallbackHost = mainObs.resolvedHost,
+                allowlistMode = true,
+                customDomains = allowDomains,
+                enabledCategories = emptySet(),
+                kidsRestricted = false
+            ).action
+        )
+
+        // 2. Chrome bottom-toolbar education PopupWindow on top + main Chrome window below -> Khan allowed, example blocked!
+        val popupAllowedObs = tracker.evaluate(
+            pkg = chrome,
+            samePkgWindows = listOf(
+                BrowserWindowSnapshot(
+                    pkg = chrome,
+                    isFocused = true,
+                    viewIds = setOf(
+                        "com.android.chrome:id/education_title",
+                        "com.android.chrome:id/positive_button",
+                        "com.android.chrome:id/negative_button"
+                    ),
+                    visibleHost = null,
+                    pageTitle = "A new look for easy access to your essentials"
+                ),
+                BrowserWindowSnapshot(
+                    pkg = chrome,
+                    isFocused = false,
+                    viewIds = setOf("com.android.chrome:id/url_bar"),
+                    visibleHost = "khanacademy.org",
+                    pageTitle = "Algebra | Khan Academy"
+                )
+            ),
+            nowElapsedMs = 2_000L
+        )
+        assertEquals(BrowserSurfaceState.OWNED_POPUP_OVER_MAIN, popupAllowedObs.surfaceState)
+        assertEquals("khanacademy.org", popupAllowedObs.resolvedHost)
+        assertNull(
+            evaluateBrowserObservation(
+                pkg = chrome,
+                observation = popupAllowedObs,
+                fallbackHost = popupAllowedObs.resolvedHost,
+                allowlistMode = true,
+                customDomains = allowDomains,
+                enabledCategories = emptySet(),
+                kidsRestricted = false
+            ).action
+        )
+
+        val popupBlockedObs = tracker.evaluate(
+            pkg = chrome,
+            samePkgWindows = listOf(
+                BrowserWindowSnapshot(
+                    pkg = chrome,
+                    isFocused = true,
+                    viewIds = setOf("com.android.chrome:id/education_title"),
+                    visibleHost = null,
+                    pageTitle = "A new look for easy access to your essentials"
+                ),
+                BrowserWindowSnapshot(
+                    pkg = chrome,
+                    isFocused = false,
+                    viewIds = setOf("com.android.chrome:id/url_bar"),
+                    visibleHost = "example.org",
+                    pageTitle = "Example Domain"
+                )
+            ),
+            nowElapsedMs = 2_500L
+        )
+        val blockedEval = evaluateBrowserObservation(
+            pkg = chrome,
+            observation = popupBlockedObs,
+            fallbackHost = popupBlockedObs.resolvedHost,
+            allowlistMode = true,
+            customDomains = allowDomains,
+            enabledCategories = emptySet(),
+            kidsRestricted = false
+        )
+        assertEquals(BlockAction.BLOCK_BROWSER_DOMAIN, blockedEval.action)
+        assertEquals("website_blocked", blockedEval.reasonCode)
+
+        // 3. New Tab under tooltip popup stays benign so user can type URL
+        val ntpPopupObs = tracker.evaluate(
+            pkg = chrome,
+            samePkgWindows = listOf(
+                BrowserWindowSnapshot(
+                    pkg = chrome,
+                    isFocused = true,
+                    viewIds = setOf("com.android.chrome:id/education_title")
+                ),
+                BrowserWindowSnapshot(
+                    pkg = chrome,
+                    isFocused = false,
+                    viewIds = setOf("com.android.chrome:id/new_tab_page_layout", "com.android.chrome:id/search_box_text"),
+                    pageTitle = "New tab"
+                )
+            ),
+            nowElapsedMs = 3_000L
+        )
+        assertEquals(BrowserSurfaceState.NEW_TAB, ntpPopupObs.surfaceState)
+        assertNull(
+            evaluateBrowserObservation(
+                pkg = chrome,
+                observation = ntpPopupObs,
+                fallbackHost = null,
+                allowlistMode = true,
+                customDomains = allowDomains,
+                enabledCategories = emptySet(),
+                kidsRestricted = false
+            ).action
+        )
+
+        // 4. Address entry permits partial typing briefly then blocks if left unverified or switched to disallowed domain
+        val typingObs = tracker.evaluate(
+            pkg = chrome,
+            samePkgWindows = listOf(
+                BrowserWindowSnapshot(
+                    pkg = chrome,
+                    isFocused = true,
+                    viewIds = setOf("com.android.chrome:id/url_bar"),
+                    visibleHost = null,
+                    urlBarFocused = true,
+                    rawUrlText = "wikip"
+                )
+            ),
+            nowElapsedMs = 4_000L
+        )
+        assertEquals(BrowserSurfaceState.ADDRESS_ENTRY, typingObs.surfaceState)
+        assertTrue(typingObs.addressEntryPending)
+        assertNull(
+            evaluateBrowserObservation(
+                pkg = chrome,
+                observation = typingObs,
+                fallbackHost = null,
+                allowlistMode = true,
+                customDomains = allowDomains,
+                enabledCategories = emptySet(),
+                kidsRestricted = false
+            ).action
+        )
+
+        // 5. Scroll hides toolbar on approved Brave host: bounded TTL works inside window, never indefinite!
+        val braveObs = tracker.evaluate(
+            pkg = brave,
+            samePkgWindows = listOf(
+                BrowserWindowSnapshot(
+                    pkg = brave,
+                    isFocused = true,
+                    viewIds = setOf("com.brave.browser:id/url_bar"),
+                    visibleHost = "wikipedia.org",
+                    pageTitle = "Photosynthesis - Wikipedia"
+                )
+            ),
+            nowElapsedMs = 10_000L
+        )
+        assertEquals("wikipedia.org", braveObs.resolvedHost)
+
+        val scrolledWithinTtl = tracker.evaluate(
+            pkg = brave,
+            samePkgWindows = listOf(
+                BrowserWindowSnapshot(
+                    pkg = brave,
+                    isFocused = true,
+                    pageTitle = "Photosynthesis - Wikipedia"
+                )
+            ),
+            nowElapsedMs = 16_000L
+        )
+        assertEquals(BrowserSurfaceState.HIDDEN_TOOLBAR_CACHED, scrolledWithinTtl.surfaceState)
+        assertEquals("wikipedia.org", scrolledWithinTtl.resolvedHost)
+
+        val scrolledExpired = tracker.evaluate(
+            pkg = brave,
+            samePkgWindows = listOf(
+                BrowserWindowSnapshot(
+                    pkg = brave,
+                    isFocused = true,
+                    pageTitle = "Photosynthesis - Wikipedia"
+                )
+            ),
+            nowElapsedMs = 25_000L
+        )
+        assertEquals(BrowserSurfaceState.UNVERIFIED_CONTENT, scrolledExpired.surfaceState)
+        val unverifiedEval = evaluateBrowserObservation(
+            pkg = brave,
+            observation = scrolledExpired,
+            fallbackHost = null,
+            allowlistMode = true,
+            customDomains = allowDomains,
+            enabledCategories = emptySet(),
+            kidsRestricted = false
+        )
+        assertEquals(BlockAction.BLOCK_BROWSER_DOMAIN, unverifiedEval.action)
+        assertEquals("website_unverified", unverifiedEval.reasonCode)
+
+        // 6. Redirect (title changes when host missing) & Tab Switch & External App immediately purge cached approved host
+        tracker.evaluate(
+            pkg = chrome,
+            samePkgWindows = listOf(
+                BrowserWindowSnapshot(pkg = chrome, isFocused = true, visibleHost = "khanacademy.org", pageTitle = "Khan Academy")
+            ),
+            nowElapsedMs = 30_000L
+        )
+        val redirectObs = tracker.evaluate(
+            pkg = chrome,
+            samePkgWindows = listOf(
+                BrowserWindowSnapshot(pkg = chrome, isFocused = true, visibleHost = null, pageTitle = "Instagram Reels")
+            ),
+            nowElapsedMs = 31_000L
+        )
+        assertEquals(BrowserSurfaceState.REDIRECT_OR_NAV_CHANGE, redirectObs.surfaceState)
+        assertNull(redirectObs.resolvedHost)
+
+        tracker.evaluate(
+            pkg = chrome,
+            samePkgWindows = listOf(
+                BrowserWindowSnapshot(pkg = chrome, isFocused = true, visibleHost = "khanacademy.org", pageTitle = "Khan Academy")
+            ),
+            nowElapsedMs = 32_000L
+        )
+        val tabSwitchObs = tracker.evaluate(
+            pkg = chrome,
+            samePkgWindows = listOf(
+                BrowserWindowSnapshot(pkg = chrome, isFocused = true, viewIds = setOf("com.android.chrome:id/tab_grid"))
+            ),
+            nowElapsedMs = 33_000L
+        )
+        assertEquals(BrowserSurfaceState.TAB_SWITCHER, tabSwitchObs.surfaceState)
+        assertNull(tabSwitchObs.resolvedHost)
+
+        val externalObs = tracker.evaluate(
+            pkg = "com.instagram.android",
+            samePkgWindows = emptyList(),
+            nowElapsedMs = 34_000L
+        )
+        assertEquals(BrowserSurfaceState.EXTERNAL_APP, externalObs.surfaceState)
+        val backWithoutHost = tracker.evaluate(
+            pkg = chrome,
+            samePkgWindows = listOf(BrowserWindowSnapshot(pkg = chrome, isFocused = true, pageTitle = "")),
+            nowElapsedMs = 34_500L
+        )
+        assertEquals(BrowserSurfaceState.UNVERIFIED_CONTENT, backWithoutHost.surfaceState)
+        assertNull(backWithoutHost.resolvedHost)
+    }
 }

@@ -240,6 +240,7 @@ data class PolicyContext(
     val detectedViewIds: Set<String> = emptySet(),
     val detectedBrowserHost: String? = null,
     val detectedBrowserTitle: String = "",
+    val browserObservation: BrowserObservationResult? = null,
     val detectedYouTubeText: String = "",
     val enabledBrowserCategories: Set<DomainCategory> = emptySet(),
     val approvedYouTubeItems: List<YouTubeStudyItem> = emptyList(),
@@ -733,20 +734,24 @@ object ModePolicyEngine {
                         enforceWithoutEmergency = true
                     )
                 }
-                if (kids.safeBrowsing && ctx.detectedBrowserHost != null) {
-                    val webAction = evaluateBrowserAccess(
+                if (kids.safeBrowsing &&
+                    (ctx.detectedBrowserHost != null || ctx.browserObservation != null || ctx.detectedBrowserTitle.isNotBlank())
+                ) {
+                    val webEval = evaluateBrowserObservation(
                         pkg = pkg,
-                        host = ctx.detectedBrowserHost,
+                        observation = ctx.browserObservation,
+                        fallbackHost = ctx.detectedBrowserHost,
                         pageTitle = ctx.detectedBrowserTitle,
                         allowlistMode = false,
                         customDomains = emptySet(),
                         enabledCategories = setOf(DomainCategory.ADULT_UNSAFE),
-                        kidsRestricted = true
+                        kidsRestricted = true,
+                        detectedViewIds = ctx.detectedViewIds
                     )
-                    if (webAction != null) {
+                    if (webEval.action != null) {
                         return PolicyDecision(
-                            action = webAction,
-                            reasonCode = "kids_safe_browsing",
+                            action = webEval.action,
+                            reasonCode = webEval.reasonCode,
                             modeName = modeLabel,
                             strict = true,
                             enforceWithoutEmergency = true
@@ -937,33 +942,21 @@ object ModePolicyEngine {
             val categories = ctx.enabledBrowserCategories +
                 if (safeBrowsingMode != null) setOf(DomainCategory.ADULT_UNSAFE) else emptySet()
 
-            val webAction = if (browserAllowMode != null) {
-                evaluateBrowserAccess(
-                    pkg = pkg,
-                    host = ctx.detectedBrowserHost,
-                    pageTitle = ctx.detectedBrowserTitle,
-                    allowlistMode = true,
-                    customDomains = mergedAllowDomains,
-                    enabledCategories = categories,
-                    kidsRestricted = false,
-                    detectedViewIds = ctx.detectedViewIds
-                )
-            } else {
-                evaluateBrowserAccess(
-                    pkg = pkg,
-                    host = ctx.detectedBrowserHost,
-                    pageTitle = ctx.detectedBrowserTitle,
-                    allowlistMode = false,
-                    customDomains = mergedBlockDomains,
-                    enabledCategories = categories,
-                    kidsRestricted = false,
-                    detectedViewIds = ctx.detectedViewIds
-                )
-            }
-            if (webAction != null) {
+            val webEval = evaluateBrowserObservation(
+                pkg = pkg,
+                observation = ctx.browserObservation,
+                fallbackHost = ctx.detectedBrowserHost,
+                pageTitle = ctx.detectedBrowserTitle,
+                allowlistMode = browserAllowMode != null,
+                customDomains = if (browserAllowMode != null) mergedAllowDomains else mergedBlockDomains,
+                enabledCategories = categories,
+                kidsRestricted = false,
+                detectedViewIds = ctx.detectedViewIds
+            )
+            if (webEval.action != null) {
                 return PolicyDecision(
-                    action = webAction,
-                    reasonCode = if (webAction == BlockAction.BLOCK_BROWSER_UNSAFE) "safe_browsing_blocked" else "website_blocked",
+                    action = webEval.action,
+                    reasonCode = webEval.reasonCode,
                     modeName = (browserAllowMode ?: safeBrowsingMode ?: activeModes.firstOrNull())?.name,
                     remainingMs = activeRemainingMs,
                     strict = strict

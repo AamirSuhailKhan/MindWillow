@@ -25,6 +25,9 @@ import androidx.core.content.edit
 import androidx.core.net.toUri
 import com.stillfocus.core.BlockAction
 import com.stillfocus.core.BROWSER_URL_VIEW_IDS
+import com.stillfocus.core.BrowserObservationResult
+import com.stillfocus.core.BrowserSessionTracker
+import com.stillfocus.core.BrowserWindowSnapshot
 import com.stillfocus.core.FloatingPillBoundsPolicy
 import com.stillfocus.core.MINUTE_MS
 import com.stillfocus.core.ModeConfig
@@ -87,10 +90,7 @@ class FocusAccessibility : AccessibilityService() {
     private val usageRefreshing = AtomicBoolean(false)
 
     private var lastContentScanMs = 0L
-    private var lastBrowserPkg = ""
-    private var cachedBrowserHost: String? = null
-    private var cachedBrowserHostAtMs = 0L
-    private var lastBrowserTitle = ""
+    private val browserTracker = BrowserSessionTracker(hiddenToolbarCacheTtlMs = BROWSER_HOST_CACHE_MS)
     private var screenInteractive = true
 
     private val pulse = object : Runnable {
@@ -389,37 +389,13 @@ class FocusAccessibility : AccessibilityService() {
 
         val ids = HashSet<String>()
         var browserHost: String? = null
-        var browserTitle = ""
-        var sawBrowserUrlBar = false
+        val browserTitle = ""
         val ytSnippet = StringBuilder()
 
         val isBrowser = isSupportedBrowser(pkg) || isLikelyBrowserPackage(pkg)
-        if (!isBrowser || pkg != lastBrowserPkg) {
-            lastBrowserPkg = pkg
-            cachedBrowserHost = null
-            cachedBrowserHostAtMs = 0L
-            lastBrowserTitle = ""
-        }
 
-        if (contentRoot != null && needsContentScanForPkg(pkg, snap)) {
+        if (!isBrowser && contentRoot != null && needsContentScanForPkg(pkg, snap)) {
             lastContentScanMs = nowElapsed
-            if (isBrowser) {
-                for (urlViewId in BROWSER_URL_VIEW_IDS) {
-                    val matchedNodes = runCatching {
-                        contentRoot.findAccessibilityNodeInfosByViewId("${pkg}:id/$urlViewId")
-                    }.getOrNull().orEmpty()
-                    for (urlNode in matchedNodes) {
-                        sawBrowserUrlBar = true
-                        urlNode.viewIdResourceName?.let { ids.add(it) }
-                        val parsedHost = extractBrowserHost(urlNode.text?.toString().orEmpty())
-                        if (parsedHost != null) {
-                            browserHost = parsedHost
-                            break
-                        }
-                    }
-                    if (browserHost != null) break
-                }
-            }
             val collectYtText = activeModeObj?.youtubeStudyOnly == true ||
                 activeScheduleModes.any { it.youtubeStudyOnly }
             scanNodes(contentRoot, maxNodes = 180) { node ->
@@ -427,18 +403,6 @@ class FocusAccessibility : AccessibilityService() {
                 val simpleId = fullId?.substringAfterLast('/')
                 if (fullId != null) {
                     ids.add(fullId)
-                    if (isBrowser && browserHost == null && simpleId in BROWSER_URL_VIEW_IDS) {
-                        sawBrowserUrlBar = true
-                        browserHost = extractBrowserHost(node.text?.toString().orEmpty())
-                    }
-                }
-                if (isBrowser && browserTitle.isEmpty()) {
-                    val txt = node.text?.toString()?.trim().orEmpty()
-                    val isTabBadgeOnly = txt.length <= 2 && txt.all { it.isDigit() }
-                    val isOmniboxHint = txt.startsWith("Search or type", ignoreCase = true)
-                    if (txt.length in 3..80 && !txt.contains("://") && !isTabBadgeOnly && !isOmniboxHint && txt.any { it.isLetter() }) {
-                        browserTitle = txt
-                    }
                 }
                 if (collectYtText &&
                     pkg == YOUTUBE_PKG &&
@@ -456,25 +420,28 @@ class FocusAccessibility : AccessibilityService() {
             if (collectYtText && pkg == YOUTUBE_PKG && ytSnippet.length < 420) {
                 collectYouTubeStudyMetadata(contentRoot, ytSnippet)
             }
+        } else if (isBrowser && needsContentScanForPkg(pkg, snap)) {
+            lastContentScanMs = nowElapsed
         }
 
-        if (isBrowser) {
-            val titleChanged = browserTitle.isNotEmpty() &&
-                lastBrowserTitle.isNotEmpty() &&
-                !browserTitle.equals(lastBrowserTitle, ignoreCase = true)
-            val onStartPage = isBenignBrowserStartScreen(browserTitle, ids)
-            if (browserHost != null) {
-                cachedBrowserHost = browserHost
-                cachedBrowserHostAtMs = nowElapsed
-            } else if (titleChanged || sawBrowserUrlBar || onStartPage) {
-                cachedBrowserHost = null
-                cachedBrowserHostAtMs = 0L
-            } else if (cachedBrowserHost != null && nowElapsed - cachedBrowserHostAtMs <= BROWSER_HOST_CACHE_MS) {
-                browserHost = cachedBrowserHost
+        val browserObs: BrowserObservationResult? = if (isBrowser) {
+            val snapshots = collectSamePkgBrowserWindows(
+                pkg = pkg,
+                fallbackRoot = contentRoot,
+                fallbackTitle = browserTitle,
+                fallbackViewIds = ids
+            )
+            browserTracker.evaluate(
+                pkg = pkg,
+                samePkgWindows = snapshots,
+                nowElapsedMs = nowElapsed
+            ).also { obs ->
+                ids.addAll(obs.mergedViewIds)
+                browserHost = obs.resolvedHost
             }
-            if (browserTitle.isNotEmpty()) {
-                lastBrowserTitle = browserTitle
-            }
+        } else {
+            browserTracker.onNonBrowserPackage()
+            null
         }
 
         val legacyRule = snap.rules.firstOrNull { it.pkg == pkg }
@@ -510,8 +477,9 @@ class FocusAccessibility : AccessibilityService() {
             todayUsageMsByPkg = cachedUsageMs,
             todayLaunchesByPkg = cachedLaunches,
             detectedViewIds = ids,
-            detectedBrowserHost = browserHost,
-            detectedBrowserTitle = browserTitle,
+            detectedBrowserHost = if (isBrowser) browserObs?.resolvedHost else browserHost,
+            detectedBrowserTitle = browserObs?.effectiveTitle?.ifBlank { browserTitle } ?: browserTitle,
+            browserObservation = browserObs,
             detectedYouTubeText = ytSnippet.toString(),
             enabledBrowserCategories = snap.enabledBrowserCategories,
             approvedYouTubeItems = snap.youtubeItems,
@@ -900,6 +868,7 @@ class FocusAccessibility : AccessibilityService() {
             "reels_blocked" -> uiCtx.getString(R.string.reason_reels)
             "safe_browsing_blocked", "kids_safe_browsing" -> uiCtx.getString(R.string.reason_safe_browsing)
             "unsupported_browser" -> uiCtx.getString(R.string.reason_unsupported_browser)
+            "website_unverified" -> uiCtx.getString(R.string.reason_website_unverified)
             "website_blocked" -> uiCtx.getString(R.string.reason_website)
             "youtube_comments_blocked" -> uiCtx.getString(R.string.reason_yt_comments)
             "youtube_home_blocked" -> uiCtx.getString(R.string.reason_yt_home)
@@ -918,6 +887,125 @@ class FocusAccessibility : AccessibilityService() {
             Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         }.getOrDefault(1f)
         return scale <= 0f
+    }
+
+    private fun collectSamePkgBrowserWindows(
+        pkg: String,
+        fallbackRoot: AccessibilityNodeInfo?,
+        fallbackTitle: String,
+        fallbackViewIds: Set<String>
+    ): List<BrowserWindowSnapshot> {
+        val matchingWindows = runCatching { windows }.getOrNull().orEmpty()
+            .asSequence()
+            .filter { win ->
+                val type = runCatching { win.type }.getOrDefault(-1)
+                type == AccessibilityWindowInfo.TYPE_APPLICATION ||
+                    type == AccessibilityWindowInfo.TYPE_SPLIT_SCREEN_DIVIDER
+            }
+            .sortedByDescending { runCatching { it.layer }.getOrDefault(0) }
+            .mapNotNull { win ->
+                val root = runCatching { win.root }.getOrNull() ?: return@mapNotNull null
+                val winPkg = root.packageName?.toString()?.trim()
+                if (winPkg != pkg) return@mapNotNull null
+                extractBrowserWindowSnapshot(
+                    pkg = pkg,
+                    root = root,
+                    isFocused = runCatching { win.isFocused || win.isActive }.getOrDefault(false),
+                    windowTitle = runCatching { win.title?.toString()?.trim().orEmpty() }.getOrDefault("")
+                )
+            }
+            .toList()
+
+        if (matchingWindows.isNotEmpty()) {
+            return matchingWindows
+        }
+        val root = fallbackRoot ?: return emptyList()
+        return listOf(
+            extractBrowserWindowSnapshot(
+                pkg = pkg,
+                root = root,
+                isFocused = true,
+                windowTitle = fallbackTitle,
+                seedIds = fallbackViewIds
+            )
+        )
+    }
+
+    private fun extractBrowserWindowSnapshot(
+        pkg: String,
+        root: AccessibilityNodeInfo,
+        isFocused: Boolean,
+        windowTitle: String,
+        seedIds: Set<String> = emptySet()
+    ): BrowserWindowSnapshot {
+        val winIds = LinkedHashSet<String>(seedIds)
+        var visibleHost: String? = null
+        var urlBarFocused = false
+        var rawUrlText = ""
+
+        for (urlViewId in BROWSER_URL_VIEW_IDS) {
+            val matchedNodes = runCatching {
+                root.findAccessibilityNodeInfosByViewId("${pkg}:id/$urlViewId")
+            }.getOrNull().orEmpty()
+            for (urlNode in matchedNodes) {
+                urlNode.viewIdResourceName?.let { winIds.add(it) }
+                if (urlNode.isFocused) {
+                    urlBarFocused = true
+                }
+                val text = urlNode.text?.toString().orEmpty()
+                if (rawUrlText.isBlank() && text.isNotBlank()) {
+                    rawUrlText = text
+                }
+                val parsed = extractBrowserHost(text)
+                if (parsed != null) {
+                    visibleHost = parsed
+                    break
+                }
+            }
+            if (visibleHost != null && urlBarFocused) break
+        }
+
+        // Shallow metadata scan avoiding WebView page DOM content and password/editable inputs.
+        var pageTitle = windowTitle
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var scanned = 0
+        while (queue.isNotEmpty() && scanned++ < 96) {
+            val node = queue.removeFirst()
+            val cls = node.className?.toString().orEmpty()
+            node.viewIdResourceName?.let { winIds.add(it) }
+            val simpleId = node.viewIdResourceName?.substringAfterLast('/')
+            if (cls.contains("WebView", ignoreCase = true) || node.isPassword) {
+                continue
+            }
+            if (pageTitle.isBlank() &&
+                !node.isEditable &&
+                simpleId != "education_title" &&
+                simpleId != "education_body" &&
+                cls.endsWith("TextView")
+            ) {
+                val txt = node.text?.toString()?.trim().orEmpty()
+                val isTabBadgeOnly = txt.length <= 2 && txt.all { it.isDigit() }
+                val isOmniboxHint = txt.startsWith("Search or type", ignoreCase = true)
+                if (txt.length in 3..80 && !txt.contains("://") && !isTabBadgeOnly && !isOmniboxHint && txt.any { it.isLetter() }) {
+                    pageTitle = txt
+                }
+            }
+            val childCount = minOf(node.childCount, 24)
+            for (i in 0 until childCount) {
+                node.getChild(i)?.let { queue.add(it) }
+            }
+        }
+
+        return BrowserWindowSnapshot(
+            pkg = pkg,
+            isFocused = isFocused,
+            viewIds = winIds,
+            visibleHost = visibleHost,
+            urlBarFocused = urlBarFocused,
+            rawUrlText = rawUrlText,
+            pageTitle = pageTitle
+        )
     }
 
     private fun scanNodes(
@@ -1096,7 +1184,7 @@ class FocusAccessibility : AccessibilityService() {
         private const val LIMIT_TICK_MS = 3500L
         private const val USAGE_CACHE_MS = 10_000L
         private const val LAUNCH_USAGE_CACHE_MS = 3_000L
-        private const val BROWSER_HOST_CACHE_MS = 4_000L
+        private const val BROWSER_HOST_CACHE_MS = BrowserSessionTracker.DEFAULT_HIDDEN_TOOLBAR_TTL_MS
         private const val CONTENT_SCAN_DEBOUNCE_MS = 350L
         private const val HOME_BYPASS_MS = 1500L
         private const val EMERGENCY_BYPASS_MS = 60_000L

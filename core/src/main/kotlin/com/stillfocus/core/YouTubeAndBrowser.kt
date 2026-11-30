@@ -444,3 +444,283 @@ fun evaluateBrowserAccess(
 
     return null
 }
+
+enum class BrowserSurfaceState {
+    MAIN_URL_VISIBLE,
+    OWNED_POPUP_OVER_MAIN,
+    ADDRESS_ENTRY,
+    NEW_TAB,
+    TAB_SWITCHER,
+    REDIRECT_OR_NAV_CHANGE,
+    HIDDEN_TOOLBAR_CACHED,
+    UNVERIFIED_CONTENT,
+    EXTERNAL_APP
+}
+
+data class BrowserWindowSnapshot(
+    val pkg: String,
+    val isFocused: Boolean = false,
+    val viewIds: Set<String> = emptySet(),
+    val visibleHost: String? = null,
+    val urlBarFocused: Boolean = false,
+    val rawUrlText: String = "",
+    val pageTitle: String = ""
+)
+
+data class BrowserObservationResult(
+    val resolvedHost: String?,
+    val surfaceState: BrowserSurfaceState,
+    val effectiveTitle: String,
+    val mergedViewIds: Set<String>,
+    val addressEntryPending: Boolean = false
+)
+
+data class BrowserAccessEvaluation(
+    val action: BlockAction?,
+    val reasonCode: String
+)
+
+private val BROWSER_POPUP_HINT_IDS = setOf(
+    "education_title",
+    "education_body",
+    "education_illustration",
+    "positive_button",
+    "negative_button",
+    "button_bar",
+    "alertTitle",
+    "snackbar_text"
+)
+
+private val BROWSER_TAB_SWITCHER_VIEW_IDS = setOf(
+    "tab_grid",
+    "tab_list_recycler_view",
+    "tab_switcher_toolbar",
+    "tab_switcher_view_holder",
+    "incognito_toggle_tabs"
+)
+
+/**
+ * Bounded, navigation-aware tracker that distinguishes main browser windows, browser-owned popups
+ * (such as Chrome toolbar education dialogs), active omnibox editing, New Tab pages, redirects,
+ * tab switcher grids, scroll-hidden toolbars, and genuinely unverified pages without trusting any
+ * previously seen domain indefinitely.
+ */
+class BrowserSessionTracker(
+    private val hiddenToolbarCacheTtlMs: Long = DEFAULT_HIDDEN_TOOLBAR_TTL_MS,
+    private val addressEntryGraceMs: Long = DEFAULT_ADDRESS_ENTRY_GRACE_MS
+) {
+    private var lastBrowserPkg: String = ""
+    private var cachedHost: String? = null
+    private var cachedAtElapsedMs: Long = 0L
+    private var lastTitle: String = ""
+    private var addressEntryStartedAtMs: Long = 0L
+
+    fun onNonBrowserPackage() {
+        lastBrowserPkg = ""
+        cachedHost = null
+        cachedAtElapsedMs = 0L
+        lastTitle = ""
+        addressEntryStartedAtMs = 0L
+    }
+
+    fun evaluate(
+        pkg: String,
+        samePkgWindows: List<BrowserWindowSnapshot>,
+        nowElapsedMs: Long
+    ): BrowserObservationResult {
+        if (!isSupportedBrowser(pkg) && !isLikelyBrowserPackage(pkg)) {
+            onNonBrowserPackage()
+            return BrowserObservationResult(
+                resolvedHost = null,
+                surfaceState = BrowserSurfaceState.EXTERNAL_APP,
+                effectiveTitle = "",
+                mergedViewIds = emptySet()
+            )
+        }
+        if (lastBrowserPkg.isNotEmpty() && lastBrowserPkg != pkg) {
+            onNonBrowserPackage()
+        }
+        lastBrowserPkg = pkg
+
+        val mergedIds = LinkedHashSet<String>()
+        for (win in samePkgWindows) {
+            mergedIds.addAll(win.viewIds)
+        }
+        val simpleIds = mergedIds.map { it.substringAfterLast('/') }.toSet()
+
+        val urlWindow = samePkgWindows.firstOrNull { it.visibleHost != null }
+            ?: samePkgWindows.firstOrNull { it.urlBarFocused }
+        val focusedWin = samePkgWindows.firstOrNull { it.isFocused } ?: samePkgWindows.firstOrNull()
+        val hasOwnedPopup = samePkgWindows.size > 1 && focusedWin != null &&
+            focusedWin.visibleHost == null &&
+            (focusedWin.viewIds.any { it.substringAfterLast('/') in BROWSER_POPUP_HINT_IDS } || urlWindow != null)
+
+        val effectiveTitle = samePkgWindows
+            .firstOrNull { it.visibleHost != null && it.pageTitle.isNotBlank() }?.pageTitle
+            ?: samePkgWindows.firstOrNull {
+                it.viewIds.any { vid -> vid.substringAfterLast('/') in BROWSER_NTP_VIEW_IDS } && it.pageTitle.isNotBlank()
+            }?.pageTitle
+            ?: samePkgWindows.firstOrNull {
+                val winSimple = it.viewIds.map { vid -> vid.substringAfterLast('/') }
+                winSimple.none { sid -> sid in BROWSER_POPUP_HINT_IDS } && it.pageTitle.isNotBlank()
+            }?.pageTitle
+            ?: samePkgWindows.firstOrNull { it.pageTitle.isNotBlank() }?.pageTitle.orEmpty()
+
+        val urlBarFocused = samePkgWindows.any { it.urlBarFocused }
+        val inTabSwitcher = simpleIds.any { it in BROWSER_TAB_SWITCHER_VIEW_IDS }
+        val isNewTab = isBenignBrowserStartScreen(effectiveTitle, mergedIds)
+
+        if (inTabSwitcher) {
+            cachedHost = null
+            cachedAtElapsedMs = 0L
+            addressEntryStartedAtMs = 0L
+            if (effectiveTitle.isNotBlank()) lastTitle = effectiveTitle
+            return BrowserObservationResult(
+                resolvedHost = null,
+                surfaceState = BrowserSurfaceState.TAB_SWITCHER,
+                effectiveTitle = effectiveTitle,
+                mergedViewIds = mergedIds
+            )
+        }
+
+        if (urlBarFocused) {
+            cachedHost = null
+            cachedAtElapsedMs = 0L
+            if (addressEntryStartedAtMs == 0L) {
+                addressEntryStartedAtMs = nowElapsedMs
+            }
+            val typedHost = urlWindow?.visibleHost
+            val withinGrace = (nowElapsedMs - addressEntryStartedAtMs) <= addressEntryGraceMs
+            if (typedHost != null) {
+                if (effectiveTitle.isNotBlank()) lastTitle = effectiveTitle
+                return BrowserObservationResult(
+                    resolvedHost = typedHost,
+                    surfaceState = BrowserSurfaceState.ADDRESS_ENTRY,
+                    effectiveTitle = effectiveTitle,
+                    mergedViewIds = mergedIds,
+                    addressEntryPending = false
+                )
+            }
+            return BrowserObservationResult(
+                resolvedHost = null,
+                surfaceState = if (withinGrace) BrowserSurfaceState.ADDRESS_ENTRY else BrowserSurfaceState.UNVERIFIED_CONTENT,
+                effectiveTitle = effectiveTitle,
+                mergedViewIds = mergedIds,
+                addressEntryPending = withinGrace
+            )
+        }
+
+        addressEntryStartedAtMs = 0L
+
+        val directHost = urlWindow?.visibleHost
+        if (directHost != null) {
+            cachedHost = directHost
+            cachedAtElapsedMs = nowElapsedMs
+            if (effectiveTitle.isNotBlank()) lastTitle = effectiveTitle
+            return BrowserObservationResult(
+                resolvedHost = directHost,
+                surfaceState = if (hasOwnedPopup) {
+                    BrowserSurfaceState.OWNED_POPUP_OVER_MAIN
+                } else {
+                    BrowserSurfaceState.MAIN_URL_VISIBLE
+                },
+                effectiveTitle = effectiveTitle,
+                mergedViewIds = mergedIds
+            )
+        }
+
+        if (isNewTab) {
+            cachedHost = null
+            cachedAtElapsedMs = 0L
+            if (effectiveTitle.isNotBlank()) lastTitle = effectiveTitle
+            return BrowserObservationResult(
+                resolvedHost = null,
+                surfaceState = BrowserSurfaceState.NEW_TAB,
+                effectiveTitle = effectiveTitle,
+                mergedViewIds = mergedIds
+            )
+        }
+
+        val titleChanged = effectiveTitle.isNotBlank() &&
+            lastTitle.isNotBlank() &&
+            !effectiveTitle.equals(lastTitle, ignoreCase = true)
+        if (titleChanged) {
+            cachedHost = null
+            cachedAtElapsedMs = 0L
+            lastTitle = effectiveTitle
+            return BrowserObservationResult(
+                resolvedHost = null,
+                surfaceState = BrowserSurfaceState.REDIRECT_OR_NAV_CHANGE,
+                effectiveTitle = effectiveTitle,
+                mergedViewIds = mergedIds
+            )
+        }
+
+        val withinScrollTtl = cachedHost != null &&
+            nowElapsedMs >= cachedAtElapsedMs &&
+            (nowElapsedMs - cachedAtElapsedMs) <= hiddenToolbarCacheTtlMs
+        if (withinScrollTtl) {
+            return BrowserObservationResult(
+                resolvedHost = cachedHost,
+                surfaceState = BrowserSurfaceState.HIDDEN_TOOLBAR_CACHED,
+                effectiveTitle = effectiveTitle,
+                mergedViewIds = mergedIds
+            )
+        }
+
+        cachedHost = null
+        cachedAtElapsedMs = 0L
+        return BrowserObservationResult(
+            resolvedHost = null,
+            surfaceState = BrowserSurfaceState.UNVERIFIED_CONTENT,
+            effectiveTitle = effectiveTitle,
+            mergedViewIds = mergedIds
+        )
+    }
+
+    companion object {
+        const val DEFAULT_HIDDEN_TOOLBAR_TTL_MS = 10_000L
+        const val DEFAULT_ADDRESS_ENTRY_GRACE_MS = 15_000L
+    }
+}
+
+fun evaluateBrowserObservation(
+    pkg: String,
+    observation: BrowserObservationResult?,
+    fallbackHost: String?,
+    pageTitle: String = "",
+    allowlistMode: Boolean,
+    customDomains: Set<String>,
+    enabledCategories: Set<DomainCategory>,
+    kidsRestricted: Boolean,
+    detectedViewIds: Set<String> = emptySet()
+): BrowserAccessEvaluation {
+    val host = observation?.resolvedHost ?: fallbackHost
+    val title = observation?.effectiveTitle?.ifBlank { pageTitle } ?: pageTitle
+    val viewIds = observation?.mergedViewIds?.ifEmpty { detectedViewIds } ?: detectedViewIds
+
+    if (allowlistMode && host == null && observation?.addressEntryPending == true) {
+        return BrowserAccessEvaluation(null, "address_entry")
+    }
+
+    val action = evaluateBrowserAccess(
+        pkg = pkg,
+        host = host,
+        pageTitle = title,
+        allowlistMode = allowlistMode,
+        customDomains = customDomains,
+        enabledCategories = enabledCategories,
+        kidsRestricted = kidsRestricted,
+        detectedViewIds = viewIds
+    ) ?: return BrowserAccessEvaluation(null, "allowed")
+
+    val reasonCode = when (action) {
+        BlockAction.BLOCK_BROWSER_UNSAFE -> if (kidsRestricted) "kids_safe_browsing" else "safe_browsing_blocked"
+        BlockAction.BLOCK_BROWSER_UNSUPPORTED -> "unsupported_browser"
+        BlockAction.BLOCK_BROWSER_DOMAIN -> {
+            if (allowlistMode && host.isNullOrBlank()) "website_unverified" else "website_blocked"
+        }
+        else -> "website_blocked"
+    }
+    return BrowserAccessEvaluation(action, reasonCode)
+}

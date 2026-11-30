@@ -19,6 +19,7 @@
     <string name="reason_shorts">शॉर्ट-वीडियो फ़ीड अवरुद्ध है</string>
     <string name="reason_reels">Reels फ़ीड अवरुद्ध है</string>
     <string name="reason_website">अवरुद्ध वेबसाइट खोली गई</string>
+    <string name="reason_website_unverified">वेबसाइट का पता सत्यापित नहीं हो सका · पता पट्टी दिखाने के लिए हल्का ऊपर स्क्रॉल करें या किसी मान्य अध्ययन पृष्ठ पर जाएँ</string>
     <string name="reason_safe_browsing">असुरक्षित या वयस्क साइट अवरुद्ध</string>
     <string name="reason_unsupported_browser">असमर्थित ब्राउज़र · समर्थित ब्राउज़र का उपयोग करें</string>
     <string name="reason_yt_home">YouTube फ़ीड अध्ययन मोड में रोका गया</string>

@@ -19,6 +19,7 @@
     <string name="reason_shorts">Short-video feed blocked</string>
     <string name="reason_reels">Reels feed blocked</string>
     <string name="reason_website">Blocked website detected</string>
+    <string name="reason_website_unverified">Website address could not be verified · scroll up to show the address bar or switch to an approved page</string>
     <string name="reason_safe_browsing">Unsafe or adult site blocked</string>
     <string name="reason_unsupported_browser">Unsupported browser · use a supported browser</string>
     <string name="reason_yt_home">YouTube feed distraction paused</string>
