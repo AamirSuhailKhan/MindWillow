@@ -213,7 +213,7 @@
     <string name="stats_subjects_title">विषयवार समय</string>
     <string name="stats_subjects_empty">प्रगति देखने के लिए पहला सत्र पूरा करें।</string>
     <string name="stats_screentime_title">डिवाइस स्क्रीन समय</string>
-    <string name="stats_screentime_perm">स्क्रीन समय देखने के लिए ब्लॉक टैब से उपयोग पहुँच दें।</string>
+    <string name="stats_screentime_perm">स्क्रीन समय देखने के लिए शील्ड टैब से उपयोग पहुँच दें।</string>
     <string name="stats_screentime_empty">इस अवधि के लिए कोई उपयोग डेटा नहीं।</string>
     <string name="stats_history_title">हाल के सत्र</string>
 

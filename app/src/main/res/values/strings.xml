@@ -213,7 +213,7 @@
     <string name="stats_subjects_title">Subject totals</string>
     <string name="stats_subjects_empty">Finish your first session to see subject totals.</string>
     <string name="stats_screentime_title">Device screen time</string>
-    <string name="stats_screentime_perm">Grant usage access in Block to view device screen time.</string>
+    <string name="stats_screentime_perm">Grant usage access in Shield to view device screen time.</string>
     <string name="stats_screentime_empty">No recorded usage yet for this window.</string>
     <string name="stats_history_title">Recent sessions</string>
 
