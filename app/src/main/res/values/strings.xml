@@ -60,6 +60,7 @@
     <string name="focus_headline_idle">Time to focus.</string>
     <string name="focus_headline_break">Take a gentle break.</string>
     <string name="focus_headline_running">One thing at a time.</string>
+    <string name="focus_break_subtitle">Rest &amp; recharge</string>
     <string name="focus_subtitle_idle">One deliberate step is enough.</string>
     <string name="focus_setup_blocking_title">Enable blocking to protect your session</string>
     <string name="focus_setup_blocking_desc">Your focus timer works offline even without accessibility permission.</string>
@@ -478,7 +479,14 @@
     <string name="parent_exception_granted_fmt">Granted 15m exception for %1$s</string>
     <string name="parent_pin_invalid_digits">Use 4–8 numeric digits</string>
     <string name="parent_recovery_save_title">Save Parent Recovery Code</string>
-    <string name="parent_recovery_save_desc">Keep this code offline to reset a forgotten Parent PIN:</string>
+    <string name="parent_recovery_save_desc">Keep this 16-character code offline to reset a forgotten Parent PIN:</string>
+    <string name="parent_recovery_instructions">1. Copy or write down this code offline.\n2. It is the only non-destructive way to reset a forgotten PIN.\n3. Resetting generates a new code and invalidates the old one.</string>
+    <string name="parent_recovery_ack_checkbox">I have saved this recovery code safely offline</string>
+    <string name="parent_recovery_last4_hint">Confirm last 4 characters</string>
+    <string name="parent_recovery_last4_mismatch">Enter the exact last 4 characters above</string>
+    <string name="parent_recovery_rotated_title">PIN Reset · Save New Recovery Code</string>
+    <string name="parent_recovery_rotated_desc">Your previous recovery code has been invalidated. Save this new code before continuing:</string>
+    <string name="parent_recovery_reset_instructions">Enter your saved 16-character recovery code and choose a new 4–8 digit PIN. A fresh recovery code will be issued afterward.</string>
     <string name="parent_recovery_copied">Recovery code copied</string>
     <string name="parent_school_dialog_title">School-Time Schedule</string>
     <string name="parent_bedtime_dialog_title">Bedtime Lock Schedule</string>

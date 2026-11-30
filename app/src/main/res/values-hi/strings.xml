@@ -60,6 +60,7 @@
     <string name="focus_headline_idle">फ़ोकस करने का समय।</string>
     <string name="focus_headline_break">थोड़ा विश्राम लें।</string>
     <string name="focus_headline_running">एक समय में एक काम।</string>
+    <string name="focus_break_subtitle">विश्राम व ऊर्जा पुनः प्राप्त करें</string>
     <string name="focus_subtitle_idle">एक सचेत कदम काफी है।</string>
     <string name="focus_setup_blocking_title">अपने सत्र की सुरक्षा के लिए ब्लॉकिंग चालू करें</string>
     <string name="focus_setup_blocking_desc">यह टाइमर बिना किसी अनुमति के भी ऑफ़लाइन काम करता है।</string>
@@ -478,7 +479,14 @@
     <string name="parent_exception_granted_fmt">%1$s के लिए 15मि अपवाद दिया गया</string>
     <string name="parent_pin_invalid_digits">4–8 अंकों का PIN उपयोग करें</string>
     <string name="parent_recovery_save_title">अभिभावक रिकवरी कोड सहेजें</string>
-    <string name="parent_recovery_save_desc">भूले हुए PIN को रीसेट करने के लिए यह कोड ऑफ़लाइन सुरक्षित रखें:</string>
+    <string name="parent_recovery_save_desc">भूले हुए PIN को रीसेट करने के लिए यह 16-अक्षर कोड ऑफ़लाइन सुरक्षित रखें:</string>
+    <string name="parent_recovery_instructions">1. इस कोड को ऑफ़लाइन कॉपी करें या लिखकर रखें।\n2. डेटा मिटाए बिना भूला PIN रीसेट करने का यही एकमात्र तरीका है।\n3. रीसेट करने पर पुराना कोड अमान्य होकर नया कोड बनेगा।</string>
+    <string name="parent_recovery_ack_checkbox">मैंने यह रिकवरी कोड सुरक्षित रूप से ऑफ़लाइन सहेज लिया है</string>
+    <string name="parent_recovery_last4_hint">अंतिम 4 अक्षर लिखकर पुष्टि करें</string>
+    <string name="parent_recovery_last4_mismatch">ऊपर दिखाए गए अंतिम 4 अक्षर सही-सही दर्ज करें</string>
+    <string name="parent_recovery_rotated_title">PIN रीसेट · नया रिकवरी कोड सहेजें</string>
+    <string name="parent_recovery_rotated_desc">सुरक्षा के लिए आपका पिछला रिकवरी कोड बंद कर दिया गया है। आगे बढ़ने से पहले यह नया कोड सहेजें:</string>
+    <string name="parent_recovery_reset_instructions">अपना सहेजा हुआ 16-अक्षर रिकवरी कोड और नया 4–8 अंकों का PIN दर्ज करें। रीसेट के बाद एक नया रिकवरी कोड मिलेगा।</string>
     <string name="parent_recovery_copied">रिकवरी कोड कॉपी किया गया</string>
     <string name="parent_school_dialog_title">स्कूल-समय शेड्यूल</string>
     <string name="parent_bedtime_dialog_title">सोने का समय लॉक शेड्यूल</string>

@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -75,6 +76,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import com.stillfocus.app.AppIconCache
@@ -93,6 +95,7 @@ import com.stillfocus.app.ui.components.SearchableAppPickerDialog
 import com.stillfocus.app.ui.theme.LocalFocusExtras
 import com.stillfocus.core.FAMILY_LINK_PKG
 import com.stillfocus.core.ParentSensitiveAction
+import com.stillfocus.core.RecoveryBackupPolicy
 import com.stillfocus.core.UserAgeContext
 import com.stillfocus.core.YOUTUBE_KIDS_PKG
 import kotlinx.coroutines.Dispatchers
@@ -614,27 +617,35 @@ fun ParentAreaContent(
                     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
-                                text = label,
-                                modifier = Modifier.weight(1f),
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = if (cap > 0) stringResource(R.string.focus_min_short_fmt, cap) else stringResource(R.string.parent_no_cap),
-                                style = MaterialTheme.typography.bodySmall
-                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = label,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (cap > 0) stringResource(R.string.focus_min_short_fmt, cap) else stringResource(R.string.parent_no_cap),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                             TextButton(
                                 onClick = {
                                     touchUnlock()
                                     store.updateParentConfigAsync { pc -> pc.copy(approvedApps = pc.approvedApps - pkg) }
                                 }
                             ) {
-                                Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
+                                Text(
+                                    text = stringResource(R.string.delete),
+                                    color = MaterialTheme.colorScheme.error,
+                                    softWrap = false,
+                                    maxLines = 1
+                                )
                             }
                         }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -714,6 +725,10 @@ fun ParentAreaContent(
                 parentAuth.markUnlocked()
                 authTick = SystemClock.elapsedRealtime()
                 showPinPrompt = false
+            },
+            onResetSessionInvalidate = {
+                parentAuth.lock()
+                authTick = SystemClock.elapsedRealtime()
             }
         )
     }
@@ -735,6 +750,10 @@ fun ParentAreaContent(
                     }
                     else -> Unit
                 }
+            },
+            onResetSessionInvalidate = {
+                parentAuth.lock()
+                authTick = SystemClock.elapsedRealtime()
             }
         )
     }
@@ -790,24 +809,21 @@ fun ParentAreaContent(
     }
 
     newRecoveryDisplay?.let { rec ->
-        AlertDialog(
-            onDismissRequest = { newRecoveryDisplay = null },
-            title = { Text(stringResource(R.string.parent_recovery_save_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.parent_recovery_save_desc), style = MaterialTheme.typography.bodySmall)
-                    SelectionContainer {
-                        Text(rec, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    }
-                    OutlinedButton(onClick = {
-                        val cm = context.getSystemService(ClipboardManager::class.java)
-                        cm?.setPrimaryClip(ClipData.newPlainText("FocusUp Parent Recovery", rec))
-                        onNotice(context.getString(R.string.parent_recovery_copied))
-                    }) { Text(stringResource(R.string.access_copy)) }
-                }
+        RecoveryBackupDialog(
+            code = rec,
+            isRotated = false,
+            strongBiometricAvailable = strongBioAvailable,
+            showBiometricOptIn = !parentConfig.biometricEnabled && strongBioAvailable,
+            onCopyCode = {
+                val cm = context.getSystemService(ClipboardManager::class.java)
+                cm?.setPrimaryClip(ClipData.newPlainText("FocusUp Parent Recovery", rec))
+                onNotice(context.getString(R.string.parent_recovery_copied))
             },
-            confirmButton = {
-                Button(onClick = { newRecoveryDisplay = null }) { Text(stringResource(R.string.ok)) }
+            onConfirmSaved = { enableBiometric ->
+                if (RecoveryBackupPolicy.canEnrollBiometricOnPinSetup(strongBioAvailable, enableBiometric)) {
+                    store.updateParentConfigAsync { it.copy(biometricEnabled = true) }
+                }
+                newRecoveryDisplay = null
             }
         )
     }
@@ -852,7 +868,8 @@ fun ParentPinDialog(
     store: Store,
     biometricAllowed: Boolean,
     onDismiss: () -> Unit,
-    onAuthenticated: () -> Unit
+    onAuthenticated: () -> Unit,
+    onResetSessionInvalidate: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -862,6 +879,25 @@ fun ParentPinDialog(
     var newPinInput by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf("") }
     var lockoutSecs by remember { mutableLongStateOf(store.vault.currentPinLockoutRemainingSeconds()) }
+    var rotatedRecoveryToConfirm by remember { mutableStateOf<String?>(null) }
+
+    rotatedRecoveryToConfirm?.let { rotatedCode ->
+        RecoveryBackupDialog(
+            code = rotatedCode,
+            isRotated = true,
+            strongBiometricAvailable = false,
+            showBiometricOptIn = false,
+            onCopyCode = {
+                val cm = context.getSystemService(ClipboardManager::class.java)
+                cm?.setPrimaryClip(ClipData.newPlainText("FocusUp Parent Recovery", rotatedCode))
+            },
+            onConfirmSaved = {
+                rotatedRecoveryToConfirm = null
+                onAuthenticated()
+            }
+        )
+        return
+    }
 
     val canUseBio = remember(biometricAllowed) {
         if (!biometricAllowed || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return@remember false
@@ -939,6 +975,11 @@ fun ParentPinDialog(
                         Text(stringResource(R.string.parent_pin_forgot))
                     }
                 } else {
+                    Text(
+                        text = stringResource(R.string.parent_recovery_reset_instructions),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     OutlinedTextField(
                         value = recoveryCodeInput,
                         onValueChange = { recoveryCodeInput = it },
@@ -955,6 +996,9 @@ fun ParentPinDialog(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
+                    TextButton(onClick = { recoveryMode = false; errorMsg = "" }) {
+                        Text(stringResource(R.string.parent_pin_enter))
+                    }
                 }
                 if (errorMsg.isNotBlank()) {
                     Text(errorMsg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
@@ -984,9 +1028,20 @@ fun ParentPinDialog(
                             }
                         }
                     } else {
-                        val (res, _) = store.vault.resetPinWithRecovery(recoveryCodeInput, newPinInput)
+                        val (res, rotatedCode) = store.vault.resetPinWithRecovery(recoveryCodeInput, newPinInput)
                         when (res) {
-                            PinVerifyResult.Success -> onAuthenticated()
+                            PinVerifyResult.Success -> {
+                                pinInput = ""
+                                recoveryCodeInput = ""
+                                newPinInput = ""
+                                errorMsg = ""
+                                onResetSessionInvalidate()
+                                if (rotatedCode != null) {
+                                    rotatedRecoveryToConfirm = rotatedCode
+                                } else {
+                                    onAuthenticated()
+                                }
+                            }
                             is PinVerifyResult.LockedOut -> {
                                 lockoutSecs = res.remainingSeconds
                                 errorMsg = context.getString(R.string.parent_pin_locked_fmt, res.remainingSeconds)
@@ -1002,6 +1057,141 @@ fun ParentPinDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        }
+    )
+}
+
+@Composable
+private fun RecoveryBackupDialog(
+    code: String,
+    isRotated: Boolean,
+    strongBiometricAvailable: Boolean,
+    showBiometricOptIn: Boolean,
+    onCopyCode: () -> Unit,
+    onConfirmSaved: (enableBiometric: Boolean) -> Unit
+) {
+    var lastFourInput by remember(code) { mutableStateOf("") }
+    var ackChecked by remember(code) { mutableStateOf(false) }
+    var copiedFeedback by remember(code) { mutableStateOf(false) }
+    var optInBiometric by remember(code) { mutableStateOf(false) }
+
+    val expectedLast4 = remember(code) { RecoveryBackupPolicy.lastFourCharacters(code) }
+    val normalizedLast4 = RecoveryBackupPolicy.normalizeCode(lastFourInput)
+    val last4Mismatch = normalizedLast4.length == 4 && normalizedLast4 != expectedLast4
+    val canConfirm = normalizedLast4.length == 4 &&
+        RecoveryBackupPolicy.isBackupAcknowledged(code, ackChecked, lastFourInput)
+
+    AlertDialog(
+        onDismissRequest = {},
+        properties = DialogProperties(
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false
+        ),
+        title = {
+            Text(
+                stringResource(
+                    if (isRotated) R.string.parent_recovery_rotated_title
+                    else R.string.parent_recovery_save_title
+                )
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .imePadding()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = stringResource(
+                        if (isRotated) R.string.parent_recovery_rotated_desc
+                        else R.string.parent_recovery_save_desc
+                    ),
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    SelectionContainer {
+                        Text(
+                            text = code,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                        )
+                    }
+                }
+                OutlinedButton(
+                    onClick = {
+                        copiedFeedback = true
+                        onCopyCode()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.access_copy))
+                }
+                if (copiedFeedback) {
+                    Text(
+                        text = stringResource(R.string.parent_recovery_copied),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.parent_recovery_instructions),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = lastFourInput,
+                    onValueChange = { lastFourInput = RecoveryBackupPolicy.normalizeCode(it).take(4) },
+                    label = { Text(stringResource(R.string.parent_recovery_last4_hint)) },
+                    singleLine = true,
+                    isError = last4Mismatch,
+                    supportingText = if (last4Mismatch) {
+                        { Text(stringResource(R.string.parent_recovery_last4_mismatch)) }
+                    } else {
+                        null
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { ackChecked = !ackChecked },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = ackChecked,
+                        onCheckedChange = { ackChecked = it }
+                    )
+                    Text(
+                        text = stringResource(R.string.parent_recovery_ack_checkbox),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                if (showBiometricOptIn && strongBiometricAvailable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    AccessibleSwitchRow(
+                        label = stringResource(R.string.parent_pin_biometric),
+                        subtitle = stringResource(R.string.parent_biometric_disclosure),
+                        checked = optInBiometric,
+                        onCheckedChange = { optInBiometric = it }
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirmSaved(optInBiometric) },
+                enabled = canConfirm
+            ) {
+                Text(stringResource(R.string.ok))
+            }
         }
     )
 }

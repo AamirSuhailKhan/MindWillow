@@ -47,4 +47,84 @@ class Milestone3CoreTest {
         assertEquals(setOf("instagram.com", "m.youtube.com", "reddit.com"), res.normalized)
         assertEquals(listOf("bad host"), res.rejected)
     }
+
+    @Test
+    fun recoveryBackupPolicyRequiresExplicitAckAndMatchingLast4WhenProvided() {
+        val code = "AB34-CD56-EF78-GH9K"
+        assertEquals("AB34CD56EF78GH9K", RecoveryBackupPolicy.normalizeCode(code))
+        assertEquals("GH9K", RecoveryBackupPolicy.lastFourCharacters(code))
+
+        // Checkbox required
+        assertFalse(RecoveryBackupPolicy.isBackupAcknowledged(code, acknowledgedCheckbox = false, optionalLastFourEntry = "gh9k"))
+        // Wrong last-4 rejected
+        assertFalse(RecoveryBackupPolicy.isBackupAcknowledged(code, acknowledgedCheckbox = true, optionalLastFourEntry = "XXXX"))
+        // Lowercase / valid last-4 + checkbox accepted
+        assertTrue(RecoveryBackupPolicy.isBackupAcknowledged(code, acknowledgedCheckbox = true, optionalLastFourEntry = "gh9k"))
+        // Checkbox alone accepted when last-4 prompt omitted
+        assertTrue(RecoveryBackupPolicy.isBackupAcknowledged(code, acknowledgedCheckbox = true))
+
+        // Biometric enrollment requires hardware support AND caregiver opt-in
+        assertFalse(RecoveryBackupPolicy.canEnrollBiometricOnPinSetup(strongBiometricAvailable = false, biometricOptInSelected = true))
+        assertFalse(RecoveryBackupPolicy.canEnrollBiometricOnPinSetup(strongBiometricAvailable = true, biometricOptInSelected = false))
+        assertTrue(RecoveryBackupPolicy.canEnrollBiometricOnPinSetup(strongBiometricAvailable = true, biometricOptInSelected = true))
+    }
+
+    @Test
+    fun kidsBedtimeAndSchoolSchedulesOverrideAdultEmergencyAndDisallowAdAccess() {
+        val kids = KidsPolicyConfig(
+            kidsModeActive = false,
+            approvedApps = setOf(YOUTUBE_KIDS_PKG),
+            schoolSchedule = Schedule(8 * 60, 14 * 60, setOf(java.time.DayOfWeek.MONDAY)),
+            bedtimeSchedule = Schedule(21 * 60, 7 * 60, java.time.DayOfWeek.entries.toSet()),
+            restrictBrowser = true,
+            safeBrowsing = true,
+            allowYouTubeKids = true
+        )
+        // Monday 10:00 (School Schedule) -> unapproved social blocked with enforceWithoutEmergency=true even when active adult emergency bypass exists
+        val schoolDecision = ModePolicyEngine.evaluate(
+            PolicyContext(
+                pkg = "com.instagram.android",
+                ownPkg = "com.stillfocus.app",
+                protectedPackages = setOf("com.android.phone"),
+                nowWallMs = 1_000_000L,
+                nowElapsedMs = 10_000L,
+                nowLocal = java.time.LocalDateTime.of(2026, 11, 30, 10, 0),
+                currentBoot = 1,
+                kidsPolicy = kids,
+                emergencyBypassUntilElapsed = 99_999L
+            )
+        )
+        assertEquals(BlockAction.BLOCK_FULL, schoolDecision.action)
+        assertTrue(schoolDecision.enforceWithoutEmergency)
+
+        // Monday 22:30 (Bedtime Lock) overrides Dialer exception rules except protected system emergency calling
+        val bedtimeGame = ModePolicyEngine.evaluate(
+            PolicyContext(
+                pkg = "com.dts.freefiremax",
+                ownPkg = "com.stillfocus.app",
+                protectedPackages = setOf("com.android.phone"),
+                nowWallMs = 1_000_000L,
+                nowElapsedMs = 10_000L,
+                nowLocal = java.time.LocalDateTime.of(2026, 11, 30, 22, 30),
+                currentBoot = 1,
+                kidsPolicy = kids
+            )
+        )
+        assertEquals(BlockAction.BLOCK_FULL, bedtimeGame.action)
+        assertTrue(bedtimeGame.enforceWithoutEmergency)
+
+        val emergencyDialer = ModePolicyEngine.evaluate(
+            PolicyContext(
+                pkg = "com.android.phone",
+                ownPkg = "com.stillfocus.app",
+                protectedPackages = setOf("com.android.phone"),
+                nowWallMs = 1_000_000L,
+                nowElapsedMs = 10_000L,
+                nowLocal = java.time.LocalDateTime.of(2026, 11, 30, 22, 30),
+                currentBoot = 1,
+                kidsPolicy = kids
+            )
+        )
+        assertEquals(BlockAction.ALLOW, emergencyDialer.action)
+    }
 }

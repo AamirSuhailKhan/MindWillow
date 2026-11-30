@@ -304,7 +304,7 @@ fun FocusScreen(
         }
         val rawSubjectLabel = when {
             activeModeObj != null -> localizedModeName(activeModeObj)
-            isRunningSession && isBreakSession -> stringResource(R.string.focus_break_label)
+            isRunningSession && isBreakSession -> stringResource(R.string.focus_break_subtitle)
             isRunningSession && activeModeState != null -> activeModeState.subject
             session != null -> session.subject
             else -> selectedSubject

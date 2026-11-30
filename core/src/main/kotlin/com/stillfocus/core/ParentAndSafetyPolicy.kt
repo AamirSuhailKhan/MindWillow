@@ -84,3 +84,33 @@ fun parseDomainRuleInput(rawInput: String): DomainListParseResult {
     }
     return DomainListParseResult(normalized = normalized, rejected = rejected)
 }
+
+/**
+ * Caregiver recovery backup confirmation & credential hygiene helpers.
+ */
+object RecoveryBackupPolicy {
+    fun normalizeCode(raw: String): String =
+        raw.trim().uppercase().replace("-", "").replace(" ", "")
+
+    fun lastFourCharacters(code: String): String =
+        normalizeCode(code).takeLast(4)
+
+    fun isBackupAcknowledged(
+        generatedCode: String,
+        acknowledgedCheckbox: Boolean,
+        optionalLastFourEntry: String? = null
+    ): Boolean {
+        if (!acknowledgedCheckbox) return false
+        val normalizedGenerated = normalizeCode(generatedCode)
+        if (normalizedGenerated.length < 8) return false
+        if (!optionalLastFourEntry.isNullOrBlank()) {
+            return normalizeCode(optionalLastFourEntry) == lastFourCharacters(normalizedGenerated)
+        }
+        return true
+    }
+
+    fun canEnrollBiometricOnPinSetup(
+        strongBiometricAvailable: Boolean,
+        biometricOptInSelected: Boolean
+    ): Boolean = strongBiometricAvailable && biometricOptInSelected
+}
