@@ -73,11 +73,13 @@ import com.stillfocus.app.AppIconCache
 import com.stillfocus.app.AppRuntimeState
 import com.stillfocus.app.AppUsageInfo
 import com.stillfocus.app.InstalledAppInfo
+import com.stillfocus.app.LocaleHelper
 import com.stillfocus.app.ParentAuthController
 import com.stillfocus.app.R
 import com.stillfocus.app.Rule
 import com.stillfocus.app.Store
 import com.stillfocus.app.StoreSnapshot
+import com.stillfocus.app.daysFromMask
 import com.stillfocus.app.ui.components.AccessibleSwitchRow
 import com.stillfocus.app.ui.components.BotanicalCard
 import com.stillfocus.app.ui.components.ChoiceDropdownRow
@@ -88,7 +90,13 @@ import com.stillfocus.app.ui.theme.LocalFocusExtras
 import com.stillfocus.core.CURATED_STUDY_SHORTCUTS
 import com.stillfocus.core.DomainCategory
 import com.stillfocus.core.MINUTE_MS
-import com.stillfocus.core.ShieldOverallStatus
+import com.stillfocus.core.ModeCategory
+import com.stillfocus.core.ModeConfig
+import com.stillfocus.core.NextScheduledRestriction
+import com.stillfocus.core.STANDALONE_BREAK_ID
+import com.stillfocus.core.Schedule
+import com.stillfocus.core.ShieldProtectionStage
+import com.stillfocus.core.ShieldStatusEvaluator
 import com.stillfocus.core.YouTubeRuleKind
 import com.stillfocus.core.YouTubeStudyItem
 import com.stillfocus.core.normalizeDomainRule
@@ -97,6 +105,7 @@ import com.stillfocus.core.supportedBrowserNames
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.DayOfWeek
+import java.time.LocalDateTime
 import java.time.format.TextStyle
 import java.util.Locale
 
@@ -146,6 +155,42 @@ fun BlockScreen(
     val ruleMap = remember(snap.rules) { snap.rules.associateBy { it.pkg } }
     val blockedCount = remember(snap.rules) { snap.rules.count { it.blocked } }
     val limitsCount = remember(snap.rules) { snap.rules.count { it.limit > 0 || it.pause } }
+    val nowLocal = remember(resumeTick, snap.revision) { LocalDateTime.now() }
+    val shieldStatus = remember(health, snap, nowLocal, blockedCount, limitsCount, allowlistMode) {
+        val activeModeState = snap.activeMode
+        val isBreak = activeModeState?.modeId == STANDALONE_BREAK_ID
+        val activeModeConfig = activeModeState?.takeIf { !isBreak }?.let { am ->
+            snap.modes.firstOrNull { it.id == am.modeId }
+        }
+        val activeLabel = when {
+            activeModeConfig != null -> LocaleHelper.localizedModeName(context, activeModeConfig)
+            activeModeState != null && !isBreak -> activeModeState.subject.ifBlank {
+                context.getString(R.string.focus_session_label_default)
+            }
+            snap.active?.kind == "focus" -> snap.active.subject
+            else -> null
+        }
+        val scheduledCandidates = snap.modes.filter { !it.futureScoped && it.enabled && it.scheduleEnabled }
+        val activeSchedModes = scheduledCandidates.filter { it.isScheduledActive(nowLocal) }
+        val shieldSchedules = snap.plans.map { Schedule(it.start, it.end, daysFromMask(it.days)) }
+        val hasModeLimits = snap.modes.any { !it.futureScoped && it.enabled && it.appLimitsMin.isNotEmpty() }
+        ShieldStatusEvaluator.evaluate(
+            health = health,
+            nowLocal = nowLocal,
+            configuredBlockedApps = blockedCount,
+            configuredLimitsCount = limitsCount,
+            configuredPauseCount = snap.rules.count { it.pause },
+            configuredShortsEnabled = snap.legacyShortsEnabled,
+            configuredAllowlistMode = allowlistMode,
+            hasAnyModeDailyLimits = hasModeLimits,
+            activeSessionOrModeLabel = activeLabel,
+            activeModeConfig = activeModeConfig,
+            activeScheduledModes = activeSchedModes,
+            shieldSchedules = shieldSchedules,
+            scheduledModeCandidates = scheduledCandidates,
+            kidsPolicy = snap.parentConfig.toKidsPolicyConfig()
+        )
+    }
 
     val filteredApps = remember(apps, search, appFilter, ruleMap) {
         apps.filter { app ->
@@ -185,10 +230,50 @@ fun BlockScreen(
             }
         }
 
-        // Calm Status Card (Matcha ON / Soft Honey Paused-Interrupted-OFF)
+        // Accurate 6-State Shield Protection Status Card
         item {
-            when {
-                health.accessibilitySettingEnabled && health.temporarilyPaused -> {
+            val nextScheduleText = shieldStatus.nextScheduled?.let { nxt ->
+                val timeText = "%02d:%02d".format(nxt.startMin / 60, nxt.startMin % 60)
+                val localizedSource = when (nxt.sourceType) {
+                    NextScheduledRestriction.ScheduleSourceType.SHIELD_PLAN ->
+                        stringResource(R.string.shield_schedule_unnamed)
+                    NextScheduledRestriction.ScheduleSourceType.KIDS_SCHOOL ->
+                        stringResource(R.string.parent_school_dialog_title)
+                    NextScheduledRestriction.ScheduleSourceType.KIDS_BEDTIME ->
+                        stringResource(R.string.parent_bedtime_dialog_title)
+                    NextScheduledRestriction.ScheduleSourceType.MODE_SCHEDULE -> {
+                        val tmpl = nxt.modeTemplateKey
+                        if (!tmpl.isNullOrBlank()) {
+                            LocaleHelper.localizedModeName(
+                                context,
+                                ModeConfig(
+                                    id = tmpl,
+                                    templateKey = tmpl,
+                                    name = nxt.label,
+                                    iconKey = "tune",
+                                    colorHex = "#204A39",
+                                    category = ModeCategory.CUSTOM,
+                                    durationMin = 30
+                                )
+                            )
+                        } else {
+                            nxt.label
+                        }
+                    }
+                }
+                val whenStr = when (nxt.daysAhead) {
+                    0 -> stringResource(R.string.shield_schedule_today_fmt, timeText, localizedSource)
+                    1 -> stringResource(R.string.shield_schedule_tomorrow_fmt, timeText, localizedSource)
+                    else -> {
+                        val dayName = nxt.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())
+                        stringResource(R.string.shield_schedule_day_fmt, dayName, timeText, localizedSource)
+                    }
+                }
+                stringResource(R.string.shield_next_schedule_fmt, whenStr)
+            }
+
+            when (shieldStatus.stage) {
+                ShieldProtectionStage.PAUSED -> {
                     BotanicalCard(containerColor = extras.statusOffBg) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
@@ -201,6 +286,13 @@ fun BlockScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = extras.statusOffInk.copy(alpha = 0.88f)
                             )
+                            if (nextScheduleText != null) {
+                                Text(
+                                    text = nextScheduleText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = extras.statusOffInk
+                                )
+                            }
                             SanctuaryPrimaryButton(
                                 text = stringResource(R.string.shield_resume_btn),
                                 onClick = {
@@ -212,7 +304,7 @@ fun BlockScreen(
                         }
                     }
                 }
-                health.overallStatus == ShieldOverallStatus.SERVICE_INTERRUPTED -> {
+                ShieldProtectionStage.INTERRUPTED -> {
                     BotanicalCard(containerColor = extras.statusOffBg) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
@@ -225,6 +317,13 @@ fun BlockScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = extras.statusOffInk.copy(alpha = 0.88f)
                             )
+                            if (nextScheduleText != null) {
+                                Text(
+                                    text = nextScheduleText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = extras.statusOffInk
+                                )
+                            }
                             SanctuaryPrimaryButton(
                                 text = stringResource(R.string.shield_open_a11y_settings),
                                 onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
@@ -232,8 +331,42 @@ fun BlockScreen(
                         }
                     }
                 }
-                health.accessibilitySettingEnabled -> {
-                    BotanicalCard(containerColor = extras.statusActiveBg) {
+                ShieldProtectionStage.ACTIVE_ENFORCING, ShieldProtectionStage.READY_ARMED -> {
+                    val enforcingNow = shieldStatus.stage == ShieldProtectionStage.ACTIVE_ENFORCING
+                    val cardBg = if (enforcingNow) extras.statusActiveBg else extras.skyTint
+                    val cardInk = if (enforcingNow) extras.statusActiveInk else extras.skyInk
+                    val titleRes = if (enforcingNow) R.string.shield_protection_on else R.string.shield_protection_ready
+                    val subtitleText = if (enforcingNow) {
+                        when {
+                            shieldStatus.enforcingKids -> stringResource(R.string.shield_active_kids_desc)
+                            shieldStatus.activeRestrictedAppsCount > 0 -> pluralStringResource(
+                                R.plurals.shield_summary_fmt,
+                                shieldStatus.activeRestrictedAppsCount,
+                                shieldStatus.activeRestrictedAppsCount
+                            )
+                            !shieldStatus.activeLabel.isNullOrBlank() -> stringResource(
+                                R.string.shield_active_mode_fmt,
+                                shieldStatus.activeLabel.orEmpty()
+                            )
+                            else -> stringResource(R.string.shield_active_monitors_desc)
+                        }
+                    } else {
+                        when {
+                            blockedCount > 0 && allowlistMode -> pluralStringResource(
+                                R.plurals.shield_ready_will_allow_fmt,
+                                blockedCount,
+                                blockedCount
+                            )
+                            blockedCount > 0 -> pluralStringResource(
+                                R.plurals.shield_ready_will_restrict_fmt,
+                                blockedCount,
+                                blockedCount
+                            )
+                            else -> stringResource(R.string.shield_ready_empty_desc)
+                        }
+                    }
+
+                    BotanicalCard(containerColor = cardBg) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -252,27 +385,48 @@ fun BlockScreen(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.CheckCircle,
+                                        imageVector = if (enforcingNow) Icons.Default.CheckCircle else Icons.Default.Shield,
                                         contentDescription = null,
-                                        tint = extras.statusActiveInk
+                                        tint = cardInk
                                     )
                                 }
                                 Column {
                                     Text(
-                                        text = stringResource(R.string.shield_protection_on),
+                                        text = stringResource(titleRes),
                                         style = MaterialTheme.typography.titleMedium,
-                                        color = extras.statusActiveInk
+                                        color = cardInk
                                     )
                                     Text(
-                                        text = pluralStringResource(R.plurals.shield_summary_fmt, blockedCount, blockedCount),
+                                        text = subtitleText,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = extras.statusActiveInk.copy(alpha = 0.85f)
+                                        color = cardInk.copy(alpha = 0.88f)
                                     )
                                 }
                             }
                             Switch(
                                 checked = true,
                                 onCheckedChange = { showManageShield = true }
+                            )
+                        }
+                        if (enforcingNow && !shieldStatus.enforcingSessionOrMode && blockedCount > 0) {
+                            Text(
+                                text = pluralStringResource(R.plurals.shield_ready_will_restrict_fmt, blockedCount, blockedCount),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cardInk.copy(alpha = 0.88f)
+                            )
+                        }
+                        if (nextScheduleText != null) {
+                            Text(
+                                text = nextScheduleText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cardInk
+                            )
+                        }
+                        if (shieldStatus.limitedByUsageAccess) {
+                            Text(
+                                text = stringResource(R.string.shield_limited_usage_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = extras.honeyInk
                             )
                         }
                         if (!usageAllowed) {
@@ -286,7 +440,7 @@ fun BlockScreen(
                         }
                     }
                 }
-                else -> {
+                ShieldProtectionStage.TURNED_OFF -> {
                     BotanicalCard(containerColor = extras.statusOffBg) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
@@ -299,6 +453,13 @@ fun BlockScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = extras.statusOffInk.copy(alpha = 0.88f)
                             )
+                            if (nextScheduleText != null) {
+                                Text(
+                                    text = nextScheduleText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = extras.statusOffInk
+                                )
+                            }
                             SanctuaryPrimaryButton(
                                 text = stringResource(R.string.shield_turn_on),
                                 onClick = { showDisclosure = true }

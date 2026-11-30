@@ -18,6 +18,7 @@ import androidx.core.content.edit
 import androidx.core.database.sqlite.transaction
 import com.stillfocus.core.ActiveModeClock
 import com.stillfocus.core.ActiveSessionDescriptor
+import com.stillfocus.core.CURRENT_MODE_PRESET_VERSION
 import com.stillfocus.core.DomainCategory
 import com.stillfocus.core.FocusClock
 import com.stillfocus.core.KidsPolicyConfig
@@ -25,7 +26,10 @@ import com.stillfocus.core.MINUTE_MS
 import com.stillfocus.core.ModeCatalog
 import com.stillfocus.core.ModeCategory
 import com.stillfocus.core.ModeConfig
+import com.stillfocus.core.ModePresetState
+import com.stillfocus.core.ModePresetUpdateCandidate
 import com.stillfocus.core.PomodoroCompletionPolicy
+import com.stillfocus.core.PresetSyncEngine
 import com.stillfocus.core.STANDALONE_BREAK_ID
 import com.stillfocus.core.STANDALONE_FOCUS_ID
 import com.stillfocus.core.STANDALONE_STOPWATCH_ID
@@ -212,6 +216,7 @@ data class StoreSnapshot(
     val activeSessionId: Long? = null,
     val lastNaturalFocusEventId: Long = 0L,
     val lastNaturalFocusSubject: String? = null,
+    val presetUpdates: List<ModePresetUpdateCandidate> = emptyList(),
     val revision: Int = 0
 ) {
     fun effectiveRemainingMs(context: Context, nowWallMs: Long = System.currentTimeMillis(), nowElapsedMs: Long = SystemClock.elapsedRealtime()): Long {
@@ -250,7 +255,7 @@ fun maskFromDays(days: Set<DayOfWeek>): Int =
 
 fun bootCount(c: Context): Int = Settings.Global.getInt(c.contentResolver, Settings.Global.BOOT_COUNT, -1)
 
-class Store private constructor(context: Context) : SQLiteOpenHelper(context.applicationContext, "stillfocus.db", null, 6) {
+class Store private constructor(context: Context) : SQLiteOpenHelper(context.applicationContext, "stillfocus.db", null, 7) {
     private val appContext: Context = context.applicationContext
     val prefs: SharedPreferences = appContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
     val vault: SecureVault by lazy { SecureVault(appContext, prefs) }
@@ -362,6 +367,17 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                 db.execSQL("ALTER TABLE active_mode ADD COLUMN strict INTEGER NOT NULL DEFAULT 0")
             }
         }
+        if (oldVersion < 7) {
+            createPresetStateTable(db)
+            val defaultsById = ModeCatalog.defaultModes().associateBy { it.id }
+            val migratedRows = readModesFromDb(db)
+            for (existing in migratedRows) {
+                if (existing.id.startsWith("custom_") || existing.futureScoped) continue
+                val def = defaultsById[existing.id] ?: continue
+                val state = PresetSyncEngine.deriveStateForLegacyMigration(existing, def)
+                db.insertWithOnConflict("mode_preset_state", null, presetStateToValues(state), SQLiteDatabase.CONFLICT_IGNORE)
+            }
+        }
     }
 
     private fun hasColumn(db: SQLiteDatabase, table: String, column: String): Boolean =
@@ -412,6 +428,18 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         db.execSQL("CREATE TABLE IF NOT EXISTS youtube_study_rules(id INTEGER PRIMARY KEY AUTOINCREMENT,kind TEXT NOT NULL,value TEXT NOT NULL,label TEXT NOT NULL,created_at INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE IF NOT EXISTS chapters(id INTEGER PRIMARY KEY AUTOINCREMENT,subject TEXT NOT NULL,title TEXT NOT NULL,completed INTEGER NOT NULL DEFAULT 0,target_minutes INTEGER NOT NULL DEFAULT 45)")
         db.execSQL("CREATE TABLE IF NOT EXISTS browser_categories(category TEXT PRIMARY KEY,enabled INTEGER NOT NULL DEFAULT 0)")
+        createPresetStateTable(db)
+    }
+
+    private fun createPresetStateTable(db: SQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS mode_preset_state(" +
+                "mode_id TEXT PRIMARY KEY," +
+                "applied_version INTEGER NOT NULL DEFAULT 1," +
+                "customized INTEGER NOT NULL DEFAULT 0," +
+                "dismissed_version INTEGER NOT NULL DEFAULT 0," +
+                "excluded_apps_csv TEXT NOT NULL DEFAULT '')"
+        )
     }
 
     private fun seedModesIfEmpty(db: SQLiteDatabase) {
@@ -421,6 +449,22 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         if (count == 0) {
             for (m in ModeCatalog.defaultModes()) {
                 db.insertWithOnConflict("modes", null, modeToValues(m), SQLiteDatabase.CONFLICT_IGNORE)
+                if (!m.id.startsWith("custom_") && !m.futureScoped) {
+                    db.insertWithOnConflict(
+                        "mode_preset_state",
+                        null,
+                        presetStateToValues(
+                            ModePresetState(
+                                modeId = m.id,
+                                appliedVersion = CURRENT_MODE_PRESET_VERSION,
+                                customized = false,
+                                dismissedVersion = 0,
+                                excludedApps = emptySet()
+                            )
+                        ),
+                        SQLiteDatabase.CONFLICT_IGNORE
+                    )
+                }
             }
         }
     }
@@ -447,6 +491,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
             val safe = protectedPackages(appContext)
             _installedApps.value = UsageTracker.loadInstalledApps(appContext, safe)
             refreshUsageNow()
+            emitSnapshot()
         }
     }
 
@@ -509,6 +554,13 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         parentExceptionsByPkg.entries.removeIf { it.value <= nowElapsed }
         val domainsSet = prefs.getString("domains", "").orEmpty()
             .split(',').map { it.trim() }.filter { it.isNotBlank() }.toSet()
+        val modesList = modes()
+        val installedPkgs = _installedApps.value.mapTo(HashSet()) { it.pkg }.takeIf { it.isNotEmpty() }
+        val presetUpdates = PresetSyncEngine.findAvailableUpdates(
+            storedModes = modesList,
+            states = modePresetStates(),
+            installedUserPackages = installedPkgs
+        )
         val snap = StoreSnapshot(
             active = currentActive,
             history = hist,
@@ -518,7 +570,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
             subjects = subjects(),
             exams = exams(),
             unlockedAchievements = unlockedAchievements(),
-            modes = modes(),
+            modes = modesList,
             activeMode = currentActiveMode,
             parentConfig = parentConfig(),
             youtubeItems = youtubeItems(),
@@ -540,6 +592,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
             activeSessionId = currentActive?.id ?: currentActiveMode?.clock?.startWall,
             lastNaturalFocusEventId = lastNaturalFocusEventId,
             lastNaturalFocusSubject = lastNaturalFocusSubject,
+            presetUpdates = presetUpdates,
             revision = _snapshot.value.revision + 1
         )
         _snapshot.value = snap
@@ -1198,7 +1251,12 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         }
 
     fun modes(): List<ModeConfig> {
-        val list = readableDatabase.rawQuery(
+        val list = readModesFromDb(readableDatabase)
+        return if (list.isEmpty()) ModeCatalog.defaultModes() else list
+    }
+
+    private fun readModesFromDb(db: SQLiteDatabase): List<ModeConfig> =
+        db.rawQuery(
             "SELECT id,template_key,name,icon_key,color_hex,category,duration_min,allowlist,apps_csv,limits_json,launches_json," +
                 "block_shorts,block_reels,block_unsafe,yt_study,browser_allow,domains_csv,strict,allow_emergency,allow_pause_resume," +
                 "pause_apps_csv,dnd,sched_start,sched_end,sched_days,sched_enabled,favorite,enabled,future_scoped,kids_pin_exit FROM modes",
@@ -1243,8 +1301,28 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                 }
             }
         }
-        return if (list.isEmpty()) ModeCatalog.defaultModes() else list
-    }
+
+    fun modePresetStates(db: SQLiteDatabase = readableDatabase): Map<String, ModePresetState> =
+        db.rawQuery(
+            "SELECT mode_id,applied_version,customized,dismissed_version,excluded_apps_csv FROM mode_preset_state",
+            null
+        ).use { c ->
+            buildMap {
+                while (c.moveToNext()) {
+                    val id = c.getString(0)
+                    put(
+                        id,
+                        ModePresetState(
+                            modeId = id,
+                            appliedVersion = c.getInt(1),
+                            customized = c.getInt(2) == 1,
+                            dismissedVersion = c.getInt(3),
+                            excludedApps = csvToSet(c.getString(4))
+                        )
+                    )
+                }
+            }
+        }
 
     fun saveModeAsync(mode: ModeConfig) {
         ioScope.launch { saveModeSync(mode) }
@@ -1253,7 +1331,93 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
     @Synchronized
     private fun saveModeSync(mode: ModeConfig) {
         val safeMode = mode.sanitizeForSave()
-        writableDatabase.insertWithOnConflict("modes", null, modeToValues(safeMode), SQLiteDatabase.CONFLICT_REPLACE)
+        val before = modes().firstOrNull { it.id == safeMode.id }
+        val latestDefault = ModeCatalog.defaultModes().firstOrNull { it.id == safeMode.id }
+        val prevState = modePresetStates()[safeMode.id]
+        writableDatabase.transaction {
+            insertWithOnConflict("modes", null, modeToValues(safeMode), SQLiteDatabase.CONFLICT_REPLACE)
+            if (!safeMode.id.startsWith("custom_") && !safeMode.futureScoped) {
+                val nextState = PresetSyncEngine.trackManualEdit(before ?: safeMode, safeMode, latestDefault, prevState)
+                insertWithOnConflict("mode_preset_state", null, presetStateToValues(nextState), SQLiteDatabase.CONFLICT_REPLACE)
+            }
+        }
+        emitSnapshot()
+    }
+
+    fun acceptPresetUpdatesAsync(modeIds: Set<String>? = null) {
+        ioScope.launch { acceptPresetUpdatesSync(modeIds) }
+    }
+
+    @Synchronized
+    fun acceptPresetUpdatesSync(modeIds: Set<String>? = null) {
+        val defaultsById = ModeCatalog.defaultModes().associateBy { it.id }
+        val currentModes = modes()
+        val states = modePresetStates()
+        writableDatabase.transaction {
+            for (cur in currentModes) {
+                if (cur.id.startsWith("custom_") || cur.futureScoped) continue
+                if (modeIds != null && cur.id !in modeIds) continue
+                val def = defaultsById[cur.id] ?: continue
+                val prev = states[cur.id]
+                val (updated, nextState) = PresetSyncEngine.applyPresetUpdate(cur, def, prev)
+                insertWithOnConflict("modes", null, modeToValues(updated), SQLiteDatabase.CONFLICT_REPLACE)
+                insertWithOnConflict("mode_preset_state", null, presetStateToValues(nextState), SQLiteDatabase.CONFLICT_REPLACE)
+            }
+        }
+        emitSnapshot()
+    }
+
+    fun dismissPresetUpdatesAsync(modeIds: Set<String>? = null) {
+        ioScope.launch { dismissPresetUpdatesSync(modeIds) }
+    }
+
+    @Synchronized
+    fun dismissPresetUpdatesSync(modeIds: Set<String>? = null) {
+        val defaultsById = ModeCatalog.defaultModes().associateBy { it.id }
+        val currentModes = modes()
+        val states = modePresetStates()
+        writableDatabase.transaction {
+            for (cur in currentModes) {
+                if (cur.id.startsWith("custom_") || cur.futureScoped) continue
+                if (modeIds != null && cur.id !in modeIds) continue
+                val def = defaultsById[cur.id] ?: continue
+                val prev = states[cur.id] ?: PresetSyncEngine.deriveStateForLegacyMigration(cur, def)
+                insertWithOnConflict(
+                    "mode_preset_state",
+                    null,
+                    presetStateToValues(prev.copy(dismissedVersion = CURRENT_MODE_PRESET_VERSION)),
+                    SQLiteDatabase.CONFLICT_REPLACE
+                )
+            }
+        }
+        emitSnapshot()
+    }
+
+    fun resetModeToRecommendedDefaultsAsync(modeId: String) {
+        ioScope.launch { resetModeToRecommendedDefaultsSync(modeId) }
+    }
+
+    @Synchronized
+    fun resetModeToRecommendedDefaultsSync(modeId: String) {
+        if (modeId.startsWith("custom_")) return
+        val def = ModeCatalog.defaultModes().firstOrNull { it.id == modeId && !it.futureScoped } ?: return
+        writableDatabase.transaction {
+            insertWithOnConflict("modes", null, modeToValues(def), SQLiteDatabase.CONFLICT_REPLACE)
+            insertWithOnConflict(
+                "mode_preset_state",
+                null,
+                presetStateToValues(
+                    ModePresetState(
+                        modeId = modeId,
+                        appliedVersion = CURRENT_MODE_PRESET_VERSION,
+                        customized = false,
+                        dismissedVersion = 0,
+                        excludedApps = emptySet()
+                    )
+                ),
+                SQLiteDatabase.CONFLICT_REPLACE
+            )
+        }
         emitSnapshot()
     }
 
@@ -2223,6 +2387,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                 "usage_daily",
                 "unlocked_achievements",
                 "modes",
+                "mode_preset_state",
                 "active_mode",
                 "youtube_study_rules",
                 "chapters",
@@ -2270,6 +2435,14 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         put("enabled", if (m.enabled) 1 else 0)
         put("future_scoped", if (m.futureScoped) 1 else 0)
         put("kids_pin_exit", if (m.requiresKidsPinToExit) 1 else 0)
+    }
+
+    private fun presetStateToValues(s: ModePresetState) = ContentValues().apply {
+        put("mode_id", s.modeId)
+        put("applied_version", s.appliedVersion)
+        put("customized", if (s.customized) 1 else 0)
+        put("dismissed_version", s.dismissedVersion)
+        put("excluded_apps_csv", setToCsv(s.excludedApps))
     }
 
     private fun setToCsv(set: Set<String>): String =

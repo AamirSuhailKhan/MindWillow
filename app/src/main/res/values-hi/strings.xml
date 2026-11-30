@@ -572,11 +572,30 @@
     <string name="shield_title">डिजिटल शील्ड</string>
     <string name="shield_sub">ध्यान भटकाने से सुरक्षित रहें।</string>
     <string name="shield_protection_on">सुरक्षा सक्रिय है</string>
+    <string name="shield_protection_ready">सुरक्षा तैयार है</string>
     <string name="shield_protection_off">सुरक्षा बंद है</string>
     <plurals name="shield_summary_fmt">
-        <item quantity="one">%1$d ऐप सीमित · फ़िल्टर तैयार</item>
-        <item quantity="other">%1$d ऐप्स सीमित · फ़िल्टर तैयार</item>
+        <item quantity="one">%1$d ऐप अभी सीमित है</item>
+        <item quantity="other">%1$d ऐप्स अभी सीमित हैं</item>
     </plurals>
+    <plurals name="shield_ready_will_restrict_fmt">
+        <item quantity="one">सत्र के दौरान %1$d ऐप सीमित रहेगा</item>
+        <item quantity="other">सत्र के दौरान %1$d ऐप्स सीमित रहेंगे</item>
+    </plurals>
+    <plurals name="shield_ready_will_allow_fmt">
+        <item quantity="one">स्वीकृत सूची तैयार · सत्र के दौरान %1$d ऐप अनुमत रहेगा</item>
+        <item quantity="other">स्वीकृत सूची तैयार · सत्र के दौरान %1$d ऐप्स अनुमत रहेंगे</item>
+    </plurals>
+    <string name="shield_ready_empty_desc">तैयार · फ़ोकस सत्र में सीमित करने के लिए नीचे ऐप चुनें</string>
+    <string name="shield_active_mode_fmt">अभी %1$s लागू है</string>
+    <string name="shield_active_kids_desc">अभी किड्स मोड के नियम लागू हैं</string>
+    <string name="shield_active_monitors_desc">Shorts, Reels या दैनिक ऐप सीमाएँ अभी लागू हैं</string>
+    <string name="shield_limited_usage_desc">सीमित सुरक्षा · दैनिक ऐप समय सीमा लागू करने के लिए उपयोग पहुँच दें</string>
+    <string name="shield_next_schedule_fmt">अगली निर्धारित रोक · %1$s</string>
+    <string name="shield_schedule_today_fmt">आज %1$s बजे (%2$s)</string>
+    <string name="shield_schedule_tomorrow_fmt">कल %1$s बजे (%2$s)</string>
+    <string name="shield_schedule_day_fmt">%1$s %2$s बजे (%3$s)</string>
+    <string name="shield_schedule_unnamed">फ़ोकस शेड्यूल</string>
     <string name="shield_choose_block">क्या ब्लॉक करना है चुनें</string>
     <string name="shield_turn_on">शील्ड चालू करें</string>
     <string name="shield_row_blocked_apps">ब्लॉक किए गए ऐप्स</string>
@@ -615,9 +634,9 @@
     <string name="onboarding_lang_title">भाषा चुनें</string>
 
     <!-- Milestone 2: Shield health, Safe Allowlist & Strict Transitions (Hindi) -->
-    <string name="shield_interrupted_title">शील्ड को पुनः कनेक्ट करें</string>
+    <string name="shield_interrupted_title">सुरक्षा बाधित हुई</string>
     <string name="shield_interrupted_desc">Android या फ़ोन की बैटरी सेटिंग ने ब्लॉकिंग सेवा को रोक दिया है। इसे फिर शुरू करने के लिए एक्सेसिबिलिटी सेटिंग्स खोलकर FocusUp को बंद कर पुनः चालू करें।</string>
-    <string name="shield_paused_title">शील्ड अस्थायी रूप से रुकी है</string>
+    <string name="shield_paused_title">सुरक्षा रुकी है</string>
     <string name="shield_paused_desc">जब तक आप सुरक्षा फिर से शुरू न करें, गैर-कठोर ब्लॉक रुके रहेंगे।</string>
     <string name="shield_resume_btn">सुरक्षा पुनः शुरू करें</string>
     <string name="shield_manage_title">डिजिटल शील्ड प्रबंधित करें</string>
@@ -735,4 +754,22 @@
     <string name="more_replay_onboarding">स्वागत मार्गदर्शिका फिर देखें</string>
     <string name="more_help_faq_title">FocusUp कैसे सुरक्षा करता है</string>
     <string name="more_help_faq_body">• FocusUp केवल आपके फ़ोन पर ही Android Accessibility और Usage Access से ऐप्स, शॉर्ट वीडियो और समर्थित ब्राउज़र पते जाँचता है।\n• यह कभी भी निजी ब्राउज़िंग इतिहास या नेटवर्क ट्रैफ़िक नहीं पढ़ता और बच्चों की प्रोफ़ाइल पूरी तरह अलग रखता है।\n• Infinix/Xiaomi फ़ोनों पर भरोसेमंद शेड्यूल के लिए बैटरी ऑप्टिमाइज़ेशन बंद रखें।</string>
+
+    <!-- Stage E V2.3: Versioned Presets & 6-State Shield (Hindi) -->
+    <string name="modes_preset_updates_title">सुझाए गए प्रीसेट अपडेट</string>
+    <plurals name="modes_preset_updates_desc">
+        <item quantity="one">%1$d अंतर्निहित मोड आपकी सेटिंग्स बदले बिना नए सुझाए गए अध्ययन या विकर्षण ऐप जोड़ सकता है।</item>
+        <item quantity="other">%1$d अंतर्निहित मोड आपकी सेटिंग्स बदले बिना नए सुझाए गए अध्ययन या विकर्षण ऐप जोड़ सकते हैं।</item>
+    </plurals>
+    <string name="modes_preset_review_btn">अपडेट देखें</string>
+    <string name="modes_preset_dismiss_btn">खारिज करें</string>
+    <string name="modes_preset_dialog_title">प्रीसेट अपडेट की समीक्षा करें</string>
+    <string name="modes_preset_dialog_intro">अपडेट लागू करने पर आपकी अवधि, कस्टम नियम और हटाए गए ऐप सुरक्षित रहते हैं और केवल नीचे दिए गए नए अनुशंसित ऐप जुड़ते हैं।</string>
+    <string name="modes_preset_installed_fmt">इस फ़ोन पर इंस्टॉल: %1$s</string>
+    <string name="modes_preset_add_count_fmt">+%1$d सुझाए गए ऐप</string>
+    <string name="modes_preset_customized_note">आपकी कस्टम अवधि और सेटिंग्स सुरक्षित रहेंगी।</string>
+    <string name="modes_preset_accept_all">अपडेट लागू करें</string>
+    <string name="modes_preset_updated_notice">अनुशंसित मोड प्रीसेट अपडेट किए गए</string>
+    <string name="modes_reset_defaults">अनुशंसित डिफ़ॉल्ट पर रीसेट करें</string>
+    <string name="modes_reset_done_fmt">%1$s को अनुशंसित डिफ़ॉल्ट पर रीसेट किया गया</string>
 </resources>

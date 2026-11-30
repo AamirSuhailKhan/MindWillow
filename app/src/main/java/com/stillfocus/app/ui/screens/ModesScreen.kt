@@ -175,6 +175,7 @@ fun ModesScreen(
     var pendingStrictSwitch by remember { mutableStateOf<StrictSwitchPrompt?>(null) }
     var pendingReplaceMode by remember { mutableStateOf<ModeConfig?>(null) }
     var pendingAllowlistReview by remember { mutableStateOf<Pair<ModeConfig, AllowlistValidationReport>?>(null) }
+    var showPresetUpdatesDialog by remember { mutableStateOf(false) }
 
     val installedPkgSet = remember(apps) {
         apps.map { it.pkg }.toSet().takeIf { it.isNotEmpty() }
@@ -471,6 +472,46 @@ fun ModesScreen(
             }
         }
 
+        // Reviewable Versioned Preset Update Banner (when upgrading V2.1/V2.2 built-in lists safely)
+        if (snap.presetUpdates.isNotEmpty()) {
+            item {
+                BotanicalCard(containerColor = extras.skyTint) {
+                    Text(
+                        text = stringResource(R.string.modes_preset_updates_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = extras.skyInk
+                    )
+                    Text(
+                        text = pluralStringResource(
+                            R.plurals.modes_preset_updates_desc,
+                            snap.presetUpdates.size,
+                            snap.presetUpdates.size
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = extras.skyInk.copy(alpha = 0.88f)
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = { showPresetUpdatesDialog = true },
+                            shape = RoundedCornerShape(24.dp),
+                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
+                        ) {
+                            Text(stringResource(R.string.modes_preset_review_btn))
+                        }
+                        TextButton(
+                            onClick = { store.dismissPresetUpdatesAsync() },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        ) {
+                            Text(stringResource(R.string.modes_preset_dismiss_btn))
+                        }
+                    }
+                }
+            }
+        }
+
         // Favourite Mode Tiles (3-col standard, wrapping responsively at >= 1.35x fontScale)
         item {
             val largeScale = LocalDensity.current.fontScale >= 1.35f
@@ -628,7 +669,106 @@ fun ModesScreen(
                     store.deleteCustomModeAsync(mode.id)
                     editingMode = null
                 }
+            } else null,
+            onResetDefaults = if (!mode.id.startsWith("custom_") && !mode.futureScoped) {
+                {
+                    val modeName = LocaleHelper.localizedModeName(context, mode)
+                    store.resetModeToRecommendedDefaultsAsync(mode.id)
+                    editingMode = null
+                    onNotice(context.getString(R.string.modes_reset_done_fmt, modeName))
+                }
             } else null
+        )
+    }
+
+    if (showPresetUpdatesDialog && snap.presetUpdates.isNotEmpty()) {
+        val appLabelMap = remember(apps) { apps.associate { it.pkg to it.label } }
+        fun friendlyPresetPkg(pkg: String): String = appLabelMap[pkg] ?: when (pkg) {
+            "com.dts.freefiremax" -> "Free Fire MAX"
+            "com.ludo.king" -> "Ludo King"
+            "com.JindoBlu.FourPlayers" -> "1 2 3 4 Player Games"
+            "in.startv.hotstar" -> "JioHotstar"
+            "com.jio.media.ondemand" -> "JioCinema"
+            "org.readera" -> "ReadEra"
+            "com.flyersoft.moonreader" -> "Moon+ Reader"
+            else -> pkg.substringAfterLast('.').replaceFirstChar { it.uppercase() }
+        }
+        AlertDialog(
+            onDismissRequest = { showPresetUpdatesDialog = false },
+            title = { Text(stringResource(R.string.modes_preset_dialog_title)) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.modes_preset_dialog_intro),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    snap.presetUpdates.forEach { upd ->
+                        val modeObj = snap.modes.firstOrNull { it.id == upd.modeId }
+                        val title = modeObj?.let { localizedModeName(it) } ?: upd.modeName
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    text = stringResource(R.string.modes_preset_add_count_fmt, upd.addedApps.size),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                if (upd.installedAddedApps.isNotEmpty()) {
+                                    Text(
+                                        text = stringResource(
+                                            R.string.modes_preset_installed_fmt,
+                                            upd.installedAddedApps.joinToString(", ") { friendlyPresetPkg(it) }
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                                if (upd.customized) {
+                                    Text(
+                                        text = stringResource(R.string.modes_preset_customized_note),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        store.acceptPresetUpdatesAsync()
+                        showPresetUpdatesDialog = false
+                        onNotice(context.getString(R.string.modes_preset_updated_notice))
+                    }
+                ) {
+                    Text(stringResource(R.string.modes_preset_accept_all))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        store.dismissPresetUpdatesAsync()
+                        showPresetUpdatesDialog = false
+                    }
+                ) {
+                    Text(stringResource(R.string.modes_preset_dismiss_btn))
+                }
+            }
         )
     }
 
@@ -965,7 +1105,8 @@ private fun ModeCustomizeDialog(
     apps: List<InstalledAppInfo>,
     onDismiss: () -> Unit,
     onSave: (ModeConfig) -> Unit,
-    onDelete: (() -> Unit)?
+    onDelete: (() -> Unit)?,
+    onResetDefaults: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val localizedDefaultName = remember(mode) { LocaleHelper.localizedModeName(context, mode) }
@@ -1201,6 +1342,16 @@ private fun ModeCustomizeDialog(
                         ) {
                             Text(stringResource(R.string.modes_edit))
                         }
+                    }
+                }
+
+                if (onResetDefaults != null) {
+                    OutlinedButton(
+                        onClick = onResetDefaults,
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+                    ) {
+                        Text(stringResource(R.string.modes_reset_defaults))
                     }
                 }
 

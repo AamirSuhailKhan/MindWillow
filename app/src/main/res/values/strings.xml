@@ -571,12 +571,31 @@
     <string name="focus_more_options">More session options</string>
     <string name="shield_title">Digital Shield</string>
     <string name="shield_sub">Stay protected from distractions.</string>
-    <string name="shield_protection_on">Protection is active</string>
+    <string name="shield_protection_on">Protection active</string>
+    <string name="shield_protection_ready">Protection ready</string>
     <string name="shield_protection_off">Protection is turned off</string>
     <plurals name="shield_summary_fmt">
-        <item quantity="one">Blocking %1$d app · Filters ready</item>
-        <item quantity="other">Blocking %1$d apps · Filters ready</item>
+        <item quantity="one">%1$d app restricted right now</item>
+        <item quantity="other">%1$d apps restricted right now</item>
     </plurals>
+    <plurals name="shield_ready_will_restrict_fmt">
+        <item quantity="one">%1$d app will be restricted during sessions</item>
+        <item quantity="other">%1$d apps will be restricted during sessions</item>
+    </plurals>
+    <plurals name="shield_ready_will_allow_fmt">
+        <item quantity="one">Allowlist ready · %1$d app allowed during sessions</item>
+        <item quantity="other">Allowlist ready · %1$d apps allowed during sessions</item>
+    </plurals>
+    <string name="shield_ready_empty_desc">Ready · Choose apps below to restrict during sessions</string>
+    <string name="shield_active_mode_fmt">Enforcing %1$s now</string>
+    <string name="shield_active_kids_desc">Enforcing Kids Mode boundaries now</string>
+    <string name="shield_active_monitors_desc">Enforcing active Shorts, Reels, or daily app limits now</string>
+    <string name="shield_limited_usage_desc">Limited protection · Grant Usage Access to enforce daily app time limits</string>
+    <string name="shield_next_schedule_fmt">Next scheduled restriction · %1$s</string>
+    <string name="shield_schedule_today_fmt">Today at %1$s (%2$s)</string>
+    <string name="shield_schedule_tomorrow_fmt">Tomorrow at %1$s (%2$s)</string>
+    <string name="shield_schedule_day_fmt">%1$s at %2$s (%3$s)</string>
+    <string name="shield_schedule_unnamed">Focus schedule</string>
     <string name="shield_choose_block">Choose what to block</string>
     <string name="shield_turn_on">Turn on Shield</string>
     <string name="shield_row_blocked_apps">Blocked apps</string>
@@ -615,9 +634,9 @@
     <string name="onboarding_lang_title">Choose language</string>
 
     <!-- Milestone 2: Shield health, Safe Allowlist & Strict Transitions -->
-    <string name="shield_interrupted_title">Shield needs reconnection</string>
+    <string name="shield_interrupted_title">Protection interrupted</string>
     <string name="shield_interrupted_desc">Android or your device battery manager paused the blocking service. Open Accessibility settings and toggle FocusUp off and on to resume protection.</string>
-    <string name="shield_paused_title">Shield temporarily paused</string>
+    <string name="shield_paused_title">Protection paused</string>
     <string name="shield_paused_desc">Non-strict app blocks are paused until you resume protection.</string>
     <string name="shield_resume_btn">Resume protection</string>
     <string name="shield_manage_title">Manage Digital Shield</string>
@@ -735,6 +754,24 @@
     <string name="more_replay_onboarding">Replay welcome guide</string>
     <string name="more_help_faq_title">How FocusUp protects you</string>
     <string name="more_help_faq_body">• FocusUp detects active apps, shorts, and supported browser addresses strictly on-device via Android Accessibility and Usage Access.\n• Never collects private browsing history, performs network traffic inspection, or shares child profiles.\n• On Infinix/Xiaomi phones, disable battery optimization for reliable schedules and floating pill bounds.</string>
+
+    <!-- Stage E V2.3: Versioned Presets & 6-State Shield -->
+    <string name="modes_preset_updates_title">Recommended preset updates</string>
+    <plurals name="modes_preset_updates_desc">
+        <item quantity="one">%1$d built-in mode can add newer recommended distraction or study apps without overwriting your settings.</item>
+        <item quantity="other">%1$d built-in modes can add newer recommended distraction or study apps without overwriting your settings.</item>
+    </plurals>
+    <string name="modes_preset_review_btn">Review updates</string>
+    <string name="modes_preset_dismiss_btn">Dismiss</string>
+    <string name="modes_preset_dialog_title">Review preset updates</string>
+    <string name="modes_preset_dialog_intro">Applying updates adds only new recommended apps below while keeping your durations, customizations, and removed apps.</string>
+    <string name="modes_preset_installed_fmt">Installed on this device: %1$s</string>
+    <string name="modes_preset_add_count_fmt">+%1$d recommended apps</string>
+    <string name="modes_preset_customized_note">Your custom duration and settings stay intact.</string>
+    <string name="modes_preset_accept_all">Apply updates</string>
+    <string name="modes_preset_updated_notice">Recommended mode presets updated</string>
+    <string name="modes_reset_defaults">Reset to recommended defaults</string>
+    <string name="modes_reset_done_fmt">Reset %1$s to recommended defaults</string>
 
     <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowActionModeOverlay">true</item>
