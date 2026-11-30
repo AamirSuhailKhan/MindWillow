@@ -136,6 +136,38 @@ class ModeAndSafetyTest {
                 blockComments = true
             )
         )
+        // Real Android YouTube watch layout includes static engagement_panel_wrapper & comments_entry_point_header even when closed
+        assertNull(
+            YouTubeAccessibilityRegistry.evaluateYouTubeScreen(
+                ids = setOf(
+                    "com.google.android.youtube:id/watch_player",
+                    "com.google.android.youtube:id/watch_panel",
+                    "com.google.android.youtube:id/watch_list",
+                    "com.google.android.youtube:id/engagement_panel_wrapper",
+                    "com.google.android.youtube:id/comments_entry_point_header"
+                ),
+                screenText = "Khan Academy 9.52M subscribers Correlation and causality",
+                approvedItems = approved,
+                blockHomeAndRecs = true,
+                blockComments = true
+            )
+        )
+        // Real Android YouTube channel layout uses collapsing_header_container + tabs_bar_view alongside bottom pivot_bar & miniplayer
+        assertNull(
+            YouTubeAccessibilityRegistry.evaluateYouTubeScreen(
+                ids = setOf(
+                    "com.google.android.youtube:id/collapsing_header_container",
+                    "com.google.android.youtube:id/tabs_bar_view",
+                    "com.google.android.youtube:id/pivot_bar",
+                    "com.google.android.youtube:id/watch_player",
+                    "com.google.android.youtube:id/floaty_bar_controls_view"
+                ),
+                screenText = "Khan Academy Verified",
+                approvedItems = approved,
+                blockHomeAndRecs = true,
+                blockComments = true
+            )
+        )
         assertTrue(isLikelyBrowserPackage("com.transsion.phoenix"))
 
         val parentExceptionDecision = ModePolicyEngine.evaluate(

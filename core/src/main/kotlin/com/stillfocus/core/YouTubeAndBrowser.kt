@@ -143,6 +143,8 @@ object YouTubeAccessibilityRegistry {
 
     private val PLAYER_VIEW_IDS = setOf(
         "watch_player",
+        "watch_panel",
+        "watch_list",
         "player_view",
         "next_gen_watch_layout",
         "watch_next_recycler_view",
@@ -164,26 +166,58 @@ object YouTubeAccessibilityRegistry {
         "collapsing_toolbar"
     )
 
+    val WATCH_CONTAINER_IDS = setOf(
+        "watch_panel",
+        "watch_list",
+        "next_gen_watch_layout"
+    )
+
+    val WATCH_STOP_CONTAINER_IDS = setOf(
+        "related_chip_cloud_container",
+        "related_chip_cloud",
+        "watch_next_recycler_view",
+        "related_videos"
+    )
+
+    val CHANNEL_HEADER_CONTAINER_IDS = setOf(
+        "collapsing_header_container",
+        "channel_header",
+        "playlist_header",
+        "toolbar"
+    )
+
+    // Watch pages always attach placeholder containers like engagement_panel_wrapper and comments_entry_point_header;
+    // block only when an active comment composer/sheet is open.
     private val COMMENTS_VIEW_IDS = setOf(
-        "comments_entry_point_header",
-        "engagement_panel_wrapper",
         "comment_composer",
-        "comments_section"
+        "comments_section",
+        "engagement_panel_comments",
+        "comments_panel"
     )
 
     private val CHANNEL_PLAYLIST_IDS = setOf(
         "channel_header",
         "playlist_header",
-        "playlist_list"
+        "playlist_list",
+        "collapsing_header_container",
+        "browse_fragment_layout_coordinator_layout",
+        "tabs_bar_view"
+    )
+
+    private val MINI_PLAYER_IDS = setOf(
+        "floaty_bar_controls_view",
+        "modern_miniplayer_close"
     )
 
     fun classifyYouTubeScreen(ids: Set<String>): YouTubeScreenState {
         val simpleIds = ids.map { it.substringAfterLast('/') }.toSet()
+        val fullWatchOpen = simpleIds.any { it in WATCH_CONTAINER_IDS }
+        val isMiniPlayerOnly = !fullWatchOpen && simpleIds.any { it in MINI_PLAYER_IDS }
         return when {
             shortVideo(YOUTUBE_PKG, ids) -> YouTubeScreenState.SHORTS
             simpleIds.any { it in COMMENTS_VIEW_IDS } -> YouTubeScreenState.COMMENTS
             simpleIds.any { it in SEARCH_VIEW_IDS } -> YouTubeScreenState.SEARCH
-            simpleIds.any { it in PLAYER_VIEW_IDS } -> YouTubeScreenState.WATCH_VIDEO
+            !isMiniPlayerOnly && simpleIds.any { it in PLAYER_VIEW_IDS } -> YouTubeScreenState.WATCH_VIDEO
             simpleIds.any { it in CHANNEL_PLAYLIST_IDS } -> YouTubeScreenState.CHANNEL_OR_PLAYLIST
             simpleIds.any { it in HOME_FEED_TAB_IDS } -> YouTubeScreenState.HOME_FEED
             else -> YouTubeScreenState.UNKNOWN
@@ -194,7 +228,13 @@ object YouTubeAccessibilityRegistry {
         val clean = needle.trim().lowercase()
         if (clean.length < 3) return false
         val pattern = Regex("(?<![\\p{L}\\p{N}_])" + Regex.escape(clean) + "(?![\\p{L}\\p{N}_])")
-        return pattern.containsMatchIn(haystack)
+        if (pattern.containsMatchIn(haystack)) return true
+        val condensedNeedle = clean.filter { it.isLetterOrDigit() }
+        if (condensedNeedle.length >= 6) {
+            val condensedHaystack = haystack.filter { it.isLetterOrDigit() }
+            if (condensedHaystack.contains(condensedNeedle)) return true
+        }
+        return false
     }
 
     fun evaluateYouTubeScreen(

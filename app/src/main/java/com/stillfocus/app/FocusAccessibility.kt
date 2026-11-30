@@ -453,6 +453,9 @@ class FocusAccessibility : AccessibilityService() {
                 }
                 false
             }
+            if (collectYtText && pkg == YOUTUBE_PKG && ytSnippet.length < 420) {
+                collectYouTubeStudyMetadata(contentRoot, ytSnippet)
+            }
         }
 
         if (isBrowser) {
@@ -806,7 +809,7 @@ class FocusAccessibility : AccessibilityService() {
             onReturnHome = {
                 bypassUntilByPkg[pkg] = SystemClock.elapsedRealtime() + HOME_BYPASS_MS
                 removeOverlayOnly()
-                performGlobalAction(GLOBAL_ACTION_HOME)
+                navigateHomeFromBlockedApp()
             },
             onEmergency = {
                 bypassUntilByPkg[pkg] = SystemClock.elapsedRealtime() + EMERGENCY_BYPASS_MS
@@ -853,7 +856,7 @@ class FocusAccessibility : AccessibilityService() {
             onReturnHome = {
                 bypassUntilByPkg[pkg] = SystemClock.elapsedRealtime() + HOME_BYPASS_MS
                 removeOverlayOnly()
-                performGlobalAction(GLOBAL_ACTION_HOME)
+                navigateHomeFromBlockedApp()
             }
         )
         attachOverlay(handles, key, null)
@@ -878,7 +881,7 @@ class FocusAccessibility : AccessibilityService() {
                 bypassUntilByPkg[pkg] = SystemClock.elapsedRealtime() + HOME_BYPASS_MS
                 overlayController.clearMindfulCountdown()
                 removeOverlayOnly()
-                performGlobalAction(GLOBAL_ACTION_HOME)
+                navigateHomeFromBlockedApp()
             },
             onContinue = {
                 pausePassUntilByPkg[pkg] = SystemClock.elapsedRealtime() + PAUSE_PASS_MS
@@ -931,6 +934,62 @@ class FocusAccessibility : AccessibilityService() {
             val childCount = minOf(node.childCount, 35)
             for (i in 0 until childCount) {
                 node.getChild(i)?.let { queue.add(it) }
+            }
+        }
+    }
+
+    /**
+     * Collects bounded title/channel metadata for YouTube Study without reading home/related feeds.
+     * Watch metadata stops before related-video chip rails; channel metadata stays inside headers/toolbars.
+     */
+    private fun collectYouTubeStudyMetadata(root: AccessibilityNodeInfo, out: StringBuilder) {
+        fun appendFiltered(raw: String?) {
+            val clean = raw?.trim().orEmpty()
+            if (clean.length !in 2..120 || out.length >= 420) return
+            val lower = clean.lowercase()
+            if (lower in YT_IGNORED_CHROME_TEXTS || lower.startsWith("search") || lower.endsWith("ago")) return
+            out.append(' ').append(clean)
+        }
+
+        fun walkWatchHeader(node: AccessibilityNodeInfo, budget: IntArray): Boolean {
+            if (budget[0]++ > 90 || out.length >= 420) return true
+            val sid = node.viewIdResourceName?.substringAfterLast('/')
+            if (sid in YouTubeAccessibilityRegistry.WATCH_STOP_CONTAINER_IDS) return true
+            if (sid == null || sid !in YT_TIME_BAR_IDS) {
+                appendFiltered(node.text?.toString())
+                appendFiltered(node.contentDescription?.toString())
+            }
+            val cc = minOf(node.childCount, 24)
+            for (i in 0 until cc) {
+                val child = node.getChild(i) ?: continue
+                if (walkWatchHeader(child, budget)) return true
+            }
+            return false
+        }
+
+        fun walkChannelHeader(node: AccessibilityNodeInfo, budget: IntArray) {
+            if (budget[0]++ > 70 || out.length >= 420) return
+            appendFiltered(node.text?.toString())
+            appendFiltered(node.contentDescription?.toString())
+            val cc = minOf(node.childCount, 24)
+            for (i in 0 until cc) {
+                node.getChild(i)?.let { walkChannelHeader(it, budget) }
+            }
+        }
+
+        scanNodes(root, maxNodes = 160) { node ->
+            if (out.length >= 420) return@scanNodes true
+            val sid = node.viewIdResourceName?.substringAfterLast('/')
+            when {
+                sid in YouTubeAccessibilityRegistry.WATCH_CONTAINER_IDS -> {
+                    walkWatchHeader(node, intArrayOf(0))
+                    true
+                }
+                sid in YouTubeAccessibilityRegistry.CHANNEL_HEADER_CONTAINER_IDS -> {
+                    walkChannelHeader(node, intArrayOf(0))
+                    false
+                }
+                else -> false
             }
         }
     }
@@ -1000,6 +1059,38 @@ class FocusAccessibility : AccessibilityService() {
         super.onDestroy()
     }
 
+    private fun navigateHomeFromBlockedApp() {
+        val homeDispatched = performGlobalAction(GLOBAL_ACTION_HOME)
+        if (!homeDispatched) {
+            runCatching {
+                startActivity(
+                    Intent(Intent.ACTION_MAIN).apply {
+                        addCategory(Intent.CATEGORY_HOME)
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+                    }
+                )
+            }
+            return
+        }
+        // Fallback for fullscreen OEM game containers (e.g. XBoost) that swallow GLOBAL_ACTION_HOME.
+        handler.postDelayed({
+            val activePkg = rootInActiveWindow?.packageName?.toString()
+            if (activePkg != null && activePkg !in safeLauncherPackages() && activePkg != packageName) {
+                runCatching {
+                    startActivity(
+                        Intent(Intent.ACTION_MAIN).apply {
+                            addCategory(Intent.CATEGORY_HOME)
+                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+                        }
+                    )
+                }
+            }
+        }, 120L)
+    }
+
+    private fun safeLauncherPackages(): Set<String> =
+        setOf("com.transsion.XOSLauncher", "com.android.launcher", "com.android.launcher3", "com.google.android.apps.nexuslauncher")
+
     companion object {
         private const val ACTIVE_TICK_MS = 1200L
         private const val LIMIT_TICK_MS = 3500L
@@ -1011,6 +1102,15 @@ class FocusAccessibility : AccessibilityService() {
         private const val EMERGENCY_BYPASS_MS = 60_000L
         private const val PAUSE_PASS_MS = 5 * 60_000L
         private const val MINDFUL_PAUSE_DURATION_MS = 5_000L
+
+        private val YT_IGNORED_CHROME_TEXTS = setOf(
+            "like", "dislike", "share", "save", "download", "remix", "clip", "thanks", "ask",
+            "more actions", "action menu", "show more", "search", "subscribe", "minimized player",
+            "video player", "close minimized player", "pause video", "play video"
+        )
+        private val YT_TIME_BAR_IDS = setOf(
+            "watch_while_time_bar_view", "floaty_bar_time_bar_view", "timestamps_container", "time_bar_total_time"
+        )
 
         private val SHORT_VIDEO_PACKAGES = setOf(
             "com.instagram.android",
