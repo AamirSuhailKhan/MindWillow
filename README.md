@@ -1,34 +1,38 @@
-# FocusUp • Android focus, study & family digital wellbeing
+# FocusUp (`com.stillfocus.app`)
 
-**Version 2.2.0 (`versionCode=3`) — Stage C release candidate (pre-publication, not yet Play-certified).** Preserves technical package identity `com.stillfocus.app`, debug signing identity, SQLite v6 schema, and INR 2,500 budget constraints (`INR 0` additional spend). Core timer, 24 local focus modes, app blocking, study planner, Focus Garden, Kids Mode, and EN/HI localization operate **100% offline with zero ads**.
+FocusUp (**Organic Sanctuary**) is an original offline-first native Android (Kotlin + Jetpack Compose) focus timer, distraction blocker, study planner, and parental-protection assistant engineered for children, families, and focused adults.
 
-## Read this first (Windows beginner)
+---
 
-1. Open `C:\Users\aamir\FocusUp` in Android Studio or Windows PowerShell (`JDK 17`, `Android SDK API 36`, `Build Tools 36`, `Platform Tools`).
-2. Generate the Gradle wrapper once if `.gradle/wrapper` is missing:
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File .\scripts\setup-gradle.ps1
-   ```
-3. Verify offline core logic, `adfree` (default) & `monetized` product flavors, APK builds, and Android Lint:
-   ```powershell
-   .\gradlew.bat :core:test :app:testAdfreeDebugUnitTest :app:testMonetizedDebugUnitTest :app:assembleAdfreeDebug :app:lintAdfreeDebug
-   node --test backend\test\*.test.mjs
-   ```
-4. **Flavor architecture (`adfree` default vs `monetized`):**
-   - `adfree` (`isDefault = true`, `ADS_ENABLED = false`): excludes Google Play Services Ads, Ad ID (`AD_ID`), AdServices, UMP, and WorkManager from merged manifests.
-   - `monetized` (`ADS_ENABLED = true`): includes Play Services Ads & UMP consent strictly gated behind Adult `18+` confirmation (`UserAgeContext.ADULT_18_PLUS` + `!kidsModeActive`), resetting and tearing down whenever switched to Child/Unknown profiles.
-5. **Physical phone installation (Infinix NOTE 50X 5G / Android 16 via Wireless ADB):**
-   - Connect via `adb pair` / `adb connect <ip>:<port>` and install `app\build\outputs\apk\adfree\debug\app-adfree-debug.apk`.
-   - If Android 13–16 displays **Restricted setting** when enabling Accessibility on a direct APK install, open FocusUp **App Info > 3-dot menu > Allow restricted settings** (normal Android OS user control) before toggling Accessibility on.
-6. Check `docs/VERIFICATION.md`, `docs/TEST_PLAN.md`, `docs/PRODUCTION_SETUP.md`, and `artifacts/stage-c-release-candidate/reports/` for exact executed checks, deferred Play Console / Cloudflare external gates, and supervised hardware steps.
+## Current Release Candidate Status — `V2.3.0` (`versionCode = 4`, SQLite `v7`)
 
-## Source map
-- `app/`: Native Kotlin + Jetpack Compose (`ui/` Organic Sanctuary theme, `Store.kt` SQLite v6 WAL, `FocusAccessibility.kt`, `AmbientAudioService.kt`, `FocusScheduler.kt`, `FocusQuickTileService.kt`, `FocusWidgetProvider.kt`, `SecureVault.kt` Keystore PBKDF2/AES-GCM).
-- `core/`: Dependency-free Kotlin policy, clock, overlay lifecycle, transition policy, YouTube/Browser filters & JUnit 5 test suite.
-- `backend/`: Cloudflare Worker + D1 schema (`0001_init.sql`, `0002_hardening.sql`, `0003_duration_contract.sql` supporting 1..720m), rate-limited `/spend/status`, SSV/Play verification, and Node `node:test` suite.
-- `website/`: Static preview & legal templates (`[OPERATOR_NAME]`, `[SUPPORT_EMAIL]`, `[EFFECTIVE_DATE]` placeholders for owner completion).
-- `docs/` & `artifacts/stage-c-release-candidate/reports/`: Architecture docs, checklists, baseline artifacts, and all 15 Stage C verification reports.
+- **Default Flavor (`adfree`, `isDefault = true`):** Strictly offline-capable core with zero AdMob, zero UMP, zero `AD_ID`, zero `AdServices`, and zero `WorkManager` background initializers.
+- **Adult Hybrid Variant (`monetized`):** Optional Google Play Billing (`stillfocus_monthly`, target `INR 15/month`) + adult `18+` UMP-gated rewarded focus boosts (`60` minutes) + Cloudflare Worker/D1 server verification (fail-closed until external owner setup in `docs/PRODUCTION_SETUP.md`).
+- **Design Identity:** *FocusUp Signature — Organic Sanctuary* supporting **System / Light Sanctuary / Dark Canopy** themes, English + Hindi (`627` strings & `28` plurals matched 100%), adaptive `320dp..600dp+` / `1.0x..2.0x` font scaling, Landscape `NavigationRail`, Home-screen chronometer widget (`FocusWidgetProvider`), and Quick Settings tile (`FocusQuickTileService`).
 
-## Cost & product guardrails
-- INR 2,500 total budget (`INR 0` extra spend); zero paid AI APIs.
-- Proposed INR 15/month adult `stillfocus_monthly` Play subscription + optional adult 18+ rewarded ad (+60 planned advanced minutes) remain guarded by `checkProductionConfig` until live external setup and Play Console validation complete.
+---
+
+## Key Capabilities Verified in V2.3.0
+
+1. **Modes Library (`24` local built-in modes + `1` future `Group Study Mode` preview):** Study, Kids, YouTube Study, Deep Focus, Pomodoro (work + `"Rest & recharge"` break), Browser Study, Gaming Detox, Digital Minimalist, Reading, Safe Browsing, Custom modes, and versioned preset sync (`mode_preset_state`, `"Reset to recommended defaults"`).
+2. **YouTube Study & Multi-Window Browser Study (`SD-01`, `SD-02`):** Fail-closed local YouTube channel/video/playlist allowlists; bounded Chrome & Brave multi-window inspection allowing cookies prompts, 3-dot overflow menus, and scroll-hidden omniboxes on allowlisted sites (`khanacademy.org`) while holding steady overlays over non-allowlisted domains (`example.com`).
+3. **Six-State Shield & Strict Protection (`SD-03`, `SD-04b`):** Consumer Shield status separating *Protection ready*, *Protection active*, *Protection paused*, *Next scheduled restriction*, *Protection interrupted*, and *Protection is turned off*, plus `CATEGORY_HOME` launcher fallback for fullscreen games (`FourPlayers`).
+4. **Hardened Caregiver Lock & Kids Mode (`SD-12b`):** Mandatory offline recovery code confirmation (checkbox + exact last-4 match + Strong Biometric opt-in + rotated code confirmation), timed 5-minute `ParentAuthController` lock, and non-overridable Kids Mode policy engine.
+5. **Planner, Insights & Safe Backups:** 3-tab Planner (`Today`, `Subjects & Schedules`, `Chapters & Timetable`), resolved `PackageManager` Usage Insights labels (`SD-09`), and secret-excluding SAF JSON backup (`schema = 5`).
+
+---
+
+## Windows Build & Test Commands
+
+```powershell
+# Run core + both Android flavor unit tests + lint + APKs (JDK 17)
+.\gradlew.bat :core:test :app:testAdfreeDebugUnitTest :app:testMonetizedDebugUnitTest :app:lintAdfreeDebug :app:lintMonetizedDebug assembleAdfreeDebug assembleMonetizedDebug assembleAdfreeRelease --no-daemon --console=plain
+
+# Run Cloudflare Worker backend tests
+node --test backend\test\*.test.mjs
+
+# Install adfree debug build on connected device without clearing existing data
+adb install -r app\build\outputs\apk\adfree\debug\app-adfree-debug.apk
+```
+
+See [docs/FEATURE_STATUS.md](docs/FEATURE_STATUS.md), [docs/VERIFICATION.md](docs/VERIFICATION.md), [docs/TEST_PLAN.md](docs/TEST_PLAN.md), [docs/PERFORMANCE_REPORT.md](docs/PERFORMANCE_REPORT.md), and [artifacts/stage-e-release-candidate/reports/FINAL_RELEASE_CANDIDATE_REPORT.md](artifacts/stage-e-release-candidate/reports/FINAL_RELEASE_CANDIDATE_REPORT.md).

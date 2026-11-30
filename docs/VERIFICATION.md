@@ -1,32 +1,31 @@
-# Verification Evidence — FocusUp V2.2 Release Candidate (`versionCode=3`)
+# Verification Evidence — FocusUp V2.3.0 (`versionCode = 4`, Commit `ec51501`)
 
-## 1. Verified Stage C Automated Checks (`2026-11-29`, V2.2.0 / `versionCode=3`)
-
-Windows 11, JDK `17.0.21.1`, Android SDK `API 36` (`build-tools 36.0.0`), Gradle `8.13`, Node `v24.14.1`:
-
-- **Gradle Full Build, Tests & Lint:**
-  `.\gradlew.bat :core:test :app:testAdfreeDebugUnitTest :app:testMonetizedDebugUnitTest :app:assembleAdfreeDebug :app:assembleMonetizedDebug :app:assembleAdfreeRelease :app:lintAdfreeDebug --console=plain` -> **BUILD SUCCESSFUL** in `4m 20s` (`153` tasks: `62` executed, `91` up-to-date).
-- **`:core:test` (`29/29 PASSED`, `0` skipped, `0` failed):**
-  - `RulesTest`: **7/7** · `ModeAndSafetyTest`: **6/6** · `Milestone2CoreTest`: **4/4** · `Milestone3CoreTest`: **3/3** · `Milestone4CoreTest`: **3/3** · `Milestone5CoreTest`: **3/3** · `Milestone7CoreTest`: **3/3**.
-- **`:app:testAdfreeDebugUnitTest` (`14/14 PASSED`, `0` skipped, `0` failed):** `AppLogicTest` (**11/11**) + `Milestone7AppTest` (**3/3**, incl. `590` EN/HI strings & `24` plurals parity).
-- **`:app:testMonetizedDebugUnitTest` (`14/14 PASSED`, `0` skipped, `0` failed):** `AppLogicTest` (**11/11**) + `Milestone7AppTest` (**3/3**).
-- **`:app:lintAdfreeDebug`:** **0 Errors** · **0 `UnusedResources`** · **0 `PluralsCandidate`** · **0 `ObsoleteSdkInt`** · `1` `AndroidGradlePluginVersion` + `7` `GradleDependency` version notices.
-- **Merged Manifest Child Isolation Scan (`adfreeDebug` & `adfreeRelease`):** **0 matches** for `AD_ID`, `ADSERVICES`, `MobileAds`, `AdActivity`, `AdService`, `WorkManager`, `APPLICATION_ID`.
-- **APK Artifacts (`versionCode=3`, `versionName=2.2.0`):**
-  - `app\build\outputs\apk\adfree\debug\app-adfree-debug.apk`: **`20,915,785` bytes** (`ZIPALIGN_EXIT=0`, `APKSIGNER_EXIT=0`, signer `C=US, O=Android, CN=Android Debug`, SHA-256 `e0dd00cccaee4e9f88722721100b5efab1d46f2cd7fb6e4f35be49aeaf59fabc`).
-  - `app\build\outputs\apk\monetized\debug\app-monetized-debug.apk`: **`24,877,806` bytes**.
-  - `app\build\outputs\apk\adfree\release\app-adfree-release-unsigned.apk`: **`2,980,326` bytes** (R8-shrunk unsigned testing artifact; not signed for Play release).
-- **Backend Node Suite (`node --test backend\test\*.test.mjs`):** **10/10 PASSED** (`404.2119ms`, `0` skipped, `0` failed), verifying `0003_duration_contract.sql` (`1..720m`), `/spend/status` rate-limits (`429`) & `0` Play calls, and `/state` cooldown.
+**Full Stage E Reports:** [FINAL_RELEASE_CANDIDATE_REPORT.md](../artifacts/stage-e-release-candidate/reports/FINAL_RELEASE_CANDIDATE_REPORT.md) · [FINAL_MASTER_ISSUE_RESOLUTION_MATRIX.md](../artifacts/stage-e-release-candidate/reports/FINAL_MASTER_ISSUE_RESOLUTION_MATRIX.md) · [PHYSICAL_DEVICE_ACCEPTANCE_REPORT.md](../artifacts/stage-e-release-candidate/reports/PHYSICAL_DEVICE_ACCEPTANCE_REPORT.md)
 
 ---
 
-## 2. Historical Stage A Baseline Hardware Evidence (`777a9a6`, `Infinix NOTE 50X 5G`, Android 16)
+## 1. Automated Build, Unit, Migration, Backend & Lint Results (`ec51501`)
 
-- Baseline APK (`artifacts/stage-c-release-candidate/baseline/app-debug-777a9a6.apk`, `25,241,380` bytes) was tested live on `Infinix X6857B` (`192.168.1.2:43983`), recording cold start `2,780 ms` (initial Stage A `1,529 ms` median warm-dex benchmark), hot start `139 ms`, settled `179,582 KB` PSS (`192.9 MB` peak debug), `546` frames (`21` janky / `3.85%`), and 45 baseline screenshots discovering `FU-001`..`FU-048`.
+| Check | Exact Command / Scope | Observed Result |
+|---|---|---|
+| **Full Gradle Verification** | `.\gradlew.bat :core:test :app:testAdfreeDebugUnitTest :app:testMonetizedDebugUnitTest :app:lintAdfreeDebug :app:lintMonetizedDebug assembleAdfreeDebug assembleMonetizedDebug assembleAdfreeRelease --no-daemon --console=plain` | **`BUILD SUCCESSFUL` in `15m 15s`** (`162` tasks, exit `0`) |
+| **`:core:test` (`9` suites)** | `:core:test` | **`37 / 37` PASSED** (`0` failed, `0` skipped) |
+| **`:app:testAdfreeDebugUnitTest`** | `AppLogicTest` (`11`), `Milestone7AppTest` (`3`), `StageEVerificationTest` (`4`) | **`18 / 18` PASSED** (`0` failed, `0` skipped) |
+| **`:app:testMonetizedDebugUnitTest`** | `AppLogicTest` (`11`), `Milestone7AppTest` (`3`), `StageEVerificationTest` (`4`) | **`18 / 18` PASSED** (`0` failed, `0` skipped) |
+| **Android Lint (`adfree` & `monetized`)** | `:app:lintAdfreeDebug` & `:app:lintMonetizedDebug` | **`0` Errors · `0` Code/Resource Warnings** (`8` external dependency version notices only) |
+| **Cloudflare Worker Suite** | `node --test backend/test/*.test.mjs` | **`10 / 10` PASSED** (`252.4212 ms`, `0` failed, `0` skipped) |
+| **SQLite `v5 -> v6 -> v7` In-Memory** | Forward migration replay check | `user_version = 7`, `integrity_check = ok`, `foreign_key_check = []`, existing rows preserved |
+| **Output APKs (`versionCode = 4`, `2.3.0`)** | `assemble*` outputs | `adfreeDebug`: **`21,969,753` B** (`zipalign=0`, `apksigner=0`); `monetizedDebug`: **`25,961,618` B**; `adfreeRelease`: **`3,037,218` B** (unsigned R8 shrink test) |
+| **Variant Isolation (`adfree` vs `monetized`)** | Merged manifests + DEX inspection | `adfree`: `0` `AD_ID`, `AdServices`, `MobileAds`, `AdActivity`, `WorkManager` (`4` dormant `billing:8.3.0` `DataTransport` manifest entries disclosed honestly). |
 
 ---
 
-## 3. Pending Supervised Post-Fix Physical Device Verification (`adb devices -l` = `0` attached)
+## 2. Physical Device Acceptance (`Infinix NOTE 50X 5G`, Android `16` / API `36`, `720×1600`)
 
-- At Stage C close, `adb devices -l` returned `0` attached devices (`Sdk\system-images` also empty).
-- Post-Stage-C live checks on `Infinix NOTE 50X 5G` (`FU-UNV-01`) remain required via `adb install -r app\build\outputs\apk\adfree\debug\app-adfree-debug.apk` cleanly following `artifacts/stage-c-release-candidate/reports/PHYSICAL_DEVICE_ACCEPTANCE_REPORT.md`, alongside Gate 3 Play Console & Cloudflare production setup (`docs/PRODUCTION_SETUP.md`).
+- **Stage D Regression Retest (`7925009`, `21,844,062` B):** Verified `SD-01` YouTube Study (`YouTube 21.47.483`: empty fail-closed, `@khanacademy` watch allowed, Home/Shorts/`@TSeries` blocked; note selected Khan lecture had Made-for-Kids comments disabled on YouTube), `SD-03` `FourPlayers` `Return home` -> `XOSLauncher`, `SD-06` Focus CTA above fold, `SD-07` `All (24)` + `Group Study` `Preview`, `SD-08` aligned favourite tiles, `SD-09` `PackageManager` Insights labels, and `SD-10` `3×2` customize chips (`artifacts/stage-e-release-candidate/phase3_7925009/`).
+- **V2.3.0 In-Place Upgrade (`v6 -> v7`) & Feature Acceptance (`ec51501`):**
+  - Preserved `OpticsChapter`, `6` sessions, `1` achievement, and customized `Deep Focus Mode` (`50m`), backfilled `24` `mode_preset_state` rows, `user_version = 7`, `integrity_check = ok`, `foreign_key_check = []`, and restored `50m -> 90m · Strict` via `"Reset to recommended defaults"` (`SD-04a`).
+  - Verified **`SD-02`** across **Chrome `158.0.8127.42`** (cookies/3-dot popups & hidden omnibox on `khanacademy.org`, `example.com` blocked steady `60s`) & **Brave `1.100.59`** (`v230_device/17a..18c`).
+  - Verified **`SD-04b`** (`"Protection ready"`, `"Protection active"`, `"Protection is turned off"`), **`SD-11`** (`2.0x` font scaling with `Modes / Focus / Shield / More`), **`SD-12a`** (`Dark Canopy` + overlay), **`SD-12b`** (`RecoveryBackupDialog` mandatory ack/last-4/biometric/rotation + clean Keystore vault audit), **`SD-13`** (`"BREAK"` + `"Rest & recharge"`), Insights `"Shield"` wording, Planner, Hindi, Landscape, & SAF Export (`schema=5`, `0` secrets; temp file cleaned).
+- **Clean Restored Device State:** `screen_off_timeout = 15000 ms`, `font_scale = 1.0`, Appearance `System`, English default, Portrait, `youtube_study_rules = 0`, `VAULT_KEY_NAMES_ONLY = ['enc_token_v1', 'parent_pin_fails', 'parent_pin_lock_until']`.
+- **Remaining Open Manual / External Checks:** Live TalkBack traversal (`FU-UNV-01f`), supervised Reboot `BootReceiver` (`FU-UNV-01e`), manual Home-screen widget pin (`FU-UNV-01d`), uninterrupted live SAF Merge restore (`FU-UNV-01c`), remaining unlaunched built-in modes among `24` (`FU-UNV-01g`), non-kids YouTube Comments sheet spot-check, plus external Cloudflare & Play Console gates (`FU-EXT-01..02`).
