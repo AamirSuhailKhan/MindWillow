@@ -429,7 +429,7 @@ fun ModesScreen(
 
         // Daily Focus Progress Card + Primary CTA
         item {
-            BotanicalCard {
+            BotanicalCard(containerColor = extras.matchaSoft) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -452,7 +452,7 @@ fun ModesScreen(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 LinearProgressIndicator(
-                    progress = { (goalPct / 100f).coerceIn(0.02f, 1f) },
+                    progress = { (goalPct / 100f).coerceIn(0f, 1f) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(8.dp)
@@ -463,7 +463,7 @@ fun ModesScreen(
                 if (activeState == null) {
                     Spacer(Modifier.height(2.dp))
                     SanctuaryPrimaryButton(
-                        text = stringResource(R.string.focus_cta_main),
+                        text = stringResource(R.string.quick_study_duration, quickStudyMode.durationMin),
                         reduceMotion = reduceMotion,
                         leadingIcon = Icons.Default.PlayArrow,
                         onClick = { requestActivateMode(quickStudyMode) }

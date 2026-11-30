@@ -48,15 +48,16 @@ object AppIconCache {
     }
 
     fun getBitmap(context: Context, pkg: String, sizePx: Int = 0): Bitmap? {
-        cache.get(pkg)?.let { return it }
+        val targetPx = if (sizePx > 0) sizePx.coerceIn(1, 256) else {
+            (44f * context.resources.displayMetrics.density).toInt().coerceIn(64, 144)
+        }
+        val key = "$pkg:$targetPx:${context.resources.displayMetrics.densityDpi}"
+        cache.get(key)?.let { return it }
         val drawable: Drawable = runCatching {
             context.packageManager.getApplicationIcon(pkg)
         }.getOrNull() ?: return null
-        val targetPx = if (sizePx > 0) sizePx else {
-            (44f * context.resources.displayMetrics.density).toInt().coerceIn(64, 144)
-        }
         val bmp = drawableToBitmap(drawable, targetPx)
-        cache.put(pkg, bmp)
+        cache.put(key, bmp)
         return bmp
     }
 

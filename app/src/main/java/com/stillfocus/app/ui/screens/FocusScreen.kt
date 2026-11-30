@@ -321,7 +321,7 @@ fun FocusScreen(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     BotanicalCard(
                         modifier = Modifier.weight(1f),
-                        containerColor = if (isBreakSession) extras.honeyTint else MaterialTheme.colorScheme.surface
+                        containerColor = if (isBreakSession) extras.honeyTint else extras.matchaSoft
                     ) {
                         TimerRingBlock(
                             isRunning = isRunningSession && !isPaused,
@@ -377,7 +377,7 @@ fun FocusScreen(
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     BotanicalCard(
-                        containerColor = if (isBreakSession) extras.honeyTint else MaterialTheme.colorScheme.surface
+                        containerColor = if (isBreakSession) extras.honeyTint else extras.matchaSoft
                     ) {
                         TimerRingBlock(
                             isRunning = isRunningSession && !isPaused,

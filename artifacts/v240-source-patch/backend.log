@@ -1,0 +1,74 @@
+TAP version 13
+# (node:1344) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: 0003 migration preserves balances without double-triggering and enforces 1..720 bounds
+ok 1 - 0003 migration preserves balances without double-triggering and enforces 1..720 bounds
+  ---
+  duration_ms: 5.811748
+  type: 'test'
+  ...
+# Subtest: reward idempotency, unique claim, balance spend, refund and delete
+ok 2 - reward idempotency, unique claim, balance spend, refund and delete
+  ---
+  duration_ms: 3.136967
+  type: 'test'
+  ...
+# (node:1346) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: API health, ghost-state avoidance, spend status, idempotent refund, and delete
+ok 3 - API health, ghost-state avoidance, spend status, idempotent refund, and delete
+  ---
+  duration_ms: 51.050006
+  type: 'test'
+  ...
+# Subtest: subscription restore transfers ownership across reinstalls with rebind limit
+ok 4 - subscription restore transfers ownership across reinstalls with rebind limit
+  ---
+  duration_ms: 10.806625
+  type: 'test'
+  ...
+# Subtest: SSV route grants 60 credits once with valid ECDSA signature and rejects tampering
+ok 5 - SSV route grants 60 credits once with valid ECDSA signature and rejects tampering
+  ---
+  duration_ms: 8.812359
+  type: 'test'
+  ...
+# Subtest: duration contract 1..720, validation boundaries, concurrency, and spend/refund idempotency
+ok 6 - duration contract 1..720, validation boundaries, concurrency, and spend/refund idempotency
+  ---
+  duration_ms: 11.517906
+  type: 'test'
+  ...
+# Subtest: /spend/status never calls Play lookup, is rate-limited, and /state cooldown bounds Play lookups
+ok 7 - /spend/status never calls Play lookup, is rate-limited, and /state cooldown bounds Play lookups
+  ---
+  duration_ms: 15.337802
+  type: 'test'
+  ...
+# Subtest: auth token exact format
+ok 8 - auth token exact format
+  ---
+  duration_ms: 1.119667
+  type: 'test'
+  ...
+# Subtest: signed reward verified for raw and encoded query strings, tampering rejected
+ok 9 - signed reward verified for raw and encoded query strings, tampering rejected
+  ---
+  duration_ms: 3.782489
+  type: 'test'
+  ...
+# Subtest: subscription status and expiry
+ok 10 - subscription status and expiry
+  ---
+  duration_ms: 0.323077
+  type: 'test'
+  ...
+1..10
+# tests 10
+# suites 0
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 177.618099

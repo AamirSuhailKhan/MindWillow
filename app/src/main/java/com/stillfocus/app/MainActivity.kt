@@ -217,6 +217,11 @@ class MainActivity : ComponentActivity() {
 
         LaunchedEffect(externalTabRequest) {
             when (externalTabRequest) {
+                5 -> {
+                    tab = 2
+                    shieldSubTab = 2
+                    externalTabRequest = -1
+                }
                 4 -> {
                     tab = 2
                     shieldSubTab = 3

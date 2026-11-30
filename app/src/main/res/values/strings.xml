@@ -5,9 +5,9 @@
 
     <!-- Overlay -->
     <string name="overlay_brand">FOCUSUP</string>
-    <string name="overlay_headline">Protect this moment.</string>
+    <string name="overlay_headline">Stay with your goal.</string>
     <string name="overlay_subhead">Your time belongs to you.</string>
-    <string name="overlay_return_home">Return home</string>
+    <string name="overlay_return_home">Back to focus (Home)</string>
     <string name="overlay_emergency">Emergency access · 60 seconds</string>
     <string name="overlay_open_settings">Open focus settings</string>
     <string name="overlay_open_parent_area">Ask parent / unlock</string>
@@ -793,4 +793,15 @@
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowBackground">#F8F7F2</item>
     </style>
+    <string name="kids_setup_required">Ask a grown-up to set up YouTube Kids</string>
+    <string name="study_library_title">Study library</string>
+    <string name="study_library_description">Save approved channels, videos and playlists. Search your saved collection below.</string>
+    <string name="study_library_locked">Finish the protected session before changing approved content.</string>
+    <string name="study_library_search">Search saved lessons</string>
+    <string name="study_library_no_results">No matching saved lessons</string>
+    <string name="study_catalog_hint">Review these built-in suggestions and approve the ones you want. Opening a link does not prove that every video is educational.</string>
+    <string name="study_approve">Approve</string>
+    <string name="quick_study_duration">Start %1$d min study</string>
+    <string name="overlay_app_restricted_fmt">%1$s is restricted</string>
+    <string name="kids_video_allowance_fmt">Video time remaining today: %1$d min</string>
 </resources>

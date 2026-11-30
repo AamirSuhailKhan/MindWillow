@@ -28,7 +28,9 @@ data class OverlayHandles(
     val appReasonView: TextView? = null,
     val settingsButton: Button? = null,
     val emergencyButton: Button? = null,
-    val cleanup: () -> Unit = {}
+    val cleanup: () -> Unit = {},
+    val modeView: TextView? = null,
+    val studyButton: Button? = null
 )
 
 data class FloatingPillHandles(
@@ -119,12 +121,16 @@ object BlockingOverlay {
         darkTheme: Boolean = false,
         onReturnHome: () -> Unit,
         onEmergency: () -> Unit,
-        onOpenSettings: () -> Unit
+        onOpenSettings: () -> Unit,
+        appIcon: android.graphics.drawable.Drawable? = null,
+        modeName: String? = null,
+        showStudyLibrary: Boolean = false,
+        onOpenStudyLibrary: () -> Unit = {}
     ): OverlayHandles {
         val dp = context.resources.displayMetrics.density
         fun px(v: Int): Int = (v * dp).toInt()
 
-        val cardBg = if (darkTheme) "#16241D" else "#F8F7F2"
+        val cardBg = if (darkTheme) "#16241D" else "#FFFEFC"
         val cardStroke = if (darkTheme) "#2B3E33" else "#DDE0D5"
         val brandInk = if (darkTheme) "#8FC7A2" else "#204A39"
         val titleInk = if (darkTheme) "#EAF1EA" else "#203C30"
@@ -150,15 +156,26 @@ object BlockingOverlay {
             strokeHex = brandInk,
             iconTintHex = brandInk
         )
-        card.addView(halo)
-
-        card.addView(createLabel(context, ::px, context.getString(R.string.overlay_brand), 12f, brandInk, bold = true))
-        card.addView(createLabel(context, ::px, context.getString(R.string.overlay_headline), 25f, titleInk, topMarginDp = 8, bold = true))
+        card.addView(createLabel(context, ::px, context.getString(R.string.overlay_brand), 13f, brandInk, bold = true))
+        if (appIcon != null) {
+            haloAnimator?.cancel()
+            card.addView(android.widget.ImageView(context).apply {
+                setImageDrawable(appIcon)
+                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                layoutParams = LinearLayout.LayoutParams(px(84), px(84)).apply { topMargin = px(20); bottomMargin = px(12) }
+            })
+        } else card.addView(halo)
+        val modeView = createLabel(context, ::px, modeName.orEmpty(), 14f, brandInk, topMarginDp = 8, bold = true).apply {
+            visibility = if (modeName.isNullOrBlank()) View.GONE else View.VISIBLE
+        }
+        card.addView(modeView)
+        card.addView(createLabel(context, ::px, if (appName.isNotBlank()) context.getString(R.string.overlay_app_restricted_fmt, appName) else context.getString(R.string.overlay_headline), 27f, titleInk, topMarginDp = 8, bold = true))
 
         val appReasonView = createLabel(
             context,
             ::px,
-            if (appName.isNotBlank()) "$appName \u00B7 $reasonText" else reasonText,
+            reasonText,
             15f,
             brandInk,
             topMarginDp = 8,
@@ -168,6 +185,11 @@ object BlockingOverlay {
 
         val remainingView = createLabel(context, ::px, remainingText.orEmpty(), 14f, brandInk, topMarginDp = 6, bold = true).apply {
             visibility = if (remainingText.isNullOrBlank()) View.GONE else View.VISIBLE
+        }
+        remainingView.setPadding(px(12), px(12), px(12), px(12))
+        remainingView.background = GradientDrawable().apply {
+            setColor((if (darkTheme) "#234736" else "#E4EFE0").toColorInt())
+            cornerRadius = px(16).toFloat()
         }
         card.addView(remainingView)
         card.addView(createLabel(context, ::px, context.getString(R.string.overlay_sanctuary_quote), 14f, titleInk, topMarginDp = 10, bold = true))
@@ -185,6 +207,12 @@ object BlockingOverlay {
                 onClick = onReturnHome
             )
         )
+        val studyButton = styledButton(
+            context = context, px = ::px, label = context.getString(R.string.study_library_title),
+            bgHex = secondaryBg, textColor = titleInk.toColorInt(), strokeHex = secondaryStroke,
+            topDp = 10, onClick = onOpenStudyLibrary
+        ).apply { visibility = if (showStudyLibrary) View.VISIBLE else View.GONE }
+        card.addView(studyButton)
         val settingsButton = styledButton(
             context = context,
             px = ::px,
@@ -222,19 +250,24 @@ object BlockingOverlay {
             haloAnimator = haloAnimator,
             appReasonView = appReasonView,
             settingsButton = settingsButton,
-            emergencyButton = emergencyButton
+            emergencyButton = emergencyButton,
+            modeView = modeView,
+            studyButton = studyButton
         )
     }
 
     fun updateDecisionInPlace(
         handles: OverlayHandles,
         context: Context,
-        appName: String,
         reasonText: String,
         remainingText: String?,
-        showEmergency: Boolean
+        showEmergency: Boolean,
+        modeName: String? = null,
+        showStudyLibrary: Boolean = false
     ) {
-        handles.appReasonView?.text = if (appName.isNotBlank()) "$appName \u00B7 $reasonText" else reasonText
+        handles.studyButton?.visibility = if (showStudyLibrary) View.VISIBLE else View.GONE
+        handles.modeView?.apply { text = modeName.orEmpty(); visibility = if (modeName.isNullOrBlank()) View.GONE else View.VISIBLE }
+        handles.appReasonView?.text = reasonText
         handles.remainingView.text = remainingText.orEmpty()
         handles.remainingView.visibility = if (remainingText.isNullOrBlank()) View.GONE else View.VISIBLE
         handles.settingsButton?.text = if (showEmergency) {
@@ -293,7 +326,7 @@ object BlockingOverlay {
             styledButton(
                 context = context,
                 px = ::px,
-                label = if (ytKidsInstalled) context.getString(R.string.kids_open_yt_kids) else context.getString(R.string.kids_install_yt_kids),
+                label = if (ytKidsInstalled) context.getString(R.string.kids_open_yt_kids) else context.getString(R.string.kids_setup_required),
                 bgHex = primaryBg,
                 textColor = primaryFg,
                 cornerDp = 28,
@@ -510,7 +543,7 @@ object BlockingOverlay {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(px(20), px(28), px(20), px(28))
-            setBackgroundColor((if (darkTheme) "#EC09110D" else "#E8172E24").toColorInt())
+            setBackgroundColor((if (darkTheme) "#102019" else "#F8F7F2").toColorInt())
             isFocusableInTouchMode = true
             requestFocus()
             setOnKeyListener { _, keyCode, event ->

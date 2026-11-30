@@ -691,11 +691,20 @@ fun BlockScreen(
         } else if (subTab == 2) {
             item {
                 var ytInput by remember { mutableStateOf("") }
+                var libraryQuery by remember { mutableStateOf("") }
+                val now = java.time.LocalDateTime.now()
+                val parentPolicy = snap.parentConfig.toKidsPolicyConfig()
+                val editsLocked = snap.isStrictActive() || parentPolicy.kidsModeActive ||
+                    parentPolicy.schoolSchedule?.active(now) == true || parentPolicy.bedtimeSchedule?.active(now) == true ||
+                    snap.modes.any { it.strictMode && it.isScheduledActive(now) }
                 val blockHome = snap.ytBlockHome
                 val blockComments = snap.ytBlockComments
 
-                BotanicalCard {
-                    Text(stringResource(R.string.yt_study_title), style = MaterialTheme.typography.titleLarge)
+                BotanicalCard(containerColor = extras.matchaSoft) {
+                    Icon(Icons.Default.PlayCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
+                    Text(stringResource(R.string.study_library_title), style = MaterialTheme.typography.headlineSmall)
+                    Text(stringResource(R.string.study_library_description), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (editsLocked) Text(stringResource(R.string.study_library_locked), color = MaterialTheme.colorScheme.tertiary)
                     Text(
                         text = stringResource(R.string.yt_study_disclaimer),
                         style = MaterialTheme.typography.bodySmall,
@@ -705,13 +714,13 @@ fun BlockScreen(
                         label = stringResource(R.string.yt_study_home_toggle),
                         checked = blockHome
                     ) { v ->
-                        store.setPrefBooleanAsync("yt_block_home", v)
+                        if (!editsLocked) store.setPrefBooleanAsync("yt_block_home", v)
                     }
                     AccessibleSwitchRow(
                         label = stringResource(R.string.yt_study_comments_toggle),
                         checked = blockComments
                     ) { v ->
-                        store.setPrefBooleanAsync("yt_block_comments", v)
+                        if (!editsLocked) store.setPrefBooleanAsync("yt_block_comments", v)
                     }
                     if (snap.youtubeItems.isEmpty()) {
                         Surface(
@@ -738,6 +747,7 @@ fun BlockScreen(
                                         )
                                         onNotice(context.getString(R.string.yt_starter_added))
                                     },
+                                    enabled = !editsLocked,
                                     shape = RoundedCornerShape(16.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
@@ -756,7 +766,7 @@ fun BlockScreen(
                     )
                     SanctuaryPrimaryButton(
                         text = stringResource(R.string.yt_study_add),
-                        enabled = ytInput.isNotBlank(),
+                        enabled = ytInput.isNotBlank() && !editsLocked,
                         onClick = {
                             val parsed = parseYouTubeTarget(ytInput)
                             if (parsed != null) {
@@ -768,7 +778,12 @@ fun BlockScreen(
                             }
                         }
                     )
-                    snap.youtubeItems.forEach { item ->
+                    OutlinedTextField(value = libraryQuery, onValueChange = { libraryQuery = it },
+                        label = { Text(stringResource(R.string.study_library_search)) }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth())
+                    val filtered = snap.youtubeItems.filter { it.label.contains(libraryQuery, ignoreCase = true) || it.value.contains(libraryQuery, ignoreCase = true) }
+                    if (filtered.isEmpty() && libraryQuery.isNotBlank()) Text(stringResource(R.string.study_library_no_results))
+                    filtered.forEach { item ->
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(item.label, style = MaterialTheme.typography.bodyMedium)
@@ -779,10 +794,10 @@ fun BlockScreen(
                                     val url = when (item.kind) {
                                         YouTubeRuleKind.VIDEO -> "https://www.youtube.com/watch?v=${item.value}"
                                         YouTubeRuleKind.PLAYLIST -> "https://www.youtube.com/playlist?list=${item.value}"
-                                        YouTubeRuleKind.CHANNEL -> if (item.value.startsWith("@") || item.value.startsWith("channel/")) {
+                                        YouTubeRuleKind.CHANNEL -> if (item.value.startsWith("@") || item.value.startsWith("channel/") || item.value.startsWith("c/") || item.value.startsWith("user/")) {
                                             "https://www.youtube.com/${item.value}"
                                         } else {
-                                            "https://www.youtube.com/results?search_query=${item.value}"
+                                            "https://www.youtube.com/results?search_query=${android.net.Uri.encode(item.value)}"
                                         }
                                     }
                                     runCatching {
@@ -790,7 +805,7 @@ fun BlockScreen(
                                     }
                                 }
                             ) { Text(stringResource(R.string.action_open)) }
-                            TextButton(onClick = { store.deleteYouTubeItemAsync(item.id) }) {
+                            TextButton(enabled = !editsLocked, onClick = { store.deleteYouTubeItemAsync(item.id) }) {
                                 Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
                             }
                         }
@@ -798,9 +813,17 @@ fun BlockScreen(
                 }
             }
             item {
-                BotanicalCard {
-                    Text(stringResource(R.string.block_shortcuts_title), style = MaterialTheme.typography.titleMedium)
+                val now = java.time.LocalDateTime.now()
+                val parent = snap.parentConfig.toKidsPolicyConfig()
+                val locked = snap.isStrictActive() || parent.kidsModeActive ||
+                    parent.schoolSchedule?.active(now) == true || parent.bedtimeSchedule?.active(now) == true ||
+                    snap.modes.any { it.strictMode && it.isScheduledActive(now) }
+                BotanicalCard(containerColor = extras.skyTint) {
+                    Text(stringResource(R.string.block_shortcuts_title), style = MaterialTheme.typography.titleMedium, color = extras.skyInk)
+                    Text(stringResource(R.string.study_catalog_hint), style = MaterialTheme.typography.bodySmall, color = extras.skyInk)
                     CURATED_STUDY_SHORTCUTS.forEach { sc ->
+                        val candidate = parseYouTubeTarget(sc.officialUrl, sc.title)
+                        val approved = candidate != null && snap.youtubeItems.any { it.kind == candidate.kind && it.value == candidate.value }
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(sc.title, style = MaterialTheme.typography.bodyMedium)
@@ -808,12 +831,13 @@ fun BlockScreen(
                             }
                             OutlinedButton(
                                 shape = RoundedCornerShape(20.dp),
+                                enabled = approved || (!locked && candidate != null),
                                 onClick = {
-                                    runCatching {
+                                    if (approved) runCatching {
                                         context.startActivity(Intent(Intent.ACTION_VIEW, sc.officialUrl.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                                    }
+                                    } else if (!locked && candidate != null) store.addYouTubeItemAsync(candidate)
                                 }
-                            ) { Text(stringResource(R.string.action_open)) }
+                            ) { Text(stringResource(if (approved) R.string.action_open else R.string.study_approve)) }
                         }
                     }
                 }

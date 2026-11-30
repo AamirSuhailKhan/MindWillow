@@ -118,7 +118,7 @@ fun KidsModeScreen(
     val usageMap = remember(usageList) { usageList.associateBy { it.pkg } }
     val appMap = remember(apps) { apps.associateBy { it.pkg } }
     val approvedPackages = remember(parentConfig.approvedApps, appMap) {
-        parentConfig.approvedApps.filter { it != context.packageName }.sorted()
+        parentConfig.approvedApps.filter { it != context.packageName && it != YOUTUBE_KIDS_PKG && it != "com.google.android.youtube" }.sorted()
     }
     var showUnlockDialog by remember { mutableStateOf(false) }
 
@@ -155,6 +155,9 @@ fun KidsModeScreen(
 
         if (parentConfig.allowYouTubeKids) {
             item {
+                val videoCap = parentConfig.appLimitsMin[YOUTUBE_KIDS_PKG] ?: 0
+                val videoUsed = usageMap[YOUTUBE_KIDS_PKG]?.ms ?: 0L
+                val videoLimitReached = videoCap > 0 && videoUsed >= videoCap * 60_000L
                 BotanicalCard(containerColor = extras.skyTint) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.PlayCircle, contentDescription = null, tint = extras.skyInk)
@@ -168,12 +171,16 @@ fun KidsModeScreen(
                             )
                         }
                     }
+                    if (videoCap > 0) {
+                        Text(stringResource(R.string.kids_video_allowance_fmt, ((videoCap * 60_000L - videoUsed).coerceAtLeast(0L) + 59_999L).div(60_000L).toInt()), color = extras.skyInk)
+                    }
                     Button(
+                        enabled = !videoLimitReached,
                         onClick = {
-                            val launch = ytKidsIntent?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                ?: Intent(Intent.ACTION_VIEW, "https://play.google.com/store/apps/details?id=$YOUTUBE_KIDS_PKG".toUri())
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            runCatching { context.startActivity(launch) }
+                            val launch = ytKidsIntent?.takeIf { parentConfig.youtubeKidsGuidedDone }?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            if (launch == null) {
+                                onNotice(context.getString(R.string.kids_setup_required))
+                            } else runCatching { context.startActivity(launch) }
                                 .onFailure { onNotice(context.getString(R.string.kids_install_yt_kids_notice)) }
                         },
                         shape = RoundedCornerShape(999.dp),
@@ -183,7 +190,11 @@ fun KidsModeScreen(
                         ),
                         modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
                     ) {
-                        Text(if (ytKidsIntent != null) stringResource(R.string.kids_open_yt_kids) else stringResource(R.string.kids_install_yt_kids))
+                        Text(when {
+                            videoLimitReached -> stringResource(R.string.reason_daily_limit)
+                            ytKidsIntent != null && parentConfig.youtubeKidsGuidedDone -> stringResource(R.string.kids_open_yt_kids)
+                            else -> stringResource(R.string.kids_setup_required)
+                        })
                     }
                 }
             }

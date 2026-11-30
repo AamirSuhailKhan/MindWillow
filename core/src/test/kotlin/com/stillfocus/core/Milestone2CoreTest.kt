@@ -88,7 +88,7 @@ class Milestone2CoreTest {
         )
         assertEquals(OverlayResolution.EvaluateApp("com.android.chrome"), imeRes)
 
-        // Transient unknown window holds up to 2 ticks instead of flickering, then clears
+        // Missing metadata cannot authorize exposure; hold until a known transition.
         assertEquals(
             OverlayResolution.HoldTransient("com.JindoBlu.FourPlayers"),
             controller.resolveObservation(
@@ -118,7 +118,7 @@ class Milestone2CoreTest {
             )
         )
         assertEquals(
-            OverlayResolution.TeardownAll,
+            OverlayResolution.HoldTransient("com.JindoBlu.FourPlayers"),
             controller.resolveObservation(
                 OverlayObservation(
                     screenInteractive = true,

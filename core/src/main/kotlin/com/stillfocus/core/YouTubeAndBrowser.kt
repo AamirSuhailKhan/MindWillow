@@ -56,17 +56,19 @@ fun parseYouTubeTarget(raw: String, customLabel: String = ""): YouTubeStudyItem?
     val trimmed = raw.trim()
     if (trimmed.isEmpty()) return null
 
-    if (trimmed.startsWith("@") && trimmed.length >= 2 && !trimmed.contains(' ')) {
+    if (trimmed.matches(Regex("@[\\p{L}\\p{N}_.-]{1,100}/?"))) {
         val handle = trimmed.lowercase().trimEnd('/')
         return YouTubeStudyItem(0L, YouTubeRuleKind.CHANNEL, handle, customLabel.ifBlank { trimmed })
     }
+
+    if (trimmed.startsWith("@")) return null
 
     val uri = runCatching {
         val normalized = if ("://" in trimmed) trimmed else "https://youtube.com/${trimmed.trimStart('/')}"
         URI(normalized)
     }.getOrNull()
 
-    if (uri != null) {
+    if (uri != null && uri.scheme.equals("https", ignoreCase = true) && uri.userInfo == null) {
         val host = uri.host?.lowercase().orEmpty()
         val path = uri.path.orEmpty().trim('/')
         val query = uri.rawQuery.orEmpty()
@@ -75,30 +77,36 @@ fun parseYouTubeTarget(raw: String, customLabel: String = ""): YouTubeStudyItem?
             if (idx > 0) part.substring(0, idx) to part.substring(idx + 1) else null
         }.toMap()
 
-        if (host.contains("youtu.be") && path.isNotBlank()) {
+        if (host == "youtu.be" && path.isNotBlank()) {
             val videoId = path.substringBefore('/')
+            if (!videoId.matches(Regex("[A-Za-z0-9_-]{11}"))) return null
             return YouTubeStudyItem(0L, YouTubeRuleKind.VIDEO, videoId, customLabel.ifBlank { "Video $videoId" })
         }
 
-        if (host.contains("youtube.com")) {
+        if ((host == "youtube.com" || host.endsWith(".youtube.com"))) {
             val listId = queryMap["list"]
-            if (path.startsWith("playlist") && !listId.isNullOrBlank()) {
+            if (path == "playlist" && !listId.isNullOrBlank() && listId.matches(Regex("[A-Za-z0-9_-]{2,120}"))) {
                 return YouTubeStudyItem(0L, YouTubeRuleKind.PLAYLIST, listId, customLabel.ifBlank { "Playlist $listId" })
             }
             val videoId = queryMap["v"]
-            if (!videoId.isNullOrBlank()) {
+            if (path == "watch" && !videoId.isNullOrBlank() && videoId.matches(Regex("[A-Za-z0-9_-]{11}"))) {
                 return YouTubeStudyItem(0L, YouTubeRuleKind.VIDEO, videoId, customLabel.ifBlank { "Video $videoId" })
             }
             if (path.startsWith("@")) {
                 val handle = "@" + path.removePrefix("@").substringBefore('/').lowercase()
+                if (!handle.matches(Regex("@[\\p{L}\\p{N}_.-]{1,100}"))) return null
                 return YouTubeStudyItem(0L, YouTubeRuleKind.CHANNEL, handle, customLabel.ifBlank { handle })
             }
             if (path.startsWith("channel/") || path.startsWith("c/") || path.startsWith("user/")) {
-                return YouTubeStudyItem(0L, YouTubeRuleKind.CHANNEL, path.lowercase(), customLabel.ifBlank { path })
+                val parts = path.split('/')
+                val identifier = parts.getOrNull(1)?.takeIf { it.matches(Regex("[A-Za-z0-9_.-]{2,120}")) } ?: return null
+                val target = "${parts[0]}/$identifier"
+                return YouTubeStudyItem(0L, YouTubeRuleKind.CHANNEL, target, customLabel.ifBlank { target })
             }
         }
     }
 
+    if (trimmed.startsWith("@") || trimmed.contains("://") || trimmed.contains('/') || trimmed.contains('?') || trimmed.contains('#')) return null
     val safeName = trimmed.lowercase().replace(Regex("\\s+"), " ")
     if (safeName.length < 2) return null
     return YouTubeStudyItem(0L, YouTubeRuleKind.CHANNEL, safeName, customLabel.ifBlank { trimmed })
@@ -252,7 +260,7 @@ object YouTubeAccessibilityRegistry {
             return "youtube_comments_blocked"
         }
 
-        if (approvedItems.isEmpty() && state != YouTubeScreenState.UNKNOWN) {
+        if (approvedItems.isEmpty()) {
             return "youtube_no_approved_items"
         }
 
@@ -279,7 +287,7 @@ object YouTubeAccessibilityRegistry {
         ) {
             return "youtube_home_blocked"
         }
-        return null
+        return if (state == YouTubeScreenState.UNKNOWN) "youtube_unapproved_video" else null
     }
 }
 

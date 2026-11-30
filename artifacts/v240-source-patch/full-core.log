@@ -1,0 +1,71 @@
+core/src/main/kotlin/com/stillfocus/core/ModeEngine.kt:1031:35: warning: variable 'd' is never used
+        val examBoost = when (val d = s.nearestExamDate?.let { ChronoUnit.DAYS.between(today, it) }) {
+                                  ^
+/tmp/mwverify/coretest/Milestone2CoreTest.kt:170:42: warning: no cast needed
+        assertEquals(42L, (blockedSwitch as TransitionResult.RequiresStrictDelay).sessionId)
+                                         ^
+/tmp/mwverify/coretest/Milestone2CoreTest.kt:235:39: warning: no cast needed
+        val report = (readingDecision as TransitionResult.InvalidAllowlist).report
+                                      ^
+/tmp/mwverify/coretest/PresetAndShieldTest.kt:137:50: warning: unnecessary safe call on a non-null receiver of type NextScheduledRestriction?
+        assertEquals(0, readyStatus.nextScheduled?.daysAhead)
+                                                 ^
+/tmp/mwverify/coretest/PresetAndShieldTest.kt:138:55: warning: unnecessary safe call on a non-null receiver of type NextScheduledRestriction?
+        assertEquals(9 * 60, readyStatus.nextScheduled?.startMin)
+                                                      ^
+PASS: Milestone2CoreTest.overlayControllerDoesNotSelfDestructWhenOverlayWindowOwnsFocus
+PASS: Milestone2CoreTest.mindfulPauseDeadlineIsStableAcrossEventsAndDecisionUpdatesInPlace
+PASS: Milestone2CoreTest.strictAndKidsTransitionPolicyBlocksAllBypassPathsAndValidatesAllowlist
+PASS: Milestone2CoreTest.shieldHealthSeparatesSettingsEnabledFromBoundAndSideloadRestricted
+PASS: Milestone3CoreTest.adfree_flavor_never_initializes_ads_and_child_context_blocks_both_ads_and_billing
+PASS: Milestone3CoreTest.parent_session_expires_after_window_revokes_in_kids_mode_and_requires_fresh_reauth_for_sensitive_actions
+PASS: Milestone3CoreTest.parseDomainRuleInput_matches_canonical_browser_normalization_and_reports_invalid_tokens
+PASS: Milestone3CoreTest.recoveryBackupPolicyRequiresExplicitAckAndMatchingLast4WhenProvided
+PASS: Milestone3CoreTest.kidsBedtimeAndSchoolSchedulesOverrideAdultEmergencyAndDisallowAdAccess
+PASS: Milestone4CoreTest.pomodoro_completion_is_idempotent_across_alarm_and_ui_races
+PASS: Milestone4CoreTest.manual_focus_without_pomodoro_prompts_dialog_while_break_completion_does_not_chain
+PASS: Milestone4CoreTest.floating_pill_bounds_clamp_safely_in_portrait_and_landscape
+PASS: Milestone5CoreTest.youtubeStudyFailsClosedWhenEmptyAndAvoidsSubstringBypass
+PASS: Milestone5CoreTest.browserAllowlistFailsClosedWhenHostMissingUnlessBenignStartPage
+PASS: Milestone5CoreTest.expandedPresetsAndAppClassifierCoverRegionalAndGlobalApps
+PASS: Milestone7CoreTest.builtInModeCountExcludesFutureScopedModesAndCoversCategories
+PASS: Milestone7CoreTest.timetableBlocksExposeStructuredLocalizedReasonTypes
+PASS: Milestone7CoreTest.adultToChildContextTransitionAlwaysForcesAdIsolationReset
+PASS: ModeAndSafetyTest.catalogHasAll24LocalModesPlusFutureGroupStudy
+PASS: ModeAndSafetyTest.kidsModeOverridesAdultFocusAndRedirectsYouTubeToYouTubeKids
+PASS: ModeAndSafetyTest.conflictResolutionEnforcesStrictestScheduleAndLaunchLimits
+PASS: ModeAndSafetyTest.pauseResumeAndRebootClockTrackAccurateElapsed
+PASS: ModeAndSafetyTest.youtubeStudyParsingAndBrowserSafeBrowsingWorkAccurately
+PASS: ModeAndSafetyTest.studyTimetablePrioritizesUrgentExamsAndPendingChapters
+PASS: ModeAndSafetyTest.browserSessionTrackerDistinguishesChromePopupAddressEntryTabSwitchAndExpiry
+PASS: PresetAndShieldTest.freshInstallHasZeroPendingPresetUpdatesAndIgnoresCustomModes
+PASS: PresetAndShieldTest.upgradedLegacyDbSurfacesGamingDetoxAndPreservesCustomizationsAndExclusions
+PASS: PresetAndShieldTest.shieldStatusSeparatesAllSixStatesAndIdleRuleDoesNotClaimActiveBlocking
+PASS: RulesTest.monotonicTimerAndRebootFallback
+PASS: RulesTest.scheduleDaytimeAndOvernightBoundaries
+PASS: RulesTest.domainMatchingAndBrowserHostExtraction
+PASS: RulesTest.packageSafetyBlocklistAllowlistAndMindfulPause
+PASS: RulesTest.shortVideoDetectionAvoidsNormalPlayers
+PASS: RulesTest.streakAndGardenCalculations
+PASS: RulesTest.usageEventsAggregationCapturesDurationAndLaunches
+PASS: UiAndAppearanceTest.appearanceModeDefaultsNewInstallToSystemAndPreservesLegacyPreference
+PASS: UiAndAppearanceTest.responsiveLayoutPolicyAdaptsAcross320DpThrough600DpAnd2xFontScale
+PASS: overlay remains attached across 100 missing-root observations
+PASS: confirmed new app is evaluated
+PASS: actual own activity and system shade remain accessible
+PASS: inactive protection can teardown
+PASS: same restriction updates remaining text without new window directive
+PASS: YouTube Kids requires caregiver setup acknowledgment
+PASS: configured official YouTube Kids allowed
+PASS: disabled YouTube Kids cannot escape via default approved list
+PASS: YouTube Kids respects daily cap
+PASS: regular YouTube cannot use adult or temporary exception
+PASS: unapproved browser cannot be opened merely by relaxing global browser restriction
+PASS: caregiver temporary access remains available for ordinary apps
+PASS: emergency dialer is accessible
+PASS: unknown YouTube surfaces fail closed, even with empty metadata
+PASS: strict study enforces home filter even if preference off
+PASS: YouTube link importer rejects lookalike and malicious URLs
+PASS: valid links preserve case-sensitive IDs
+PASS: V240CoreTest.sourcePatchRegressions
+Test methods: 38 passed, 0 failed

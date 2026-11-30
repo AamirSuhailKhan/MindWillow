@@ -181,7 +181,7 @@ fun PlanScreen(
         if (planSection == 0) {
         // Clean 7-Day Week Strip
         item {
-            BotanicalCard {
+            BotanicalCard(containerColor = extras.skyTint) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     weekDates.forEach { d ->
                         val bit = 1 shl (d.dayOfWeek.value - 1)

@@ -131,12 +131,11 @@ class OverlayLifecycleController {
                 return OverlayResolution.EvaluateApp(topApp)
             }
             // Underlying TYPE_APPLICATION root temporarily null during animation/rotation while overlay is up
-            if (currentAttached != null && transientUnknownTicks < MAX_TRANSIENT_UNKNOWN_TICKS) {
-                transientUnknownTicks++
+            if (currentAttached != null) {
+                transientUnknownTicks = (transientUnknownTicks + 1).coerceAtMost(MAX_TRANSIENT_UNKNOWN_TICKS)
                 return OverlayResolution.HoldTransient(currentAttached.pkg)
             }
-            transientUnknownTicks = 0
-            return OverlayResolution.TeardownAll
+            return OverlayResolution.IgnoreUnknown
         }
 
         if (activePkg == obs.ownPkg) {
@@ -150,8 +149,8 @@ class OverlayLifecycleController {
             else -> ""
         }
         if (candidatePkg.isBlank()) {
-            return if (currentAttached != null && transientUnknownTicks < MAX_TRANSIENT_UNKNOWN_TICKS) {
-                transientUnknownTicks++
+            return if (currentAttached != null) {
+                transientUnknownTicks = (transientUnknownTicks + 1).coerceAtMost(MAX_TRANSIENT_UNKNOWN_TICKS)
                 OverlayResolution.HoldTransient(currentAttached.pkg)
             } else {
                 transientUnknownTicks = 0

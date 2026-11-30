@@ -207,7 +207,8 @@ data class KidsPolicyConfig(
     val restrictBrowser: Boolean = true,
     val safeBrowsing: Boolean = true,
     val allowYouTubeKids: Boolean = true,
-    val allowEmergencyCalling: Boolean = true
+    val allowEmergencyCalling: Boolean = true,
+    val youtubeKidsGuidedDone: Boolean = false
 )
 
 data class PolicyContext(
@@ -675,15 +676,6 @@ object ModePolicyEngine {
                 (kids.bedtimeSchedule?.active(ctx.nowLocal) == true)
 
         if (kids.kidsModeActive || parentScheduleActive) {
-            if (pkg == YOUTUBE_KIDS_PKG && kids.allowYouTubeKids) {
-                return PolicyDecision(BlockAction.ALLOW, "kids_youtube_kids_allowed", "Kids Mode")
-            }
-
-            val parentExceptionUntil = ctx.kidsExceptionUntilElapsedByPkg[pkg] ?: 0L
-            if (ctx.nowElapsedMs < parentExceptionUntil) {
-                return PolicyDecision(BlockAction.ALLOW, "kids_parent_exception", "Kids Mode")
-            }
-
             if (pkg == YOUTUBE_PKG || isYouTubeWebHost(ctx.detectedBrowserHost)) {
                 return PolicyDecision(
                     action = BlockAction.KIDS_YOUTUBE_REDIRECT,
@@ -702,6 +694,13 @@ object ModePolicyEngine {
                 "Kids Mode"
             }
 
+            // Preserve caregiver-granted temporary access for ordinary apps. The YouTube
+            // redirect and official Kids setup/cap requirements are never overridden here.
+            val parentExceptionUntil = ctx.kidsExceptionUntilElapsedByPkg[pkg] ?: 0L
+            if (pkg != YOUTUBE_KIDS_PKG && ctx.nowElapsedMs < parentExceptionUntil) {
+                return PolicyDecision(BlockAction.ALLOW, "kids_parent_exception", modeLabel)
+            }
+
             // Kids per-app limit applies even to approved apps
             val kidsCapMin = kids.appLimitsMin[pkg] ?: 0
             if (kidsCapMin > 0 && (ctx.todayUsageMsByPkg[pkg] ?: 0L) >= kidsCapMin * MINUTE_MS) {
@@ -714,9 +713,14 @@ object ModePolicyEngine {
                 )
             }
 
+            if (pkg == YOUTUBE_KIDS_PKG) {
+                return if (kids.allowYouTubeKids && kids.youtubeKidsGuidedDone)
+                    PolicyDecision(BlockAction.ALLOW, "kids_youtube_kids_allowed", modeLabel)
+                else PolicyDecision(BlockAction.BLOCK_FULL, "kids_youtube_setup_required", modeLabel, strict = true, enforceWithoutEmergency = true)
+            }
             val isBrowser = isSupportedBrowser(pkg) || isLikelyBrowserPackage(pkg)
             if (isBrowser) {
-                if (kids.restrictBrowser && pkg !in kids.approvedApps) {
+                if (kids.restrictBrowser || pkg !in kids.approvedApps) {
                     return PolicyDecision(
                         action = BlockAction.BLOCK_FULL,
                         reasonCode = "kids_browser_restricted",
@@ -725,7 +729,7 @@ object ModePolicyEngine {
                         enforceWithoutEmergency = true
                     )
                 }
-                if (kids.safeBrowsing && !isSupportedBrowser(pkg) && pkg !in kids.approvedApps) {
+                if (kids.safeBrowsing && !isSupportedBrowser(pkg)) {
                     return PolicyDecision(
                         action = BlockAction.BLOCK_BROWSER_UNSUPPORTED,
                         reasonCode = "unsupported_browser",
@@ -782,7 +786,7 @@ object ModePolicyEngine {
             } else null
         }
 
-        val activeModes = buildList {
+        val activeModes = buildList<ModeConfig> {
             if (runningMode != null) add(runningMode)
             for (m in ctx.activeScheduleModes) {
                 if (!m.futureScoped && m.enabled && none { it.id == m.id }) add(m)
@@ -888,8 +892,8 @@ object ModePolicyEngine {
                     ids = ctx.detectedViewIds,
                     screenText = ctx.detectedYouTubeText,
                     approvedItems = ctx.approvedYouTubeItems,
-                    blockHomeAndRecs = ctx.blockYouTubeHomeRecommendations,
-                    blockComments = ctx.blockYouTubeComments
+                    blockHomeAndRecs = strict || ctx.blockYouTubeHomeRecommendations,
+                    blockComments = strict || ctx.blockYouTubeComments
                 )
                 if (ytRestricted != null) {
                     return PolicyDecision(

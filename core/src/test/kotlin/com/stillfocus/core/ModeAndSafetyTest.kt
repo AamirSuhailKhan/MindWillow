@@ -41,7 +41,8 @@ class ModeAndSafetyTest {
             kidsPolicy = KidsPolicyConfig(
                 kidsModeActive = true,
                 approvedApps = setOf(YOUTUBE_KIDS_PKG, "org.khanacademy.android"),
-                allowYouTubeKids = true
+                allowYouTubeKids = true,
+                youtubeKidsGuidedDone = true
             )
         )
         val ytDecision = ModePolicyEngine.evaluate(baseCtx)

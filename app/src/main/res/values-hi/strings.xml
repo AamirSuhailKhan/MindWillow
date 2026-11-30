@@ -5,9 +5,9 @@
 
     <!-- Overlay -->
     <string name="overlay_brand">FOCUSUP</string>
-    <string name="overlay_headline">इस पल की रक्षा करें।</string>
+    <string name="overlay_headline">अपने लक्ष्य पर बने रहें।</string>
     <string name="overlay_subhead">आपका समय आपका है।</string>
-    <string name="overlay_return_home">होम पर लौटें</string>
+    <string name="overlay_return_home">ध्यान पर लौटें (होम)</string>
     <string name="overlay_emergency">आपातकालीन पहुँच · 60 सेकंड</string>
     <string name="overlay_open_settings">फ़ोकस सेटिंग्स खोलें</string>
     <string name="overlay_open_parent_area">अभिभावक अनुमति / अनलॉक</string>
@@ -788,4 +788,15 @@
     <string name="modes_preset_updated_notice">अनुशंसित मोड प्रीसेट अपडेट किए गए</string>
     <string name="modes_reset_defaults">अनुशंसित डिफ़ॉल्ट पर रीसेट करें</string>
     <string name="modes_reset_done_fmt">%1$s को अनुशंसित डिफ़ॉल्ट पर रीसेट किया गया</string>
+    <string name="kids_setup_required">YouTube Kids सेट अप करने के लिए अभिभावक से कहें</string>
+    <string name="study_library_title">अध्ययन लाइब्रेरी</string>
+    <string name="study_library_description">स्वीकृत चैनल, वीडियो और प्लेलिस्ट सहेजें। नीचे अपनी सूची खोजें।</string>
+    <string name="study_library_locked">स्वीकृत सामग्री बदलने से पहले सुरक्षित सत्र पूरा करें।</string>
+    <string name="study_library_search">सहेजे गए पाठ खोजें</string>
+    <string name="study_library_no_results">कोई मेल खाता पाठ नहीं मिला</string>
+    <string name="study_catalog_hint">इन सुझाए गए चैनलों की समीक्षा करें और अपनी पसंद के चैनल स्वीकृत करें। हर वीडियो के शैक्षिक होने की गारंटी नहीं है।</string>
+    <string name="study_approve">स्वीकृत करें</string>
+    <string name="quick_study_duration">%1$d मिनट पढ़ाई शुरू करें</string>
+    <string name="overlay_app_restricted_fmt">%1$s पर रोक है</string>
+    <string name="kids_video_allowance_fmt">आज वीडियो देखने का बचा समय: %1$d मिनट</string>
 </resources>

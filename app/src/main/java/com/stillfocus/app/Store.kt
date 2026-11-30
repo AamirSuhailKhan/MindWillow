@@ -143,7 +143,8 @@ data class ParentConfig(
         restrictBrowser = restrictBrowser,
         safeBrowsing = safeBrowsing,
         allowYouTubeKids = allowYouTubeKids,
-        allowEmergencyCalling = true
+        allowEmergencyCalling = true,
+        youtubeKidsGuidedDone = youtubeKidsGuidedDone
     )
 }
 
@@ -1425,6 +1426,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
     }
 
     fun setPrefBooleanAsync(key: String, value: Boolean) {
+        if (key in setOf("yt_block_home", "yt_block_comments") && studyRulesLocked()) return
         prefs.edit { putBoolean(key, value) }
         refreshSnapshotAsync()
     }
@@ -1586,12 +1588,23 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
             }
         }
 
+    private fun studyRulesLocked(): Boolean {
+        val state = snapshot.value
+        val parent = state.parentConfig.toKidsPolicyConfig()
+        val now = LocalDateTime.now()
+        return state.isStrictActive() || parent.kidsModeActive ||
+            parent.schoolSchedule?.active(now) == true || parent.bedtimeSchedule?.active(now) == true ||
+            state.modes.any { it.strictMode && it.isScheduledActive(now) }
+    }
+
     fun addYouTubeItemAsync(item: YouTubeStudyItem) {
         ioScope.launch { addYouTubeItemSync(item) }
     }
 
     @Synchronized
     private fun addYouTubeItemSync(item: YouTubeStudyItem) {
+        if (studyRulesLocked()) return
+        if (youtubeItems().any { it.kind == item.kind && it.value == item.value }) return
         writableDatabase.insert(
             "youtube_study_rules",
             null,
@@ -1607,6 +1620,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
 
     fun deleteYouTubeItemAsync(id: Long) {
         ioScope.launch {
+            if (studyRulesLocked()) return@launch
             writableDatabase.delete("youtube_study_rules", "id=?", arrayOf(id.toString()))
             emitSnapshot()
         }
