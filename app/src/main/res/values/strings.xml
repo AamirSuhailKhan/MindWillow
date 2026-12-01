@@ -31,7 +31,6 @@
     <string name="kids_yt_redirect_desc">Kids Mode keeps video watching inside official YouTube Kids with parent-chosen content.</string>
     <string name="kids_yt_disclaimer_short">FocusUp guides you to YouTube Kids but cannot alter YouTube Kids\' internal recommendation system.</string>
     <string name="kids_open_yt_kids">Open YouTube Kids</string>
-    <string name="kids_install_yt_kids">Get YouTube Kids on Play Store</string>
     <string name="pause_headline">Take one slow breath.</string>
     <string name="pause_subhead_fmt">Pausing before opening %1$s helps avoid mindless scrolling.</string>
     <string name="pause_countdown_fmt">Breathe in… %1$ds</string>
@@ -306,7 +305,6 @@
     <!-- YouTube Study, Browser Safe, Productivity & Backup -->
     <string name="block_tab_yt">YT Study</string>
     <string name="block_tab_kids">Kids / Parent</string>
-    <string name="yt_study_title">YouTube Study Configuration</string>
     <string name="yt_study_hint">Paste @channel, video link, or playlist URL</string>
     <string name="yt_study_add">Approve link / channel</string>
     <string name="yt_study_home_toggle">Hide Home/Explore tabs during YT Study (Experimental)</string>
@@ -804,4 +802,104 @@
     <string name="quick_study_duration">Start %1$d min study</string>
     <string name="overlay_app_restricted_fmt">%1$s is restricted</string>
     <string name="kids_video_allowance_fmt">Video time remaining today: %1$d min</string>
+
+    <!-- FocusUp V2.4 Sanctuary 2.0, Shield Archetypes, Study Library & Kids -->
+    <string name="overlay_badge_focus">Focus Shield</string>
+    <string name="overlay_badge_strict">Strict Commitment</string>
+    <string name="overlay_badge_daily_limit">Daily Time Limit</string>
+    <string name="overlay_badge_launch_limit">Opening Limit</string>
+    <string name="overlay_badge_schedule">Scheduled Focus</string>
+    <string name="overlay_badge_short_video">Shorts &amp; Reels Guard</string>
+    <string name="overlay_badge_yt_study">YouTube Study Guard</string>
+    <string name="overlay_badge_browser">Browser Study Guard</string>
+    <string name="overlay_badge_unknown_site">Unverified Site</string>
+    <string name="overlay_badge_kids">Kids Sanctuary</string>
+    <string name="overlay_guidance_strict">Strict mode keeps this boundary locked until your active session timer finishes.</string>
+    <string name="overlay_guidance_short_video">Short-video blocking depends on app layout labels. For guaranteed blocking, enable full app blocking in Shield.</string>
+    <string name="overlay_guidance_unknown_site">Scroll up in the browser to reveal the address bar, or return home to open an approved link.</string>
+    <string name="overlay_guidance_yt_study">YouTube Study allows only channels, playlists, or videos you saved in your Study Library.</string>
+    <string name="overlay_guidance_kids">Only caregiver-approved apps stay open during Kids Mode, School Time, or Bedtime.</string>
+    <string name="overlay_guidance_default">Return to your workspace or open Focus settings to review your active shield rules.</string>
+
+    <string name="modes_recommended_title">Suggested for right now</string>
+    <string name="modes_templates_title">Reusable session templates</string>
+    <string name="modes_template_start">Launch</string>
+    <string name="rec_reason_night">Wind-down hours — protect tonight\'s sleep window.</string>
+    <string name="rec_reason_morning">Fresh morning block — start before checking feeds.</string>
+    <string name="rec_reason_exam">Upcoming exam on your calendar — strict exam focus recommended.</string>
+    <string name="rec_reason_yt_study">You have saved lectures and study tasks ready to pair.</string>
+    <string name="rec_reason_weekend">Weekend balance window — keep work notifications quiet.</string>
+    <string name="rec_reason_tasks">Several tasks are queued today — deep uninterrupted block helps.</string>
+    <string name="rec_reason_steady">Classic 25-minute rhythm with calm recovery breaks.</string>
+
+    <string name="focus_intention_label">Session intention (optional)</string>
+    <string name="focus_intention_hint">e.g., Finish optics numericals 1–12</string>
+    <string name="focus_long_break">Long break</string>
+    <string name="focus_save_template">Save as template</string>
+    <string name="focus_template_saved">Session template saved</string>
+    <string name="focus_session_intention_fmt">Intention: %1$s</string>
+
+    <string name="study_interests_title">Personalize your Study Library</string>
+    <string name="study_interests_sub">Optional — pick exams or subjects to highlight matching official channels first.</string>
+    <string name="study_interests_done">Save preferences</string>
+    <string name="study_continue_title">Continue learning</string>
+    <string name="study_favorites_title">Study favorites</string>
+    <string name="study_note_label">Lecture note</string>
+    <string name="study_note_save">Save note</string>
+    <string name="study_note_saved">Study note saved</string>
+    <string name="study_link_task_btn">Add linked task to Plan</string>
+    <string name="study_task_linked">Linked task added to My Plan</string>
+    <string name="study_mode_standard">Standard Study · customizable filters</string>
+    <string name="study_mode_strict">Strict Study · feed &amp; comments locked</string>
+    <string name="study_api_local_title">Local curated catalogue (Offline)</string>
+    <string name="study_api_local_desc">Live YouTube Data API search is currently unconfigured without an API key; searching verified local channels and your imported links works completely offline.</string>
+    <string name="study_cat_all">All subjects</string>
+    <string name="study_cat_class_6_10">Class 6–10</string>
+    <string name="study_cat_class_11_12">Class 11–12</string>
+    <string name="study_cat_jee">JEE</string>
+    <string name="study_cat_neet">NEET</string>
+    <string name="study_cat_upsc">UPSC</string>
+    <string name="study_cat_ssc">SSC</string>
+    <string name="study_cat_banking">Banking</string>
+    <string name="study_cat_math">Mathematics</string>
+    <string name="study_cat_physics">Physics</string>
+    <string name="study_cat_chem">Chemistry</string>
+    <string name="study_cat_bio">Biology</string>
+    <string name="study_cat_cs">Computer Science</string>
+    <string name="study_cat_coding">Coding</string>
+    <string name="study_cat_english">English</string>
+    <string name="study_cat_languages">Languages</string>
+    <string name="study_cat_general">General education</string>
+    <string name="study_cat_professional">Professional learning</string>
+    <string name="study_cat_custom">Custom subjects</string>
+    <string name="study_fav_toggle">Toggle favorite</string>
+    <string name="study_opened_label">Opened recently</string>
+
+    <string name="kids_activities_title">Offline learning activities</string>
+    <string name="kids_activity_breathing">Calm Breathing</string>
+    <string name="kids_activity_reading">Quiet Reading Time</string>
+    <string name="kids_activity_math">Number Practice</string>
+    <string name="kids_activity_creative">Sketch &amp; Create</string>
+    <string name="kids_activity_mins_fmt">%1$d min activity</string>
+    <string name="kids_breathing_in">Breathe in slowly…</string>
+    <string name="kids_breathing_hold">Hold gently…</string>
+    <string name="kids_breathing_out">Breathe out softly…</string>
+    <string name="kids_yt_checklist_1">1. Open Google Family Link &amp; YouTube Kids parental controls on this phone.</string>
+    <string name="kids_yt_checklist_2">2. Select Approved Content Only and turn Search OFF for strict child protection.</string>
+    <string name="kids_yt_checklist_3">3. Toggle confirmation above only after finishing steps 1–2 inside Google\'s app.</string>
+
+    <string name="stats_interceptions_title">Shield interceptions</string>
+    <string name="stats_interceptions_none">No blocked attempts logged on this build yet.</string>
+    <plurals name="stats_interceptions_count">
+        <item quantity="one">%1$d recorded interception in local history</item>
+        <item quantity="other">%1$d recorded interceptions in local history</item>
+    </plurals>
+    <string name="stats_interceptions_note">Counts only real local blocking shield activations; nothing is estimated or uploaded.</string>
+    <string name="plan_linked_lesson_badge">From Study Library</string>
+
+    <string name="more_overlay_msg_title">Custom blocking message</string>
+    <string name="more_overlay_msg_hint">Shown on your Shield overlay (never inside Kids Mode)</string>
+    <string name="more_overlay_msg_save">Save message</string>
+    <string name="more_bedtime_cue">Gentle bedtime cue</string>
+    <string name="more_bedtime_cue_sub">Highlights evening wind-down modes after 9:30 PM</string>
 </resources>

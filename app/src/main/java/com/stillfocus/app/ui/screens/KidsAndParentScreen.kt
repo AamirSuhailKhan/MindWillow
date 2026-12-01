@@ -57,6 +57,7 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -64,6 +65,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -94,8 +96,10 @@ import com.stillfocus.app.ui.components.KidsGardenMeadowArt
 import com.stillfocus.app.ui.components.SearchableAppPickerDialog
 import com.stillfocus.app.ui.theme.LocalFocusExtras
 import com.stillfocus.core.FAMILY_LINK_PKG
+import com.stillfocus.core.KidsLearningActivity
 import com.stillfocus.core.ParentSensitiveAction
 import com.stillfocus.core.RecoveryBackupPolicy
+import com.stillfocus.core.StudyCatalog
 import com.stillfocus.core.UserAgeContext
 import com.stillfocus.core.YOUTUBE_KIDS_PKG
 import kotlinx.coroutines.Dispatchers
@@ -272,6 +276,57 @@ fun KidsModeScreen(
                                 }
                             }
                         ) { Text(stringResource(if (canLaunch) R.string.action_open else R.string.action_missing)) }
+                    }
+                }
+            }
+        }
+
+        // Offline Learning Activities for Child Sanctuary (strictly local, zero ads or tracking)
+        item {
+            var activeActivity by remember { mutableStateOf<KidsLearningActivity?>(null) }
+            var breathStep by remember { mutableIntStateOf(0) }
+            LaunchedEffect(activeActivity) {
+                if (activeActivity?.id == "kids_breath") {
+                    while (true) {
+                        delay(3500L)
+                        breathStep = (breathStep + 1) % 3
+                    }
+                }
+            }
+            BotanicalCard(containerColor = extras.matchaSoft) {
+                Text(stringResource(R.string.kids_activities_title), style = MaterialTheme.typography.titleMedium, color = cs.onPrimaryContainer)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StudyCatalog.kidsActivities.forEach { act ->
+                        val titleStr = when (act.titleKey) {
+                            "calm_breathing" -> stringResource(R.string.kids_activity_breathing)
+                            "quiet_reading" -> stringResource(R.string.kids_activity_reading)
+                            "math_practice" -> stringResource(R.string.kids_activity_math)
+                            else -> stringResource(R.string.kids_activity_creative)
+                        }
+                        FilterChip(
+                            selected = activeActivity?.id == act.id,
+                            onClick = { activeActivity = if (activeActivity?.id == act.id) null else act },
+                            label = { Text("$titleStr (${act.suggestedMinutes}m)") }
+                        )
+                    }
+                }
+                activeActivity?.let { cur ->
+                    val statusMsg = if (cur.id == "kids_breath") {
+                        when (breathStep) {
+                            0 -> stringResource(R.string.kids_breathing_in)
+                            1 -> stringResource(R.string.kids_breathing_hold)
+                            else -> stringResource(R.string.kids_breathing_out)
+                        }
+                    } else {
+                        stringResource(R.string.kids_activity_mins_fmt, cur.suggestedMinutes)
+                    }
+                    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface) {
+                        Text(
+                            text = statusMsg,
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = cs.primary
+                        )
                     }
                 }
             }
@@ -484,6 +539,13 @@ fun ParentAreaContent(
             BotanicalCard {
                 Text(stringResource(R.string.parent_yt_kids_guide_title), style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.parent_yt_kids_guide_body), style = MaterialTheme.typography.bodySmall)
+                Surface(shape = RoundedCornerShape(14.dp), color = extras.skyTint) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(stringResource(R.string.kids_yt_checklist_1), style = MaterialTheme.typography.bodySmall, color = extras.skyInk)
+                        Text(stringResource(R.string.kids_yt_checklist_2), style = MaterialTheme.typography.bodySmall, color = extras.skyInk)
+                        Text(stringResource(R.string.kids_yt_checklist_3), style = MaterialTheme.typography.bodySmall, color = extras.skyInk)
+                    }
+                }
                 AccessibleSwitchRow(stringResource(R.string.parent_yt_kids_allow), parentConfig.allowYouTubeKids) { enabled ->
                     touchUnlock()
                     store.updateParentConfigAsync { it.copy(allowYouTubeKids = enabled) }

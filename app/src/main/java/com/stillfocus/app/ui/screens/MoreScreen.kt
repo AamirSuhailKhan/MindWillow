@@ -419,6 +419,36 @@ fun MoreScreen(
                         }
                     }
                     HorizontalDivider(color = extras.hairlineBorder.copy(alpha = 0.65f))
+                    AccessibleSwitchRow(
+                        label = stringResource(R.string.more_bedtime_cue),
+                        subtitle = stringResource(R.string.more_bedtime_cue_sub),
+                        checked = snap.gentleBedtimeReminder
+                    ) { enabled ->
+                        store.setGentleBedtimeReminderAsync(enabled)
+                    }
+                    HorizontalDivider(color = extras.hairlineBorder.copy(alpha = 0.65f))
+                    var overlayMsgDraft by remember(snap.customOverlayMessage) { mutableStateOf(snap.customOverlayMessage) }
+                    Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = overlayMsgDraft,
+                            onValueChange = { if (it.length <= 120) overlayMsgDraft = it },
+                            label = { Text(stringResource(R.string.more_overlay_msg_title)) },
+                            placeholder = { Text(stringResource(R.string.more_overlay_msg_hint)) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                store.setCustomOverlayMessageAsync(overlayMsgDraft)
+                                onNotice(context.getString(R.string.study_note_saved))
+                            },
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 46.dp)
+                        ) {
+                            Text(stringResource(R.string.more_overlay_msg_save))
+                        }
+                    }
+                    HorizontalDivider(color = extras.hairlineBorder.copy(alpha = 0.65f))
                     ChoiceDropdownRow(
                         label = stringResource(R.string.pref_language),
                         value = currentLangLabel,

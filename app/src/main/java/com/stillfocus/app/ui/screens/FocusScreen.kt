@@ -31,6 +31,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -99,6 +100,7 @@ fun FocusScreen(
     advancedMode: Boolean,
     pomodoroCycle: Boolean,
     stopwatchMode: Boolean = false,
+    focusIntention: String = "",
     reduceMotion: Boolean = false,
     starting: Boolean,
     activeSound: SoundMode,
@@ -106,12 +108,15 @@ fun FocusScreen(
     pendingRecovery: PendingSpend?,
     onMinutesChange: (Int) -> Unit,
     onSubjectChange: (String) -> Unit,
+    onIntentionChange: (String) -> Unit = {},
     onStrictChange: (Boolean) -> Unit,
     onAdvancedChange: (Boolean) -> Unit,
     onPomodoroCycleChange: (Boolean) -> Unit,
     onStopwatchChange: (Boolean) -> Unit = {},
     onStartFocus: () -> Unit,
     onStartBreak: () -> Unit,
+    onStartLongBreak: () -> Unit = {},
+    onSaveTemplate: () -> Unit = {},
     onPauseResume: () -> Unit = {},
     onEndSession: (StrictExitProof?) -> Unit,
     onSoundChange: (SoundMode) -> Unit,
@@ -315,6 +320,8 @@ fun FocusScreen(
             else -> stringResource(R.string.focus_deep_work)
         }
 
+        val activeIntention = activeModeState?.intention?.ifBlank { session?.intention.orEmpty() }
+            ?: session?.intention.orEmpty()
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val wide = maxWidth >= 600.dp
             if (wide) {
@@ -332,7 +339,8 @@ fun FocusScreen(
                             seconds = seconds,
                             progress = ringProgress,
                             ringSize = layoutSpec.ringDiameterDp.dp,
-                            metadataOutside = layoutSpec.showMetadataOutsideRing
+                            metadataOutside = layoutSpec.showMetadataOutsideRing,
+                            intentionLabel = if (isRunningSession && activeIntention.isNotBlank()) activeIntention else ""
                         )
                     }
                     Column(Modifier.weight(1.1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -348,6 +356,7 @@ fun FocusScreen(
                             advancedMode = advancedMode,
                             pomodoroCycle = pomodoroCycle,
                             stopwatchMode = stopwatchMode,
+                            focusIntention = focusIntention,
                             reduceMotion = reduceMotion,
                             starting = starting,
                             presetColumns = layoutSpec.presetColumns,
@@ -358,10 +367,13 @@ fun FocusScreen(
                             onOpenSubjectDialog = { showSubjectDialog = true },
                             onOpenSoundDialog = { showSoundDialog = true },
                             onMinutesChange = onMinutesChange,
+                            onIntentionChange = onIntentionChange,
                             onStrictChange = onStrictChange,
                             onAdvancedChange = onAdvancedChange,
                             onStartFocus = onStartFocus,
                             onStartBreak = onStartBreak,
+                            onStartLongBreak = onStartLongBreak,
+                            onSaveTemplate = onSaveTemplate,
                             onPauseResume = onPauseResume,
                             onRequestEnd = {
                                 val now = System.currentTimeMillis()
@@ -388,7 +400,8 @@ fun FocusScreen(
                             seconds = seconds,
                             progress = ringProgress,
                             ringSize = layoutSpec.ringDiameterDp.dp,
-                            metadataOutside = layoutSpec.showMetadataOutsideRing
+                            metadataOutside = layoutSpec.showMetadataOutsideRing,
+                            intentionLabel = if (isRunningSession && activeIntention.isNotBlank()) activeIntention else ""
                         )
                     }
                     FocusControlsSection(
@@ -403,6 +416,7 @@ fun FocusScreen(
                         advancedMode = advancedMode,
                         pomodoroCycle = pomodoroCycle,
                         stopwatchMode = stopwatchMode,
+                        focusIntention = focusIntention,
                         reduceMotion = reduceMotion,
                         starting = starting,
                         presetColumns = layoutSpec.presetColumns,
@@ -413,10 +427,13 @@ fun FocusScreen(
                         onOpenSubjectDialog = { showSubjectDialog = true },
                         onOpenSoundDialog = { showSoundDialog = true },
                         onMinutesChange = onMinutesChange,
+                        onIntentionChange = onIntentionChange,
                         onStrictChange = onStrictChange,
                         onAdvancedChange = onAdvancedChange,
                         onStartFocus = onStartFocus,
                         onStartBreak = onStartBreak,
+                        onStartLongBreak = onStartLongBreak,
+                        onSaveTemplate = onSaveTemplate,
                         onPauseResume = onPauseResume,
                         onRequestEnd = {
                             val now = System.currentTimeMillis()
@@ -582,7 +599,8 @@ private fun TimerRingBlock(
     seconds: Long,
     progress: Float,
     ringSize: Dp = 236.dp,
-    metadataOutside: Boolean = false
+    metadataOutside: Boolean = false,
+    intentionLabel: String = ""
 ) {
     val formatted = formatClockDuration(seconds)
     Column(
@@ -658,6 +676,16 @@ private fun TimerRingBlock(
                 overflow = TextOverflow.Ellipsis
             )
         }
+        if (intentionLabel.isNotBlank()) {
+            Text(
+                text = stringResource(R.string.focus_session_intention_fmt, intentionLabel),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
@@ -675,6 +703,7 @@ private fun FocusControlsSection(
     advancedMode: Boolean,
     pomodoroCycle: Boolean,
     stopwatchMode: Boolean,
+    focusIntention: String,
     reduceMotion: Boolean,
     starting: Boolean,
     presetColumns: Int = 3,
@@ -685,10 +714,13 @@ private fun FocusControlsSection(
     onOpenSubjectDialog: () -> Unit,
     onOpenSoundDialog: () -> Unit,
     onMinutesChange: (Int) -> Unit,
+    onIntentionChange: (String) -> Unit,
     onStrictChange: (Boolean) -> Unit,
     onAdvancedChange: (Boolean) -> Unit,
     onStartFocus: () -> Unit,
     onStartBreak: () -> Unit,
+    onStartLongBreak: () -> Unit,
+    onSaveTemplate: () -> Unit,
     onPauseResume: () -> Unit,
     onRequestEnd: () -> Unit,
     onOpenMore: () -> Unit
@@ -788,6 +820,14 @@ private fun FocusControlsSection(
 
         AnimatedVisibility(visible = showAdvancedOptions) {
             BotanicalCard {
+                OutlinedTextField(
+                    value = focusIntention,
+                    onValueChange = { if (it.length <= 120) onIntentionChange(it) },
+                    label = { Text(stringResource(R.string.focus_intention_label)) },
+                    placeholder = { Text(stringResource(R.string.focus_intention_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
                 if (!stopwatchMode) {
                     Text(
                         text = pluralStringResource(R.plurals.focus_duration_fmt, selectedMinutes, selectedMinutes),
@@ -798,6 +838,13 @@ private fun FocusControlsSection(
                         onValueChange = { onMinutesChange(it.roundToInt().coerceIn(5, 720)) },
                         valueRange = 5f..720f
                     )
+                }
+                OutlinedButton(
+                    onClick = onSaveTemplate,
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Text(stringResource(R.string.focus_save_template))
                 }
                 if (snap.parentConfig.ageContext == UserAgeContext.ADULT_18_PLUS && !snap.parentConfig.kidsModeActive) {
                     AccessibleSwitchRow(
@@ -828,12 +875,24 @@ private fun FocusControlsSection(
             }
         }
 
-        OutlinedButton(
-            onClick = onStartBreak,
-            shape = RoundedCornerShape(24.dp),
-            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(stringResource(R.string.focus_break_btn))
+            OutlinedButton(
+                onClick = onStartBreak,
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
+            ) {
+                Text(stringResource(R.string.focus_break_btn), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            OutlinedButton(
+                onClick = onStartLongBreak,
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
+            ) {
+                Text(stringResource(R.string.focus_long_break), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     } else {
         if (!isBreakSession) {

@@ -1028,7 +1028,7 @@ fun generateStudyTimetable(
     if (candidates.isEmpty()) return emptyList()
 
     val scored = candidates.map { s ->
-        val examBoost = when (val d = s.nearestExamDate?.let { ChronoUnit.DAYS.between(today, it) }) {
+        val examBoost = when (s.nearestExamDate?.let { ChronoUnit.DAYS.between(today, it) }) {
             null -> 0
             in Long.MIN_VALUE..0 -> 1
             in 1..7 -> 6

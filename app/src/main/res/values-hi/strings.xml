@@ -31,7 +31,6 @@
     <string name="kids_yt_redirect_desc">किड्स मोड वीडियो देखने को आधिकारिक YouTube Kids में सुरक्षित रखता है।</string>
     <string name="kids_yt_disclaimer_short">FocusUp आपको YouTube Kids पर ले जाता है लेकिन YouTube Kids के आंतरिक एल्गोरिदम को नहीं बदल सकता।</string>
     <string name="kids_open_yt_kids">YouTube Kids खोलें</string>
-    <string name="kids_install_yt_kids">Play Store से YouTube Kids पाएँ</string>
     <string name="pause_headline">एक धीमी साँस लें।</string>
     <string name="pause_subhead_fmt">%1$s खोलने से पहले रुकना बिना सोचे स्क्रॉल से बचाता है।</string>
     <string name="pause_countdown_fmt">साँस लें… %1$d सेकंड</string>
@@ -306,7 +305,6 @@
     <!-- YouTube Study, Browser Safe, Productivity & Backup -->
     <string name="block_tab_yt">YT अध्ययन</string>
     <string name="block_tab_kids">किड्स / अभिभावक</string>
-    <string name="yt_study_title">YouTube अध्ययन नियंत्रण</string>
     <string name="yt_study_hint">@channel, वीडियो लिंक या प्लेलिस्ट पेस्ट करें</string>
     <string name="yt_study_add">लिंक / चैनल जोड़ें</string>
     <string name="yt_study_home_toggle">YT अध्ययन में Home/Explore छिपाएँ (प्रयोगात्मक)</string>
@@ -799,4 +797,104 @@
     <string name="quick_study_duration">%1$d मिनट पढ़ाई शुरू करें</string>
     <string name="overlay_app_restricted_fmt">%1$s पर रोक है</string>
     <string name="kids_video_allowance_fmt">आज वीडियो देखने का बचा समय: %1$d मिनट</string>
+
+    <!-- FocusUp V2.4 Sanctuary 2.0, Shield Archetypes, Study Library & Kids (Hindi) -->
+    <string name="overlay_badge_focus">फ़ोकस शील्ड</string>
+    <string name="overlay_badge_strict">सख्त प्रतिबद्धता</string>
+    <string name="overlay_badge_daily_limit">दैनिक समय सीमा</string>
+    <string name="overlay_badge_launch_limit">खोलने की सीमा</string>
+    <string name="overlay_badge_schedule">निर्धारित फ़ोकस</string>
+    <string name="overlay_badge_short_video">Shorts और Reels सुरक्षा</string>
+    <string name="overlay_badge_yt_study">YouTube अध्ययन सुरक्षा</string>
+    <string name="overlay_badge_browser">ब्राउज़र अध्ययन सुरक्षा</string>
+    <string name="overlay_badge_unknown_site">असत्यापित साइट</string>
+    <string name="overlay_badge_kids">किड्स अभयारण्य</string>
+    <string name="overlay_guidance_strict">सख्त मोड आपके सत्र का समय पूरा होने तक इस सुरक्षा को लॉक रखता है।</string>
+    <string name="overlay_guidance_short_video">शॉर्ट-वीडियो फ़िल्टर ऐप के लेबल पर निर्भर करता है। पक्की रोक के लिए शील्ड में पूरा ऐप ब्लॉक चुनें।</string>
+    <string name="overlay_guidance_unknown_site">पता पट्टी दिखाने के लिए ब्राउज़र में ऊपर स्क्रॉल करें, या होम पर लौटकर मान्य लिंक खोलें।</string>
+    <string name="overlay_guidance_yt_study">YouTube अध्ययन केवल आपकी अध्ययन लाइब्रेरी में सहेजे गए चैनल, वीडियो या प्लेलिस्ट खोलने देता है।</string>
+    <string name="overlay_guidance_kids">किड्स मोड, स्कूल समय या सोने के समय के दौरान केवल अभिभावक-स्वीकृत ऐप ही खुलते हैं।</string>
+    <string name="overlay_guidance_default">अपने कार्यक्षेत्र पर लौटें या सक्रिय नियम देखने के लिए फ़ोकस सेटिंग्स खोलें।</string>
+
+    <string name="modes_recommended_title">अभी के लिए सुझाव</string>
+    <string name="modes_templates_title">त्वरित सत्र टेम्पलेट</string>
+    <string name="modes_template_start">शुरू करें</string>
+    <string name="rec_reason_night">आराम का समय — आज रात की नींद सुरक्षित रखें।</string>
+    <string name="rec_reason_morning">सुबह का ताज़ा सत्र — सोशल फ़ीड से पहले पढ़ाई शुरू करें।</string>
+    <string name="rec_reason_exam">कैलेंडर में परीक्षा निकट है — सख्त परीक्षा फ़ोकस उपयुक्त रहेगा।</string>
+    <string name="rec_reason_yt_study">आपके सहेजे गए पाठ और कार्य जोड़ने के लिए तैयार हैं।</string>
+    <string name="rec_reason_weekend">सप्ताहांत संतुलन — काम की सूचनाओं को शांत रखें।</string>
+    <string name="rec_reason_tasks">आज कई कार्य लंबित हैं — गहरा बिना-रुकावट सत्र मदद करेगा।</string>
+    <string name="rec_reason_steady">शांत विश्राम अंतराल के साथ क्लासिक 25-मिनट की लय।</string>
+
+    <string name="focus_intention_label">सत्र का उद्देश्य (वैकल्पिक)</string>
+    <string name="focus_intention_hint">जैसे: प्रकाशिकी के 1–12 प्रश्न हल करना</string>
+    <string name="focus_long_break">लंबा विश्राम</string>
+    <string name="focus_save_template">टेम्पलेट के रूप में सहेजें</string>
+    <string name="focus_template_saved">सत्र टेम्पलेट सहेजा गया</string>
+    <string name="focus_session_intention_fmt">उद्देश्य: %1$s</string>
+
+    <string name="study_interests_title">अपनी अध्ययन लाइब्रेरी चुनें</string>
+    <string name="study_interests_sub">वैकल्पिक — मिलान करने वाले आधिकारिक चैनल पहले देखने के लिए परीक्षा या विषय चुनें।</string>
+    <string name="study_interests_done">प्राथमिकताएँ सहेजें</string>
+    <string name="study_continue_title">अध्ययन जारी रखें</string>
+    <string name="study_favorites_title">पसंदीदा अध्ययन</string>
+    <string name="study_note_label">पाठ नोट</string>
+    <string name="study_note_save">नोट सहेजें</string>
+    <string name="study_note_saved">अध्ययन नोट सहेजा गया</string>
+    <string name="study_link_task_btn">योजना में जुड़ा कार्य जोड़ें</string>
+    <string name="study_task_linked">मेरी योजना में जुड़ा कार्य जोड़ा गया</string>
+    <string name="study_mode_standard">मानक अध्ययन · अनुकूलन योग्य फ़िल्टर</string>
+    <string name="study_mode_strict">सख्त अध्ययन · फ़ीड व टिप्पणियाँ लॉक</string>
+    <string name="study_api_local_title">स्थानीय सत्यापित सूची (ऑफ़लाइन)</string>
+    <string name="study_api_local_desc">लाइव YouTube Data API खोज अभी API कुंजी के बिना निष्क्रिय है; स्थानीय चैनल और आपके सहेजे गए लिंक पूरी तरह ऑफ़लाइन चलते हैं।</string>
+    <string name="study_cat_all">सभी विषय</string>
+    <string name="study_cat_class_6_10">कक्षा 6–10</string>
+    <string name="study_cat_class_11_12">कक्षा 11–12</string>
+    <string name="study_cat_jee">JEE</string>
+    <string name="study_cat_neet">NEET</string>
+    <string name="study_cat_upsc">UPSC</string>
+    <string name="study_cat_ssc">SSC</string>
+    <string name="study_cat_banking">बैंकिंग</string>
+    <string name="study_cat_math">गणित</string>
+    <string name="study_cat_physics">भौतिकी</string>
+    <string name="study_cat_chem">रसायन विज्ञान</string>
+    <string name="study_cat_bio">जीव विज्ञान</string>
+    <string name="study_cat_cs">कंप्यूटर विज्ञान</string>
+    <string name="study_cat_coding">कोडिंग</string>
+    <string name="study_cat_english">अंग्रेज़ी</string>
+    <string name="study_cat_languages">भाषाएँ</string>
+    <string name="study_cat_general">सामान्य शिक्षा</string>
+    <string name="study_cat_professional">व्यावसायिक सीख</string>
+    <string name="study_cat_custom">कस्टम विषय</string>
+    <string name="study_fav_toggle">पसंदीदा बदलें</string>
+    <string name="study_opened_label">हाल ही में खोला गया</string>
+
+    <string name="kids_activities_title">ऑफ़लाइन सीखने की गतिविधियाँ</string>
+    <string name="kids_activity_breathing">शांत साँस अभ्यास</string>
+    <string name="kids_activity_reading">शांत पठन समय</string>
+    <string name="kids_activity_math">संख्या अभ्यास</string>
+    <string name="kids_activity_creative">चित्र व रचना</string>
+    <string name="kids_activity_mins_fmt">%1$d मिनट की गतिविधि</string>
+    <string name="kids_breathing_in">धीरे साँस अंदर लें…</string>
+    <string name="kids_breathing_hold">आराम से रोकें…</string>
+    <string name="kids_breathing_out">धीरे साँस बाहर छोड़ें…</string>
+    <string name="kids_yt_checklist_1">1. इस फ़ोन पर Google Family Link और YouTube Kids अभिभावक सेटिंग्स खोलें।</string>
+    <string name="kids_yt_checklist_2">2. पक्की सुरक्षा के लिए Approved Content Only चुनें और Search बंद करें।</string>
+    <string name="kids_yt_checklist_3">3. Google के ऐप में चरण 1–2 पूरे करने के बाद ही ऊपर पुष्टि चालू करें।</string>
+
+    <string name="stats_interceptions_title">शील्ड अवरोध</string>
+    <string name="stats_interceptions_none">इस बिल्ड में अभी कोई ब्लॉक प्रयास दर्ज नहीं है।</string>
+    <plurals name="stats_interceptions_count">
+        <item quantity="one">स्थानीय इतिहास में %1$d अवरोध दर्ज</item>
+        <item quantity="other">स्थानीय इतिहास में %1$d अवरोध दर्ज</item>
+    </plurals>
+    <string name="stats_interceptions_note">केवल वास्तविक स्थानीय शील्ड अवरोध गिनता है; कोई डेटा अपलोड या अनुमानित नहीं है।</string>
+    <string name="plan_linked_lesson_badge">अध्ययन लाइब्रेरी से</string>
+
+    <string name="more_overlay_msg_title">कस्टम ब्लॉकिंग संदेश</string>
+    <string name="more_overlay_msg_hint">आपकी शील्ड स्क्रीन पर दिखेगा (किड्स मोड में कभी नहीं)</string>
+    <string name="more_overlay_msg_save">संदेश सहेजें</string>
+    <string name="more_bedtime_cue">सौम्य सोने का संकेत</string>
+    <string name="more_bedtime_cue_sub">रात 9:30 के बाद शांत रात्रि मोड सुझाता है</string>
 </resources>

@@ -94,6 +94,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.toColorInt
 import com.stillfocus.app.InstalledAppInfo
@@ -110,6 +111,8 @@ import com.stillfocus.app.ui.components.SanctuaryDividerListCard
 import com.stillfocus.app.ui.components.SanctuaryDurationSlider
 import com.stillfocus.app.ui.components.SanctuaryHeroDeskArt
 import com.stillfocus.app.ui.components.SanctuaryPrimaryButton
+import com.stillfocus.app.ui.components.SanctuarySectionHeader
+import com.stillfocus.app.ui.components.SanctuaryStatusBadge
 import com.stillfocus.app.ui.components.localizedCompactMinutes
 import com.stillfocus.app.ui.components.SanctuarySettingsRow
 import com.stillfocus.app.ui.components.SearchableAppPickerDialog
@@ -123,17 +126,23 @@ import com.stillfocus.core.AllowlistValidationReport
 import com.stillfocus.core.MINUTE_MS
 import com.stillfocus.core.ModeCategory
 import com.stillfocus.core.ModeConfig
+import com.stillfocus.core.ModeRecommendationEngine
 import com.stillfocus.core.SessionExitPolicy
+import com.stillfocus.core.SessionTemplate
 import com.stillfocus.core.StrictExitProof
 import com.stillfocus.core.isStandaloneSessionId
 import com.stillfocus.core.parseDomainRuleInput
 import com.stillfocus.core.validateAllowlist
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.TextStyle
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -581,6 +590,158 @@ fun ModesScreen(
                                     onClick = { requestActivateMode(mode) },
                                     modifier = Modifier.weight(1f).fillMaxHeight()
                                 )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Deterministic Local Mode Recommendation + Gentle Bedtime Cue
+        item {
+            val nowLocal = remember(nowTickMs / 60_000L) { LocalDateTime.now() }
+            val urgentExam = remember(snap.exams, today) {
+                snap.exams.any { ex ->
+                    runCatching { ChronoUnit.DAYS.between(today, LocalDate.parse(ex.examDate)) in 0..7 }.getOrDefault(false)
+                }
+            }
+            val rec = remember(nowLocal.hour, nowLocal.dayOfWeek, urgentExam, snap.tasks.size, snap.youtubeItems.size) {
+                ModeRecommendationEngine.recommend(
+                    nowLocal = nowLocal,
+                    hasUrgentExam = urgentExam,
+                    pendingTasksCount = snap.tasks.count { !it.done },
+                    approvedYouTubeCount = snap.youtubeItems.size
+                )
+            }
+            val recMode = snap.modes.firstOrNull { it.id == rec.modeId && !it.futureScoped }
+            val bedtimeHint = snap.gentleBedtimeReminder && (nowLocal.hour > 21 || (nowLocal.hour == 21 && nowLocal.minute >= 30))
+            val targetMode = if (bedtimeHint) snap.modes.firstOrNull { it.id == "sleep" } ?: recMode else recMode
+            if (targetMode != null) {
+                val (bg, fg) = modeCardTint(targetMode.category, targetMode.templateKey)
+                val reasonStr = when (if (bedtimeHint) "rec_reason_night" else rec.reasonKey) {
+                    "rec_reason_night" -> stringResource(R.string.rec_reason_night)
+                    "rec_reason_morning" -> stringResource(R.string.rec_reason_morning)
+                    "rec_reason_exam" -> stringResource(R.string.rec_reason_exam)
+                    "rec_reason_yt_study" -> stringResource(R.string.rec_reason_yt_study)
+                    "rec_reason_weekend" -> stringResource(R.string.rec_reason_weekend)
+                    "rec_reason_tasks" -> stringResource(R.string.rec_reason_tasks)
+                    else -> stringResource(R.string.rec_reason_steady)
+                }
+                BotanicalCard(containerColor = bg) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SanctuaryStatusBadge(
+                            text = stringResource(R.string.modes_recommended_title),
+                            containerColor = fg.copy(alpha = 0.14f),
+                            contentColor = fg,
+                            leadingIcon = modeIconFor(targetMode.iconKey)
+                        )
+                        Text(
+                            text = localizedCompactMinutes(targetMode.durationMin),
+                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                            color = fg
+                        )
+                    }
+                    Text(localizedModeName(targetMode), style = MaterialTheme.typography.titleLarge, color = fg)
+                    Text(reasonStr, style = MaterialTheme.typography.bodySmall, color = fg.copy(alpha = 0.85f))
+                    OutlinedButton(
+                        onClick = { requestActivateMode(targetMode) },
+                        shape = RoundedCornerShape(24.dp),
+                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+                    ) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.modes_template_start))
+                    }
+                }
+            }
+        }
+
+        // Reusable Focus Session Templates
+        if (snap.sessionTemplates.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SanctuarySectionHeader(title = stringResource(R.string.modes_templates_title))
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(snap.sessionTemplates, key = { it.id }) { tpl: SessionTemplate ->
+                            val modeRef = snap.modes.firstOrNull { it.id == tpl.modeId } ?: quickStudyMode
+                            val (tBg, tFg) = modeCardTint(modeRef.category, modeRef.templateKey)
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = tBg,
+                                modifier = Modifier.width(210.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = tpl.name,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = tFg,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    val subjLabel = if (tpl.subject == "General") stringResource(R.string.subject_general) else tpl.subject
+                                    Text(
+                                        text = "${localizedCompactMinutes(tpl.durationMin)} · $subjLabel",
+                                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                        color = tFg.copy(alpha = 0.85f),
+                                        maxLines = 1
+                                    )
+                                    if (tpl.intention.isNotBlank()) {
+                                        Text(
+                                            text = tpl.intention,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = tFg.copy(alpha = 0.78f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Button(
+                                            onClick = {
+                                                if (snap.parentConfig.kidsModeActive) {
+                                                    onNotice(context.getString(R.string.modes_kids_locked_notice))
+                                                    onOpenKidsParent()
+                                                } else if (snap.isSessionActive()) {
+                                                    pendingReplaceMode = modeRef.copy(durationMin = tpl.durationMin, strictMode = tpl.strict)
+                                                } else {
+                                                    store.startModeAsync(
+                                                        modeId = modeRef.id,
+                                                        subject = tpl.subject,
+                                                        durationMinOverride = tpl.durationMin,
+                                                        strictOverride = tpl.strict,
+                                                        intention = tpl.intention
+                                                    )
+                                                    onNotice(context.getString(R.string.modes_notice_activated_fmt, tpl.name, tpl.durationMin))
+                                                }
+                                            },
+                                            shape = RoundedCornerShape(20.dp),
+                                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 40.dp)
+                                        ) {
+                                            Text(stringResource(R.string.modes_template_start))
+                                        }
+                                        if (tpl.id.startsWith("custom_tpl_")) {
+                                            TextButton(
+                                                onClick = { store.deleteSessionTemplateAsync(tpl.id) },
+                                                modifier = Modifier.defaultMinSize(minHeight = 40.dp)
+                                            ) {
+                                                Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

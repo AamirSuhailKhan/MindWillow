@@ -36,8 +36,13 @@ import com.stillfocus.core.STANDALONE_FOCUS_ID
 import com.stillfocus.core.STANDALONE_STOPWATCH_ID
 import com.stillfocus.core.Schedule
 import com.stillfocus.core.SessionExitPolicy
+import com.stillfocus.core.SessionTemplate
 import com.stillfocus.core.SessionTransitionPolicy
 import com.stillfocus.core.StrictExitProof
+import com.stillfocus.core.StudyCatalog
+import com.stillfocus.core.StudyCategory
+import com.stillfocus.core.StudyItemMeta
+import com.stillfocus.core.StudyPreferences
 import com.stillfocus.core.TransitionAction
 import com.stillfocus.core.TransitionRequest
 import com.stillfocus.core.TransitionResult
@@ -75,7 +80,8 @@ data class Session(
     val premium: Boolean,
     val kind: String,
     val finished: Long?,
-    val actual: Long
+    val actual: Long,
+    val intention: String = ""
 ) {
     fun remaining(context: Context): Long =
         FocusClock(start, elapsed, duration, boot)
@@ -86,7 +92,8 @@ data class ActiveModeState(
     val modeId: String,
     val clock: ActiveModeClock,
     val subject: String,
-    val strict: Boolean = false
+    val strict: Boolean = false,
+    val intention: String = ""
 )
 
 data class Task(
@@ -94,7 +101,16 @@ data class Task(
     val title: String,
     val done: Boolean,
     val subject: String = "General",
-    val priority: Int = 1
+    val priority: Int = 1,
+    val sourceRuleId: Long = 0L
+)
+
+data class BlockEvent(
+    val id: Long,
+    val ts: Long,
+    val pkg: String,
+    val reasonCode: String,
+    val modeName: String = ""
 )
 
 data class ChapterItem(
@@ -220,6 +236,12 @@ data class StoreSnapshot(
     val lastNaturalFocusSubject: String? = null,
     val appearanceMode: AppearanceMode = AppearanceMode.SYSTEM,
     val presetUpdates: List<ModePresetUpdateCandidate> = emptyList(),
+    val studyPreferences: StudyPreferences = StudyPreferences(),
+    val studyItemMetas: Map<Long, StudyItemMeta> = emptyMap(),
+    val sessionTemplates: List<SessionTemplate> = StudyCatalog.defaultTemplates,
+    val blockEvents: List<BlockEvent> = emptyList(),
+    val customOverlayMessage: String = "",
+    val gentleBedtimeReminder: Boolean = false,
     val revision: Int = 0
 ) {
     fun effectiveRemainingMs(context: Context, nowWallMs: Long = System.currentTimeMillis(), nowElapsedMs: Long = SystemClock.elapsedRealtime()): Long {
@@ -258,7 +280,7 @@ fun maskFromDays(days: Set<DayOfWeek>): Int =
 
 fun bootCount(c: Context): Int = Settings.Global.getInt(c.contentResolver, Settings.Global.BOOT_COUNT, -1)
 
-class Store private constructor(context: Context) : SQLiteOpenHelper(context.applicationContext, "stillfocus.db", null, 7) {
+class Store private constructor(context: Context) : SQLiteOpenHelper(context.applicationContext, "stillfocus.db", null, 8) {
     private val appContext: Context = context.applicationContext
     val prefs: SharedPreferences = appContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
     val vault: SecureVault by lazy { SecureVault(appContext, prefs) }
@@ -303,7 +325,9 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         db.execSQL("INSERT INTO subjects VALUES ('General')")
         createV2Tables(db)
         createV4Tables(db)
+        createV8Tables(db)
         seedModesIfEmpty(db)
+        seedTemplatesIfEmpty(db)
         ensureParentConfigRow(db)
     }
 
@@ -381,6 +405,10 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                 db.insertWithOnConflict("mode_preset_state", null, presetStateToValues(state), SQLiteDatabase.CONFLICT_IGNORE)
             }
         }
+        if (oldVersion < 8) {
+            createV8Tables(db)
+            seedTemplatesIfEmpty(db)
+        }
     }
 
     private fun hasColumn(db: SQLiteDatabase, table: String, column: String): Boolean =
@@ -443,6 +471,82 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                 "dismissed_version INTEGER NOT NULL DEFAULT 0," +
                 "excluded_apps_csv TEXT NOT NULL DEFAULT '')"
         )
+    }
+
+    private fun createV8Tables(db: SQLiteDatabase) {
+        if (!hasColumn(db, "sessions", "intention")) {
+            db.execSQL("ALTER TABLE sessions ADD COLUMN intention TEXT NOT NULL DEFAULT ''")
+        }
+        if (!hasColumn(db, "active_mode", "intention")) {
+            db.execSQL("ALTER TABLE active_mode ADD COLUMN intention TEXT NOT NULL DEFAULT ''")
+        }
+        if (!hasColumn(db, "tasks", "source_rule_id")) {
+            db.execSQL("ALTER TABLE tasks ADD COLUMN source_rule_id INTEGER NOT NULL DEFAULT 0")
+        }
+        if (!hasColumn(db, "youtube_study_rules", "subject_tag")) {
+            db.execSQL("ALTER TABLE youtube_study_rules ADD COLUMN subject_tag TEXT NOT NULL DEFAULT 'General'")
+        }
+        if (!hasColumn(db, "youtube_study_rules", "favorite")) {
+            db.execSQL("ALTER TABLE youtube_study_rules ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0")
+        }
+        if (!hasColumn(db, "youtube_study_rules", "last_opened_at")) {
+            db.execSQL("ALTER TABLE youtube_study_rules ADD COLUMN last_opened_at INTEGER NOT NULL DEFAULT 0")
+        }
+        if (!hasColumn(db, "youtube_study_rules", "note")) {
+            db.execSQL("ALTER TABLE youtube_study_rules ADD COLUMN note TEXT NOT NULL DEFAULT ''")
+        }
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS study_preferences(" +
+                "id INTEGER PRIMARY KEY CHECK(id=1)," +
+                "school_level TEXT NOT NULL DEFAULT ''," +
+                "exams_csv TEXT NOT NULL DEFAULT ''," +
+                "subjects_csv TEXT NOT NULL DEFAULT ''," +
+                "preferred_lang TEXT NOT NULL DEFAULT 'en'," +
+                "learning_goal TEXT NOT NULL DEFAULT ''," +
+                "setup_done INTEGER NOT NULL DEFAULT 0)"
+        )
+        db.execSQL("INSERT OR IGNORE INTO study_preferences(id) VALUES (1)")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS session_templates(" +
+                "id TEXT PRIMARY KEY," +
+                "name TEXT NOT NULL," +
+                "mode_id TEXT NOT NULL," +
+                "duration_min INTEGER NOT NULL," +
+                "kind TEXT NOT NULL DEFAULT 'focus'," +
+                "subject TEXT NOT NULL DEFAULT 'General'," +
+                "strict INTEGER NOT NULL DEFAULT 0," +
+                "intention TEXT NOT NULL DEFAULT '')"
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS block_events(" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT," +
+                "ts INTEGER NOT NULL," +
+                "pkg TEXT NOT NULL," +
+                "reason_code TEXT NOT NULL," +
+                "mode_name TEXT NOT NULL DEFAULT '')"
+        )
+    }
+
+    private fun seedTemplatesIfEmpty(db: SQLiteDatabase) {
+        val count = db.rawQuery("SELECT COUNT(*) FROM session_templates", null).use {
+            if (it.moveToFirst()) it.getInt(0) else 0
+        }
+        if (count == 0) {
+            for (tpl in StudyCatalog.defaultTemplates) {
+                db.insertWithOnConflict("session_templates", null, templateToValues(tpl), SQLiteDatabase.CONFLICT_IGNORE)
+            }
+        }
+    }
+
+    private fun templateToValues(t: SessionTemplate) = ContentValues().apply {
+        put("id", t.id)
+        put("name", t.name.take(40))
+        put("mode_id", t.modeId)
+        put("duration_min", t.durationMin.coerceIn(1, 720))
+        put("kind", t.kind)
+        put("subject", t.subject.take(60))
+        put("strict", if (t.strict) 1 else 0)
+        put("intention", t.intention.take(120))
     }
 
     private fun seedModesIfEmpty(db: SQLiteDatabase) {
@@ -597,6 +701,12 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
             lastNaturalFocusSubject = lastNaturalFocusSubject,
             appearanceMode = appearanceMode(),
             presetUpdates = presetUpdates,
+            studyPreferences = studyPreferences(),
+            studyItemMetas = studyItemMetas(),
+            sessionTemplates = sessionTemplates(),
+            blockEvents = recentBlockEvents(),
+            customOverlayMessage = prefs.getString("custom_overlay_msg", "").orEmpty(),
+            gentleBedtimeReminder = prefs.getBoolean("gentle_bedtime_reminder", false),
             revision = _snapshot.value.revision + 1
         )
         _snapshot.value = snap
@@ -769,7 +879,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
     @Synchronized
     private fun readActiveModeStateRaw(): ActiveModeState? =
         readableDatabase.rawQuery(
-            "SELECT mode_id,start_wall,start_elapsed,duration_ms,boot_count,paused,paused_at_elapsed,accumulated_pause_ms,stopwatch,subject,strict FROM active_mode WHERE id=1",
+            "SELECT mode_id,start_wall,start_elapsed,duration_ms,boot_count,paused,paused_at_elapsed,accumulated_pause_ms,stopwatch,subject,strict,intention FROM active_mode WHERE id=1",
             null
         ).use {
             if (!it.moveToFirst()) null else ActiveModeState(
@@ -785,7 +895,8 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                     stopwatchMode = it.getInt(8) == 1
                 ),
                 subject = it.getString(9),
-                strict = it.getInt(10) == 1
+                strict = it.getInt(10) == 1,
+                intention = if (it.columnCount > 11 && !it.isNull(11)) it.getString(11) else ""
             )
         }
 
@@ -830,19 +941,23 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         return readOpenSessionRaw()
     }
 
-    private fun android.database.Cursor.session() = Session(
-        id = getLong(0),
-        start = getLong(1),
-        elapsed = getLong(2),
-        duration = getLong(3),
-        boot = getInt(4),
-        subject = getString(5),
-        strict = getInt(6) == 1,
-        premium = getInt(7) == 1,
-        kind = getString(8),
-        finished = if (isNull(9)) null else getLong(9),
-        actual = getLong(10)
-    )
+    private fun android.database.Cursor.session(): Session {
+        val intIdx = getColumnIndex("intention")
+        return Session(
+            id = getLong(0),
+            start = getLong(1),
+            elapsed = getLong(2),
+            duration = getLong(3),
+            boot = getInt(4),
+            subject = getString(5),
+            strict = getInt(6) == 1,
+            premium = getInt(7) == 1,
+            kind = getString(8),
+            finished = if (isNull(9)) null else getLong(9),
+            actual = getLong(10),
+            intention = if (intIdx >= 0 && !isNull(intIdx)) getString(intIdx) else ""
+        )
+    }
 
     @Synchronized
     fun tryStartStandaloneTimerLocked(
@@ -854,7 +969,8 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         stopwatchMode: Boolean = false,
         replaceActiveConfirmed: Boolean = false,
         strictExitProof: StrictExitProof? = null,
-        caregiverAuthenticated: Boolean = false
+        caregiverAuthenticated: Boolean = false,
+        intention: String = ""
     ): TransitionResult {
         if (minutes !in 1..720) return TransitionResult.ModeNotFound
         active()
@@ -883,6 +999,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         val nowElapsed = SystemClock.elapsedRealtime()
         val boot = bootCount(appContext)
         val cleanSubject = subject.trim().ifBlank { "General" }.take(60)
+        val cleanIntention = intention.trim().take(120)
         val sessionDurMs = if (stopwatchMode) 720 * MINUTE_MS else minutes * MINUTE_MS
         val standaloneId = when {
             kind == "break" -> STANDALONE_BREAK_ID
@@ -905,6 +1022,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                     put("strict", if (strict) 1 else 0)
                     put("premium", if (premium) 1 else 0)
                     put("kind", kind)
+                    put("intention", cleanIntention)
                 }
             )
             if (rowId != -1L) {
@@ -925,6 +1043,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                             put("stopwatch", if (stopwatchMode) 1 else 0)
                             put("subject", cleanSubject)
                             put("strict", if (strict) 1 else 0)
+                            put("intention", cleanIntention)
                         },
                         SQLiteDatabase.CONFLICT_REPLACE
                     )
@@ -1026,6 +1145,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         replaceActiveConfirmed: Boolean = false,
         strictExitProof: StrictExitProof? = null,
         caregiverAuthenticated: Boolean = false,
+        intention: String = "",
         onResult: ((TransitionResult) -> Unit)? = null
     ) {
         ioScope.launch {
@@ -1037,7 +1157,8 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                 strictOverride = strictOverride,
                 replaceActiveConfirmed = replaceActiveConfirmed,
                 strictExitProof = strictExitProof,
-                caregiverAuthenticated = caregiverAuthenticated
+                caregiverAuthenticated = caregiverAuthenticated,
+                intention = intention
             )
             onResult?.invoke(res)
         }
@@ -1053,7 +1174,8 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         replaceActiveConfirmed: Boolean = false,
         strictExitProof: StrictExitProof? = null,
         caregiverAuthenticated: Boolean = false,
-        installedPackagesOverride: Set<String>? = installedUserPackageSet()
+        installedPackagesOverride: Set<String>? = installedUserPackageSet(),
+        intention: String = ""
     ): TransitionResult {
         val rawMode = modes().firstOrNull { it.id == modeId } ?: return TransitionResult.ModeNotFound
         active()
@@ -1085,6 +1207,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         val nowElapsed = SystemClock.elapsedRealtime()
         val boot = bootCount(appContext)
         val cleanSubject = subject.trim().ifBlank { "General" }.take(60)
+        val cleanIntention = intention.trim().take(120)
         val durationMs = minutes * MINUTE_MS
         val effectiveStrict = strictOverride ?: mode.strictMode
         writableDatabase.transaction {
@@ -1105,6 +1228,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                     put("stopwatch", if (stopwatchMode) 1 else 0)
                     put("subject", cleanSubject)
                     put("strict", if (effectiveStrict) 1 else 0)
+                    put("intention", cleanIntention)
                 },
                 SQLiteDatabase.CONFLICT_REPLACE
             )
@@ -1122,6 +1246,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                         put("strict", if (effectiveStrict) 1 else 0)
                         put("premium", 0)
                         put("kind", "focus")
+                        put("intention", cleanIntention)
                     }
                 )
             }
@@ -1626,6 +1751,178 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         }
     }
 
+    fun studyItemMetas(): Map<Long, StudyItemMeta> =
+        readableDatabase.rawQuery(
+            "SELECT id,subject_tag,favorite,last_opened_at,note FROM youtube_study_rules",
+            null
+        ).use {
+            buildMap {
+                while (it.moveToNext()) {
+                    val id = it.getLong(0)
+                    put(
+                        id,
+                        StudyItemMeta(
+                            ruleId = id,
+                            subjectTag = if (it.isNull(1)) "General" else it.getString(1).ifBlank { "General" },
+                            favorite = !it.isNull(2) && it.getInt(2) == 1,
+                            lastOpenedAtMs = if (it.isNull(3)) 0L else it.getLong(3),
+                            note = if (it.isNull(4)) "" else it.getString(4)
+                        )
+                    )
+                }
+            }
+        }
+
+    fun updateYouTubeItemMetaAsync(
+        id: Long,
+        subjectTag: String? = null,
+        favorite: Boolean? = null,
+        note: String? = null
+    ) {
+        ioScope.launch {
+            val cv = ContentValues()
+            if (subjectTag != null) cv.put("subject_tag", subjectTag.trim().ifBlank { "General" }.take(60))
+            if (favorite != null) cv.put("favorite", if (favorite) 1 else 0)
+            if (note != null) cv.put("note", note.trim().take(500))
+            if (cv.size() > 0) {
+                writableDatabase.update("youtube_study_rules", cv, "id=?", arrayOf(id.toString()))
+                emitSnapshot()
+            }
+        }
+    }
+
+    fun markYouTubeItemOpenedAsync(id: Long) {
+        ioScope.launch {
+            writableDatabase.update(
+                "youtube_study_rules",
+                ContentValues().apply { put("last_opened_at", System.currentTimeMillis()) },
+                "id=?",
+                arrayOf(id.toString())
+            )
+            emitSnapshot()
+        }
+    }
+
+    fun studyPreferences(): StudyPreferences =
+        readableDatabase.rawQuery(
+            "SELECT school_level,exams_csv,subjects_csv,preferred_lang,learning_goal,setup_done FROM study_preferences WHERE id=1",
+            null
+        ).use { c ->
+            if (!c.moveToFirst()) StudyPreferences()
+            else {
+                fun parseCats(csv: String?): Set<StudyCategory> =
+                    csv.orEmpty().split(',').mapNotNull { runCatching { StudyCategory.valueOf(it.trim()) }.getOrNull() }.toSet()
+                StudyPreferences(
+                    schoolLevel = c.getString(0).orEmpty(),
+                    examTracks = parseCats(c.getString(1)),
+                    subjects = parseCats(c.getString(2)),
+                    preferredLanguage = c.getString(3).orEmpty().ifBlank { "en" },
+                    learningGoal = c.getString(4).orEmpty(),
+                    setupDone = c.getInt(5) == 1
+                )
+            }
+        }
+
+    fun saveStudyPreferencesAsync(pref: StudyPreferences) {
+        ioScope.launch {
+            writableDatabase.insertWithOnConflict(
+                "study_preferences",
+                null,
+                ContentValues().apply {
+                    put("id", 1)
+                    put("school_level", pref.schoolLevel.trim().take(60))
+                    put("exams_csv", pref.examTracks.joinToString(",") { it.name })
+                    put("subjects_csv", pref.subjects.joinToString(",") { it.name })
+                    put("preferred_lang", pref.preferredLanguage.trim().ifBlank { "en" }.take(10))
+                    put("learning_goal", pref.learningGoal.trim().take(120))
+                    put("setup_done", if (pref.setupDone) 1 else 0)
+                },
+                SQLiteDatabase.CONFLICT_REPLACE
+            )
+            emitSnapshot()
+        }
+    }
+
+    fun sessionTemplates(): List<SessionTemplate> =
+        readableDatabase.rawQuery(
+            "SELECT id,name,mode_id,duration_min,kind,subject,strict,intention FROM session_templates ORDER BY rowid ASC",
+            null
+        ).use { c ->
+            buildList {
+                while (c.moveToNext()) {
+                    add(
+                        SessionTemplate(
+                            id = c.getString(0),
+                            name = c.getString(1),
+                            modeId = c.getString(2),
+                            durationMin = c.getInt(3),
+                            kind = c.getString(4),
+                            subject = c.getString(5),
+                            strict = c.getInt(6) == 1,
+                            intention = c.getString(7)
+                        )
+                    )
+                }
+            }
+        }
+
+    fun saveSessionTemplateAsync(template: SessionTemplate) {
+        if (template.name.isBlank()) return
+        ioScope.launch {
+            writableDatabase.insertWithOnConflict("session_templates", null, templateToValues(template), SQLiteDatabase.CONFLICT_REPLACE)
+            emitSnapshot()
+        }
+    }
+
+    fun deleteSessionTemplateAsync(id: String) {
+        ioScope.launch {
+            writableDatabase.delete("session_templates", "id=?", arrayOf(id))
+            emitSnapshot()
+        }
+    }
+
+    fun recentBlockEvents(limit: Int = 200): List<BlockEvent> =
+        readableDatabase.rawQuery(
+            "SELECT id,ts,pkg,reason_code,mode_name FROM block_events ORDER BY ts DESC LIMIT ?",
+            arrayOf(limit.coerceIn(1, 500).toString())
+        ).use { c ->
+            buildList {
+                while (c.moveToNext()) {
+                    add(BlockEvent(c.getLong(0), c.getLong(1), c.getString(2), c.getString(3), c.getString(4)))
+                }
+            }
+        }
+
+    fun recordBlockEventAsync(pkg: String, reasonCode: String, modeName: String?) {
+        if (pkg.isBlank()) return
+        ioScope.launch {
+            writableDatabase.transaction {
+                insert(
+                    "block_events",
+                    null,
+                    ContentValues().apply {
+                        put("ts", System.currentTimeMillis())
+                        put("pkg", pkg.take(120))
+                        put("reason_code", reasonCode.take(64))
+                        put("mode_name", modeName.orEmpty().take(60))
+                    }
+                )
+                execSQL("DELETE FROM block_events WHERE id NOT IN (SELECT id FROM block_events ORDER BY ts DESC LIMIT 500)")
+            }
+            emitSnapshot()
+        }
+    }
+
+    fun setCustomOverlayMessageAsync(message: String) {
+        prefs.edit { putString("custom_overlay_msg", message.trim().take(120)) }
+        refreshSnapshotAsync()
+    }
+
+    fun setGentleBedtimeReminderAsync(enabled: Boolean) {
+        prefs.edit { putBoolean("gentle_bedtime_reminder", enabled) }
+        refreshSnapshotAsync()
+    }
+
     fun chapters(): List<ChapterItem> =
         readableDatabase.rawQuery("SELECT id,subject,title,completed,target_minutes FROM chapters ORDER BY completed, subject, id DESC", null).use {
             buildList {
@@ -1770,20 +2067,20 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         }
 
     fun tasks(): List<Task> =
-        readableDatabase.rawQuery("SELECT id,title,done,subject,priority FROM tasks ORDER BY done, priority DESC, id DESC", null).use {
+        readableDatabase.rawQuery("SELECT id,title,done,subject,priority,source_rule_id FROM tasks ORDER BY done, priority DESC, id DESC", null).use {
             buildList {
                 while (it.moveToNext()) {
-                    add(Task(it.getLong(0), it.getString(1), it.getInt(2) == 1, it.getString(3), it.getInt(4)))
+                    add(Task(it.getLong(0), it.getString(1), it.getInt(2) == 1, it.getString(3), it.getInt(4), if (it.isNull(5)) 0L else it.getLong(5)))
                 }
             }
         }
 
-    fun addTask(title: String, subject: String = "General", priority: Int = 1) {
-        ioScope.launch { addTaskSync(title, subject, priority) }
+    fun addTask(title: String, subject: String = "General", priority: Int = 1, sourceRuleId: Long = 0L) {
+        ioScope.launch { addTaskSync(title, subject, priority, sourceRuleId) }
     }
 
     @Synchronized
-    private fun addTaskSync(title: String, subject: String, priority: Int) {
+    private fun addTaskSync(title: String, subject: String, priority: Int, sourceRuleId: Long = 0L) {
         if (title.isNotBlank()) {
             writableDatabase.insert(
                 "tasks",
@@ -1792,6 +2089,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                     put("title", title.trim().take(150))
                     put("subject", subject.trim().ifBlank { "General" }.take(60))
                     put("priority", priority.coerceIn(0, 2))
+                    put("source_rule_id", sourceRuleId.coerceAtLeast(0L))
                 }
             )
             emitSnapshot()
@@ -1953,14 +2251,21 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
     fun exportLocalBackupJson(): String {
         val snap = _snapshot.value
         val root = JSONObject()
-        root.put("schema", 5)
+        root.put("schema", 6)
         root.put("exportedAt", System.currentTimeMillis())
         root.put("subjects", JSONArray(snap.subjects))
         root.put(
             "tasks",
             JSONArray().apply {
                 snap.tasks.forEach { t ->
-                    put(JSONObject().put("title", t.title).put("done", t.done).put("subject", t.subject).put("priority", t.priority))
+                    put(
+                        JSONObject()
+                            .put("title", t.title)
+                            .put("done", t.done)
+                            .put("subject", t.subject)
+                            .put("priority", t.priority)
+                            .put("sourceRuleId", t.sourceRuleId)
+                    )
                 }
             }
         )
@@ -2039,7 +2344,16 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
             "youtubeItems",
             JSONArray().apply {
                 snap.youtubeItems.forEach { y ->
-                    put(JSONObject().put("kind", y.kind.name).put("value", y.value).put("label", y.label))
+                    val meta = snap.studyItemMetas[y.id]
+                    put(
+                        JSONObject()
+                            .put("kind", y.kind.name)
+                            .put("value", y.value)
+                            .put("label", y.label)
+                            .put("subjectTag", meta?.subjectTag ?: "General")
+                            .put("favorite", meta?.favorite == true)
+                            .put("note", meta?.note.orEmpty())
+                    )
                 }
             }
         )
@@ -2056,6 +2370,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                             .put("kind", s.kind)
                             .put("finished", s.finished ?: s.start)
                             .put("actual", s.actual)
+                            .put("intention", s.intention)
                     )
                 }
             }
@@ -2091,6 +2406,36 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                 .put("floating_timer", snap.floatingTimerEnabled)
                 .put("dnd_auto", snap.autoDndEnabled)
                 .put("appearance_mode", snap.appearanceMode.storageKey)
+                .put("custom_overlay_msg", snap.customOverlayMessage)
+                .put("gentle_bedtime_reminder", snap.gentleBedtimeReminder)
+        )
+        root.put(
+            "studyPreferences",
+            JSONObject()
+                .put("schoolLevel", snap.studyPreferences.schoolLevel)
+                .put("examTracks", JSONArray(snap.studyPreferences.examTracks.map { it.name }))
+                .put("subjects", JSONArray(snap.studyPreferences.subjects.map { it.name }))
+                .put("preferredLanguage", snap.studyPreferences.preferredLanguage)
+                .put("learningGoal", snap.studyPreferences.learningGoal)
+                .put("setupDone", snap.studyPreferences.setupDone)
+        )
+        root.put(
+            "sessionTemplates",
+            JSONArray().apply {
+                snap.sessionTemplates.forEach { t ->
+                    put(
+                        JSONObject()
+                            .put("id", t.id)
+                            .put("name", t.name)
+                            .put("modeId", t.modeId)
+                            .put("durationMin", t.durationMin)
+                            .put("kind", t.kind)
+                            .put("subject", t.subject)
+                            .put("strict", t.strict)
+                            .put("intention", t.intention)
+                    )
+                }
+            }
         )
         return root.toString(2)
     }
@@ -2104,7 +2449,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         if (jsonStr.length > 2_000_000) return@runCatching false
         val root = JSONObject(jsonStr)
         val schema = root.optInt("schema", 0)
-        if (schema !in 1..5) return@runCatching false
+        if (schema !in 1..6) return@runCatching false
 
         writableDatabase.transaction {
             if (importMode == BackupImportMode.REPLACE) {
@@ -2135,6 +2480,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                             put("done", if (o.optBoolean("done")) 1 else 0)
                             put("subject", subj)
                             put("priority", o.optInt("priority", 1).coerceIn(0, 2))
+                            put("source_rule_id", o.optLong("sourceRuleId", 0L).coerceAtLeast(0L))
                         })
                     }
                 }
@@ -2224,6 +2570,9 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                             put("value", value)
                             put("label", o.optString("label", value).take(80))
                             put("created_at", System.currentTimeMillis())
+                            put("subject_tag", o.optString("subjectTag", "General").take(60))
+                            put("favorite", if (o.optBoolean("favorite", false)) 1 else 0)
+                            put("note", o.optString("note", "").take(500))
                         })
                     }
                 }
@@ -2301,6 +2650,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                             put("kind", kind)
                             put("finished", o.optLong("finished", start))
                             put("actual", o.optLong("actual", 0L).coerceAtLeast(0L))
+                            put("intention", o.optString("intention", "").take(120))
                         })
                     }
                 }
@@ -2316,6 +2666,60 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                         }, SQLiteDatabase.CONFLICT_IGNORE)
                     }
                 }
+            }
+            root.optJSONObject("studyPreferences")?.let { sp ->
+                fun jsonToCats(ja: JSONArray?): String = buildList {
+                    if (ja != null) {
+                        for (j in 0 until ja.length()) {
+                            val name = ja.optString(j).trim()
+                            if (runCatching { StudyCategory.valueOf(name) }.isSuccess) add(name)
+                        }
+                    }
+                }.distinct().joinToString(",")
+                insertWithOnConflict(
+                    "study_preferences",
+                    null,
+                    ContentValues().apply {
+                        put("id", 1)
+                        put("school_level", sp.optString("schoolLevel", "").trim().take(60))
+                        put("exams_csv", jsonToCats(sp.optJSONArray("examTracks")))
+                        put("subjects_csv", jsonToCats(sp.optJSONArray("subjects")))
+                        put("preferred_lang", sp.optString("preferredLanguage", "en").trim().ifBlank { "en" }.take(10))
+                        put("learning_goal", sp.optString("learningGoal", "").trim().take(120))
+                        put("setup_done", if (sp.optBoolean("setupDone", false)) 1 else 0)
+                    },
+                    SQLiteDatabase.CONFLICT_REPLACE
+                )
+            }
+            root.optJSONArray("sessionTemplates")?.let { arr ->
+                if (importMode == BackupImportMode.REPLACE) {
+                    delete("session_templates", null, null)
+                }
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val id = o.optString("id").trim().take(48)
+                    val name = o.optString("name").trim().take(40)
+                    if (id.isNotBlank() && name.isNotBlank()) {
+                        insertWithOnConflict(
+                            "session_templates",
+                            null,
+                            templateToValues(
+                                SessionTemplate(
+                                    id = id,
+                                    name = name,
+                                    modeId = o.optString("modeId", "study").take(40),
+                                    durationMin = o.optInt("durationMin", 45).coerceIn(1, 720),
+                                    kind = o.optString("kind", "focus").take(20),
+                                    subject = o.optString("subject", "General").take(60),
+                                    strict = o.optBoolean("strict", false),
+                                    intention = o.optString("intention", "").take(120)
+                                )
+                            ),
+                            if (importMode == BackupImportMode.REPLACE) SQLiteDatabase.CONFLICT_REPLACE else SQLiteDatabase.CONFLICT_IGNORE
+                        )
+                    }
+                }
+                seedTemplatesIfEmpty(this)
             }
             if (applyParentConfig) {
                 root.optJSONObject("parentConfig")?.let { pc ->
@@ -2363,6 +2767,12 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                     AppearanceMode.fromStorageKey(p.optString("appearance_mode"))?.let {
                         putString("appearance_mode", it.storageKey)
                     }
+                }
+                if (p.has("custom_overlay_msg")) {
+                    putString("custom_overlay_msg", p.optString("custom_overlay_msg", "").take(120))
+                }
+                if (p.has("gentle_bedtime_reminder")) {
+                    putBoolean("gentle_bedtime_reminder", p.optBoolean("gentle_bedtime_reminder", false))
                 }
             }
         }
@@ -2447,10 +2857,15 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                 "active_mode",
                 "youtube_study_rules",
                 "chapters",
-                "browser_categories"
+                "browser_categories",
+                "study_preferences",
+                "session_templates",
+                "block_events"
             ).forEach { delete(it, null, null) }
             execSQL("INSERT INTO subjects VALUES ('General')")
+            execSQL("INSERT OR IGNORE INTO study_preferences(id) VALUES (1)")
             seedModesIfEmpty(this)
+            seedTemplatesIfEmpty(this)
             delete("parent_config", null, null)
             ensureParentConfigRow(this)
         }

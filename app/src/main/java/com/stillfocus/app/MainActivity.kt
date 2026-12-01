@@ -177,6 +177,7 @@ class MainActivity : ComponentActivity() {
         var advancedMode by rememberSaveable { mutableStateOf(false) }
         var pomodoroCycle by rememberSaveable { mutableStateOf(store.snapshot.value.pomodoroEnabled) }
         var stopwatchMode by rememberSaveable { mutableStateOf(false) }
+        var focusIntention by rememberSaveable { mutableStateOf("") }
         var starting by remember { mutableStateOf(false) }
         val activeSound by AmbientAudioBus.selectedMode.collectAsState()
         var handledNaturalFocusId by remember { mutableLongStateOf(store.snapshot.value.lastNaturalFocusEventId) }
@@ -649,6 +650,7 @@ class MainActivity : ComponentActivity() {
                                     advancedMode = advancedMode,
                                     pomodoroCycle = pomodoroCycle,
                                     stopwatchMode = stopwatchMode,
+                                    focusIntention = focusIntention,
                                     reduceMotion = effectiveReduceMotion,
                                     starting = starting,
                                     activeSound = activeSound,
@@ -656,6 +658,7 @@ class MainActivity : ComponentActivity() {
                                     pendingRecovery = money.pendingRecovery,
                                     onMinutesChange = { selectedMinutes = it },
                                     onSubjectChange = { selectedSubject = it },
+                                    onIntentionChange = { focusIntention = it },
                                     onStrictChange = { strictMode = it },
                                     onAdvancedChange = { advancedMode = it },
                                     onPomodoroCycleChange = {
@@ -675,7 +678,8 @@ class MainActivity : ComponentActivity() {
                                                         strict = strictMode,
                                                         premium = false,
                                                         kind = "focus",
-                                                        stopwatchMode = true
+                                                        stopwatchMode = true,
+                                                        intention = focusIntention
                                                     ) == TransitionResult.Allowed
                                                 }
                                                 !advancedMode -> withContext(Dispatchers.IO) {
@@ -685,7 +689,8 @@ class MainActivity : ComponentActivity() {
                                                         strict = strictMode,
                                                         premium = false,
                                                         kind = "focus",
-                                                        stopwatchMode = false
+                                                        stopwatchMode = false,
+                                                        intention = focusIntention
                                                     ) == TransitionResult.Allowed
                                                 }
                                                 else -> money.authorizeAndStart(selectedMinutes, selectedSubject, strictMode)
@@ -709,6 +714,35 @@ class MainActivity : ComponentActivity() {
                                                 kind = "break"
                                             )
                                         }
+                                    },
+                                    onStartLongBreak = {
+                                        val breakLabel = getString(R.string.focus_long_break)
+                                        lifecycleScope.launch(Dispatchers.IO) {
+                                            store.tryStartStandaloneTimerLocked(
+                                                minutes = 15,
+                                                subject = breakLabel,
+                                                strict = false,
+                                                premium = false,
+                                                kind = "break"
+                                            )
+                                        }
+                                    },
+                                    onSaveTemplate = {
+                                        val cleanSub = selectedSubject.ifBlank { "General" }
+                                        val tplName = focusIntention.trim().ifBlank { "$cleanSub · $selectedMinutes min" }.take(40)
+                                        store.saveSessionTemplateAsync(
+                                            com.stillfocus.core.SessionTemplate(
+                                                id = "custom_tpl_${System.currentTimeMillis()}",
+                                                name = tplName,
+                                                modeId = if (pomodoroCycle) "pomodoro" else "study",
+                                                durationMin = selectedMinutes,
+                                                kind = "focus",
+                                                subject = cleanSub,
+                                                strict = strictMode,
+                                                intention = focusIntention
+                                            )
+                                        )
+                                        notice = getString(R.string.focus_template_saved)
                                     },
                                     onPauseResume = {
                                         if (snap.isPaused()) store.resumeActiveModeAsync()
@@ -823,7 +857,16 @@ class MainActivity : ComponentActivity() {
                 }
                 AlertDialog(
                     onDismissRequest = { completedFocusSubject = null },
-                    title = { Text(stringResource(R.string.focus_complete_title)) },
+                    title = {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            com.stillfocus.app.ui.components.SessionCompleteArt()
+                            Text(stringResource(R.string.focus_complete_title))
+                        }
+                    },
                     text = { Text(stringResource(R.string.focus_complete_desc_fmt, displayFinished)) },
                     confirmButton = {
                         TextButton(

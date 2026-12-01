@@ -365,7 +365,7 @@ fun GardenIllustration(
                 strokeWidth = (4 + garden.level).dp.toPx(),
                 cap = StrokeCap.Round
             )
-            val canopyCount = (garden.level + 1).coerceAtMost(6)
+            val canopyCount = (garden.level + 2).coerceAtMost(7)
             for (i in 0 until canopyCount) {
                 val offsetAngle = (i - canopyCount / 2f) * 0.45f
                 val bx = cx + sin(offsetAngle) * (24.dp.toPx() + i * 3.dp.toPx())
@@ -375,7 +375,99 @@ fun GardenIllustration(
                     radius = (16 + garden.level * 2).dp.toPx(),
                     center = Offset(bx, by)
                 )
+                if (garden.level >= 3 && i % 2 == 1) {
+                    drawCircle(
+                        color = if (i % 3 == 0) extras.peachTint else extras.roseTint,
+                        radius = 4.dp.toPx(),
+                        center = Offset(bx + 4.dp.toPx(), by - 4.dp.toPx())
+                    )
+                }
+            }
+            if (garden.level >= 4) {
+                drawCircle(
+                    color = extras.honeyTint.copy(alpha = 0.9f),
+                    radius = 5.dp.toPx(),
+                    center = Offset(cx, groundY - trunkHeight - 16.dp.toPx())
+                )
             }
         }
+    }
+}
+
+/**
+ * Geometric study lamp + open volume emblem for the Study Library header.
+ */
+@Composable
+fun StudyLibraryHeroArt(modifier: Modifier = Modifier) {
+    val cs = MaterialTheme.colorScheme
+    val extras = LocalFocusExtras.current
+    Canvas(modifier = modifier.size(width = 76.dp, height = 64.dp)) {
+        val w = size.width
+        val h = size.height
+        drawCircle(color = extras.honeyTint.copy(alpha = 0.65f), radius = h * 0.36f, center = Offset(w * 0.56f, h * 0.42f))
+        // Open book pages
+        val leftPage = Path().apply {
+            moveTo(w * 0.14f, h * 0.78f)
+            quadraticTo(w * 0.32f, h * 0.62f, w * 0.50f, h * 0.74f)
+            lineTo(w * 0.50f, h * 0.44f)
+            quadraticTo(w * 0.32f, h * 0.36f, w * 0.14f, h * 0.48f)
+            close()
+        }
+        val rightPage = Path().apply {
+            moveTo(w * 0.86f, h * 0.78f)
+            quadraticTo(w * 0.68f, h * 0.62f, w * 0.50f, h * 0.74f)
+            lineTo(w * 0.50f, h * 0.44f)
+            quadraticTo(w * 0.68f, h * 0.36f, w * 0.86f, h * 0.48f)
+            close()
+        }
+        drawPath(leftPage, color = cs.surface)
+        drawPath(rightPage, color = extras.skyTint)
+        drawPath(leftPage, color = extras.skyInk.copy(alpha = 0.6f), style = Stroke(width = 1.8.dp.toPx(), join = StrokeJoin.Round))
+        drawPath(rightPage, color = extras.skyInk.copy(alpha = 0.6f), style = Stroke(width = 1.8.dp.toPx(), join = StrokeJoin.Round))
+        drawCircle(color = cs.primary, radius = 5.dp.toPx(), center = Offset(w * 0.50f, h * 0.22f))
+    }
+}
+
+/**
+ * Calm layered geometric shield for Digital Shield status card.
+ */
+@Composable
+fun ShieldSanctuaryHeroArt(modifier: Modifier = Modifier, active: Boolean = true) {
+    val cs = MaterialTheme.colorScheme
+    val extras = LocalFocusExtras.current
+    Canvas(modifier = modifier.size(width = 58.dp, height = 62.dp)) {
+        val w = size.width
+        val h = size.height
+        val shield = Path().apply {
+            moveTo(w * 0.5f, h * 0.08f)
+            lineTo(w * 0.88f, h * 0.24f)
+            cubicTo(w * 0.88f, h * 0.62f, w * 0.68f, h * 0.82f, w * 0.5f, h * 0.92f)
+            cubicTo(w * 0.32f, h * 0.82f, w * 0.12f, h * 0.62f, w * 0.12f, h * 0.24f)
+            close()
+        }
+        drawPath(shield, color = if (active) extras.matchaSoft else extras.peachTint)
+        drawPath(shield, color = if (active) cs.primary else extras.peachInk, style = Stroke(width = 2.4.dp.toPx(), join = StrokeJoin.Round))
+        drawCircle(color = if (active) cs.primary else extras.peachInk, radius = 6.dp.toPx(), center = Offset(w * 0.5f, h * 0.48f))
+    }
+}
+
+/**
+ * Balanced laurel-arc badge shown on completed session celebrations.
+ */
+@Composable
+fun SessionCompleteArt(modifier: Modifier = Modifier) {
+    val cs = MaterialTheme.colorScheme
+    val extras = LocalFocusExtras.current
+    Canvas(modifier = modifier.size(72.dp)) {
+        val w = size.width
+        val h = size.height
+        drawCircle(color = extras.matchaSoft, radius = w * 0.44f, center = Offset(w * 0.5f, h * 0.5f))
+        drawCircle(color = cs.primary, radius = w * 0.36f, center = Offset(w * 0.5f, h * 0.5f), style = Stroke(width = 2.5.dp.toPx()))
+        val check = Path().apply {
+            moveTo(w * 0.33f, h * 0.52f)
+            lineTo(w * 0.45f, h * 0.64f)
+            lineTo(w * 0.68f, h * 0.38f)
+        }
+        drawPath(check, color = cs.primary, style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }

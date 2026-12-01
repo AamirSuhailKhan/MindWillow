@@ -345,6 +345,14 @@ fun PlanScreen(
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                    if (task.sourceRuleId > 0L) {
+                                        Spacer(Modifier.height(3.dp))
+                                        com.stillfocus.app.ui.components.SanctuaryStatusBadge(
+                                            text = stringResource(R.string.plan_linked_lesson_badge),
+                                            containerColor = extras.skyTint,
+                                            contentColor = extras.skyInk
+                                        )
+                                    }
                                 }
                                 IconButton(onClick = { store.deleteTask(task.id) }) {
                                     Icon(

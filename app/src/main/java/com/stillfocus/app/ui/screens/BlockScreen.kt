@@ -1,12 +1,10 @@
 package com.stillfocus.app.ui.screens
 
 import android.content.Intent
-import android.graphics.Bitmap
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,13 +53,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -69,7 +65,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
-import com.stillfocus.app.AppIconCache
 import com.stillfocus.app.AppRuntimeState
 import com.stillfocus.app.AppUsageInfo
 import com.stillfocus.app.InstalledAppInfo
@@ -81,13 +76,14 @@ import com.stillfocus.app.Store
 import com.stillfocus.app.StoreSnapshot
 import com.stillfocus.app.daysFromMask
 import com.stillfocus.app.ui.components.AccessibleSwitchRow
+import com.stillfocus.app.ui.components.AppIconBadge
 import com.stillfocus.app.ui.components.BotanicalCard
 import com.stillfocus.app.ui.components.ChoiceDropdownRow
 import com.stillfocus.app.ui.components.SanctuaryDividerListCard
 import com.stillfocus.app.ui.components.SanctuaryPrimaryButton
 import com.stillfocus.app.ui.components.SanctuarySettingsRow
+import com.stillfocus.app.ui.components.ShieldSanctuaryHeroArt
 import com.stillfocus.app.ui.theme.LocalFocusExtras
-import com.stillfocus.core.CURATED_STUDY_SHORTCUTS
 import com.stillfocus.core.DomainCategory
 import com.stillfocus.core.MINUTE_MS
 import com.stillfocus.core.ModeCategory
@@ -97,13 +93,8 @@ import com.stillfocus.core.STANDALONE_BREAK_ID
 import com.stillfocus.core.Schedule
 import com.stillfocus.core.ShieldProtectionStage
 import com.stillfocus.core.ShieldStatusEvaluator
-import com.stillfocus.core.YouTubeRuleKind
-import com.stillfocus.core.YouTubeStudyItem
 import com.stillfocus.core.normalizeDomainRule
-import com.stillfocus.core.parseYouTubeTarget
 import com.stillfocus.core.supportedBrowserNames
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.time.DayOfWeek
 import java.time.LocalDateTime
 import java.time.format.TextStyle
@@ -377,19 +368,7 @@ fun BlockScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.surface),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = if (enforcingNow) Icons.Default.CheckCircle else Icons.Default.Shield,
-                                        contentDescription = null,
-                                        tint = cardInk
-                                    )
-                                }
+                                ShieldSanctuaryHeroArt(active = enforcingNow, modifier = Modifier.size(44.dp))
                                 Column {
                                     Text(
                                         text = stringResource(titleRes),
@@ -689,159 +668,12 @@ fun BlockScreen(
                 }
             }
         } else if (subTab == 2) {
-            item {
-                var ytInput by remember { mutableStateOf("") }
-                var libraryQuery by remember { mutableStateOf("") }
-                val now = java.time.LocalDateTime.now()
-                val parentPolicy = snap.parentConfig.toKidsPolicyConfig()
-                val editsLocked = snap.isStrictActive() || parentPolicy.kidsModeActive ||
-                    parentPolicy.schoolSchedule?.active(now) == true || parentPolicy.bedtimeSchedule?.active(now) == true ||
-                    snap.modes.any { it.strictMode && it.isScheduledActive(now) }
-                val blockHome = snap.ytBlockHome
-                val blockComments = snap.ytBlockComments
-
-                BotanicalCard(containerColor = extras.matchaSoft) {
-                    Icon(Icons.Default.PlayCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
-                    Text(stringResource(R.string.study_library_title), style = MaterialTheme.typography.headlineSmall)
-                    Text(stringResource(R.string.study_library_description), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (editsLocked) Text(stringResource(R.string.study_library_locked), color = MaterialTheme.colorScheme.tertiary)
-                    Text(
-                        text = stringResource(R.string.yt_study_disclaimer),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    AccessibleSwitchRow(
-                        label = stringResource(R.string.yt_study_home_toggle),
-                        checked = blockHome
-                    ) { v ->
-                        if (!editsLocked) store.setPrefBooleanAsync("yt_block_home", v)
-                    }
-                    AccessibleSwitchRow(
-                        label = stringResource(R.string.yt_study_comments_toggle),
-                        checked = blockComments
-                    ) { v ->
-                        if (!editsLocked) store.setPrefBooleanAsync("yt_block_comments", v)
-                    }
-                    if (snap.youtubeItems.isEmpty()) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.yt_empty_allowlist_warning),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                                )
-                                OutlinedButton(
-                                    onClick = {
-                                        store.addYouTubeItemAsync(
-                                            YouTubeStudyItem(0L, YouTubeRuleKind.CHANNEL, "@khanacademy", "Khan Academy")
-                                        )
-                                        store.addYouTubeItemAsync(
-                                            YouTubeStudyItem(0L, YouTubeRuleKind.CHANNEL, "@NCERTOFFICIAL", "NCERT Official")
-                                        )
-                                        onNotice(context.getString(R.string.yt_starter_added))
-                                    },
-                                    enabled = !editsLocked,
-                                    shape = RoundedCornerShape(16.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(stringResource(R.string.yt_add_starter_channels))
-                                }
-                            }
-                        }
-                    }
-                    OutlinedTextField(
-                        value = ytInput,
-                        onValueChange = { ytInput = it },
-                        label = { Text(stringResource(R.string.yt_study_hint)) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    SanctuaryPrimaryButton(
-                        text = stringResource(R.string.yt_study_add),
-                        enabled = ytInput.isNotBlank() && !editsLocked,
-                        onClick = {
-                            val parsed = parseYouTubeTarget(ytInput)
-                            if (parsed != null) {
-                                store.addYouTubeItemAsync(parsed)
-                                ytInput = ""
-                                onNotice(context.getString(R.string.block_yt_added_fmt, parsed.label))
-                            } else {
-                                onNotice(context.getString(R.string.block_yt_invalid))
-                            }
-                        }
-                    )
-                    OutlinedTextField(value = libraryQuery, onValueChange = { libraryQuery = it },
-                        label = { Text(stringResource(R.string.study_library_search)) }, singleLine = true,
-                        modifier = Modifier.fillMaxWidth())
-                    val filtered = snap.youtubeItems.filter { it.label.contains(libraryQuery, ignoreCase = true) || it.value.contains(libraryQuery, ignoreCase = true) }
-                    if (filtered.isEmpty() && libraryQuery.isNotBlank()) Text(stringResource(R.string.study_library_no_results))
-                    filtered.forEach { item ->
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(item.label, style = MaterialTheme.typography.bodyMedium)
-                                Text("${item.kind.name}: ${item.value}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            TextButton(
-                                onClick = {
-                                    val url = when (item.kind) {
-                                        YouTubeRuleKind.VIDEO -> "https://www.youtube.com/watch?v=${item.value}"
-                                        YouTubeRuleKind.PLAYLIST -> "https://www.youtube.com/playlist?list=${item.value}"
-                                        YouTubeRuleKind.CHANNEL -> if (item.value.startsWith("@") || item.value.startsWith("channel/") || item.value.startsWith("c/") || item.value.startsWith("user/")) {
-                                            "https://www.youtube.com/${item.value}"
-                                        } else {
-                                            "https://www.youtube.com/results?search_query=${android.net.Uri.encode(item.value)}"
-                                        }
-                                    }
-                                    runCatching {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                                    }
-                                }
-                            ) { Text(stringResource(R.string.action_open)) }
-                            TextButton(enabled = !editsLocked, onClick = { store.deleteYouTubeItemAsync(item.id) }) {
-                                Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
-                            }
-                        }
-                    }
-                }
-            }
-            item {
-                val now = java.time.LocalDateTime.now()
-                val parent = snap.parentConfig.toKidsPolicyConfig()
-                val locked = snap.isStrictActive() || parent.kidsModeActive ||
-                    parent.schoolSchedule?.active(now) == true || parent.bedtimeSchedule?.active(now) == true ||
-                    snap.modes.any { it.strictMode && it.isScheduledActive(now) }
-                BotanicalCard(containerColor = extras.skyTint) {
-                    Text(stringResource(R.string.block_shortcuts_title), style = MaterialTheme.typography.titleMedium, color = extras.skyInk)
-                    Text(stringResource(R.string.study_catalog_hint), style = MaterialTheme.typography.bodySmall, color = extras.skyInk)
-                    CURATED_STUDY_SHORTCUTS.forEach { sc ->
-                        val candidate = parseYouTubeTarget(sc.officialUrl, sc.title)
-                        val approved = candidate != null && snap.youtubeItems.any { it.kind == candidate.kind && it.value == candidate.value }
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(sc.title, style = MaterialTheme.typography.bodyMedium)
-                                Text(sc.channelOrTopic, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            OutlinedButton(
-                                shape = RoundedCornerShape(20.dp),
-                                enabled = approved || (!locked && candidate != null),
-                                onClick = {
-                                    if (approved) runCatching {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, sc.officialUrl.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                                    } else if (!locked && candidate != null) store.addYouTubeItemAsync(candidate)
-                                }
-                            ) { Text(stringResource(if (approved) R.string.action_open else R.string.study_approve)) }
-                        }
-                    }
-                }
-            }
+            studyLibraryItems(
+                store = store,
+                snap = snap,
+                onOpenPlan = onOpenPlan,
+                onNotice = onNotice
+            )
         } else if (subTab == 3) {
             item {
                 ParentAreaContent(
@@ -1120,11 +952,7 @@ private fun AppRuleRowCard(
     todayLaunches: Int,
     onUpdateRule: (limit: Int, blocked: Boolean, pause: Boolean) -> Unit
 ) {
-    val context = LocalContext.current
     var expanded by remember(app.pkg) { mutableStateOf(false) }
-    val iconBitmap by produceState<Bitmap?>(initialValue = null, key1 = app.pkg) {
-        value = withContext(Dispatchers.IO) { AppIconCache.getBitmap(context, app.pkg) }
-    }
     val dailyLimit = rule?.limit ?: 0
     val blocked = rule?.blocked == true
     val pause = rule?.pause == true
@@ -1153,23 +981,7 @@ private fun AppRuleRowCard(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (iconBitmap != null) {
-                Image(
-                    bitmap = iconBitmap!!.asImageBitmap(),
-                    contentDescription = null,
-                    modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp))
-                )
-            } else {
-                Surface(
-                    modifier = Modifier.size(36.dp),
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.Shield, contentDescription = null, modifier = Modifier.size(18.dp))
-                    }
-                }
-            }
+            AppIconBadge(pkg = app.pkg, size = 36.dp)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 AccessibleSwitchRow(

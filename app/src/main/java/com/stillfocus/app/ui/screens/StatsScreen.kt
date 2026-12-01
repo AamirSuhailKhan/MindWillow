@@ -376,6 +376,43 @@ fun StatsScreen(
             }
         }
 
+        // Shield Interceptions Card (real local logs only)
+        item {
+            BotanicalCard {
+                Text(stringResource(R.string.stats_interceptions_title), style = MaterialTheme.typography.titleLarge)
+                if (snap.blockEvents.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.stats_interceptions_none),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Text(
+                        text = pluralStringResource(R.plurals.stats_interceptions_count, snap.blockEvents.size, snap.blockEvents.size),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    val byPkg = remember(snap.blockEvents) {
+                        snap.blockEvents.groupBy { it.pkg }.entries.sortedByDescending { it.value.size }.take(3)
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        byPkg.forEach { (bPkg, events) ->
+                            val label = apps.firstOrNull { it.pkg == bPkg }?.label ?: bPkg.substringAfterLast('.')
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                com.stillfocus.app.ui.components.AppIconBadge(pkg = bPkg, size = 24.dp)
+                                Text("$label (${events.size})", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.stats_interceptions_note),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
         // Grouped Interactive Highlights (Settings accessible via single top-right ⚙️ button)
         item {
             val totalDurationStr = localizedDurationHours((totalFocusMs / MINUTE_MS).toInt())

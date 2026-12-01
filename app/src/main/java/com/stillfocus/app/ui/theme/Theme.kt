@@ -32,6 +32,10 @@ val LavenderMist = Color(0xFFD9D2EC)
 val LavenderInk = Color(0xFF2E2647)
 val PowderSky = Color(0xFFD2E5EB)
 val SkyInk = Color(0xFF193844)
+val PeachSoft = Color(0xFFF6DFD3)
+val PeachInk = Color(0xFF6B3420)
+val RoseSoft = Color(0xFFF3DCE2)
+val RoseInk = Color(0xFF682B3D)
 val InkGreen = Color(0xFF203C30)
 val MutedNeutral = Color(0xFF5D6E62)
 val StoneBorder = Color(0xFFE1E3D8)
@@ -47,6 +51,10 @@ val LanternHoney = Color(0xFFE7C186)
 val NightHoneyTint = Color(0xFF3A2D1C)
 val NightSkyTint = Color(0xFF1E333B)
 val NightLavenderTint = Color(0xFF2B263D)
+val NightPeachTint = Color(0xFF362119)
+val NightPeachInk = Color(0xFFF2BFA9)
+val NightRoseTint = Color(0xFF361E26)
+val NightRoseInk = Color(0xFFEEB5C4)
 val MistInk = Color(0xFFEDF2EC)
 val MutedMist = Color(0xFFA0B3A7)
 val NightBorder = Color(0xFF293D33)
@@ -61,11 +69,17 @@ data class FocusSanctuaryExtras(
     val lavenderInk: Color,
     val skyTint: Color,
     val skyInk: Color,
+    val peachTint: Color,
+    val peachInk: Color,
+    val roseTint: Color,
+    val roseInk: Color,
     val hairlineBorder: Color,
     val statusActiveBg: Color,
     val statusActiveInk: Color,
     val statusOffBg: Color,
-    val statusOffInk: Color
+    val statusOffInk: Color,
+    val chartTrack: Color,
+    val chartBar: Color
 )
 
 private val LightExtras = FocusSanctuaryExtras(
@@ -77,11 +91,17 @@ private val LightExtras = FocusSanctuaryExtras(
     lavenderInk = LavenderInk,
     skyTint = PowderSky,
     skyInk = SkyInk,
+    peachTint = PeachSoft,
+    peachInk = PeachInk,
+    roseTint = RoseSoft,
+    roseInk = RoseInk,
     hairlineBorder = StoneBorder,
     statusActiveBg = Color(0xFFE4EFE0),
     statusActiveInk = Evergreen,
     statusOffBg = Color(0xFFF6E8CE),
-    statusOffInk = Color(0xFF624212)
+    statusOffInk = Color(0xFF624212),
+    chartTrack = WarmLinen,
+    chartBar = Evergreen
 )
 
 private val DarkExtras = FocusSanctuaryExtras(
@@ -93,11 +113,17 @@ private val DarkExtras = FocusSanctuaryExtras(
     lavenderInk = Color(0xFFDBD4F0),
     skyTint = NightSkyTint,
     skyInk = Color(0xFFCDE4EC),
+    peachTint = NightPeachTint,
+    peachInk = NightPeachInk,
+    roseTint = NightRoseTint,
+    roseInk = NightRoseInk,
     hairlineBorder = NightBorder,
     statusActiveBg = NightMatchaContainer,
     statusActiveInk = MoonlitMatcha,
     statusOffBg = NightHoneyTint,
-    statusOffInk = LanternHoney
+    statusOffInk = LanternHoney,
+    chartTrack = NightElevated,
+    chartBar = MoonlitMatcha
 )
 
 val LocalFocusExtras = staticCompositionLocalOf { LightExtras }
@@ -255,12 +281,16 @@ fun modeCardTint(category: ModeCategory, templateKey: String): Pair<Color, Color
     val extras = LocalFocusExtras.current
     val cs = MaterialTheme.colorScheme
     return when {
-        templateKey == "kids" || templateKey == "morning_routine" || category == ModeCategory.FAMILY ->
+        templateKey == "kids" || templateKey == "morning_routine" || templateKey == "exam" ->
             extras.honeyTint to extras.honeyInk
         templateKey == "sleep" || templateKey == "meditation" || templateKey == "mindful" || templateKey == "deep_focus" ->
             extras.lavenderTint to extras.lavenderInk
-        templateKey == "browser_study" || templateKey == "youtube_study" || category == ModeCategory.SAFETY ->
+        templateKey == "browser_study" || templateKey == "youtube_study" || category == ModeCategory.SAFETY || templateKey == "meeting" ->
             extras.skyTint to extras.skyInk
+        templateKey == "gaming_detox" || templateKey == "social_detox" || templateKey == "reels_free" || templateKey == "shorts_free" ->
+            extras.peachTint to extras.peachInk
+        templateKey == "family_time" || templateKey == "weekend" || category == ModeCategory.CUSTOM ->
+            extras.roseTint to extras.roseInk
         else -> extras.matchaSoft to cs.onPrimaryContainer
     }
 }

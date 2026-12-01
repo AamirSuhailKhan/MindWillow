@@ -22,6 +22,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
+import androidx.core.graphics.toColorInt
 import com.stillfocus.core.ActiveModeClock
 import com.stillfocus.core.AppearanceMode
 import com.stillfocus.core.BlockAction
@@ -281,6 +282,8 @@ class FocusAccessibility : AccessibilityService() {
         var systemShadeExpanded = false
 
         val winRect = Rect()
+        var fallbackAppWin: AccessibilityWindowInfo? = null
+        var fallbackAppPkg: String? = null
         for (win in allWindows) {
             val type = runCatching { win.type }.getOrDefault(-1)
             val winRoot = runCatching { win.root }.getOrNull()
@@ -289,9 +292,18 @@ class FocusAccessibility : AccessibilityService() {
             if (type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY && winPkg == packageName) {
                 ownOverlayVisible = true
             }
-            if (type == AccessibilityWindowInfo.TYPE_APPLICATION && topAppPkg == null && winPkg != null) {
-                topAppPkg = winPkg
-                topAppWindow = win
+            if (type == AccessibilityWindowInfo.TYPE_APPLICATION && winPkg != null) {
+                val ignoreOwnBg = winPkg == packageName && !AppRuntimeState.isMainActivityForeground
+                val focusedOrActive = runCatching { win.isFocused || win.isActive }.getOrDefault(false)
+                if (!ignoreOwnBg) {
+                    if (focusedOrActive && topAppPkg == null) {
+                        topAppPkg = winPkg
+                        topAppWindow = win
+                    } else if (fallbackAppPkg == null) {
+                        fallbackAppPkg = winPkg
+                        fallbackAppWin = win
+                    }
+                }
             }
             if (type == AccessibilityWindowInfo.TYPE_SYSTEM) {
                 val isFocusedOrActive = runCatching { win.isFocused || win.isActive }.getOrDefault(false)
@@ -302,6 +314,10 @@ class FocusAccessibility : AccessibilityService() {
                     }
                 }
             }
+        }
+        if (topAppPkg == null && fallbackAppPkg != null) {
+            topAppPkg = fallbackAppPkg
+            topAppWindow = fallbackAppWin
         }
 
         val focusedWindowType = when {
@@ -538,6 +554,7 @@ class FocusAccessibility : AccessibilityService() {
                 val existing = overlayHandles
                 if (existing != null && overlayController.attachedKey?.langTag == newKey.langTag) {
                     val reason = localizedReasonFor(uiCtx, decision)
+                    val showCustom = snap.parentConfig.ageContext != UserAgeContext.UNDER_18 && !snap.parentConfig.kidsModeActive
                     BlockingOverlay.updateDecisionInPlace(
                         handles = existing,
                         context = uiCtx,
@@ -545,14 +562,21 @@ class FocusAccessibility : AccessibilityService() {
                         remainingText = directive.remainingText,
                         showEmergency = !decision.enforceWithoutEmergency,
                         modeName = localizedOverlayMode(uiCtx, decision),
-                        showStudyLibrary = canOpenStudyLibrary(pkg, decision.action)
+                        showStudyLibrary = canOpenStudyLibrary(pkg, decision.action),
+                        reasonCode = decision.reasonCode,
+                        strict = decision.strict,
+                        darkTheme = isDarkOverlay,
+                        customQuote = if (showCustom) snap.customOverlayMessage else ""
                     )
+                    store.recordBlockEventAsync(pkg, decision.reasonCode, decision.modeName)
                     overlayController.onOverlayAttached(directive.key, directive.remainingText)
                 } else {
+                    store.recordBlockEventAsync(pkg, decision.reasonCode, decision.modeName)
                     attachOverlayForDirective(uiCtx, pkg, decision, newKey, remainingLabel, nowElapsed, isDarkOverlay)
                 }
             }
             is OverlayActionDirective.ShowNew -> {
+                store.recordBlockEventAsync(pkg, decision.reasonCode, decision.modeName)
                 attachOverlayForDirective(uiCtx, pkg, decision, directive.key, directive.remainingText, nowElapsed, isDarkOverlay)
             }
         }
@@ -793,6 +817,12 @@ class FocusAccessibility : AccessibilityService() {
     ) {
         val reason = localizedReasonFor(uiCtx, decision)
         val appLabel = resolveAppLabel(pkg)
+        val snap = store.snapshot.value
+        val customQuote = if (snap.parentConfig.ageContext != UserAgeContext.UNDER_18 && !snap.parentConfig.kidsModeActive) {
+            snap.customOverlayMessage
+        } else {
+            ""
+        }
 
         val handles = BlockingOverlay.build(
             context = uiCtx,
@@ -800,7 +830,7 @@ class FocusAccessibility : AccessibilityService() {
             reasonText = reason,
             remainingText = remainingLabel,
             showEmergency = !decision.enforceWithoutEmergency,
-            reduceMotion = true,
+            reduceMotion = isReducedMotion(),
             darkTheme = darkTheme,
             onReturnHome = { navigateHomeFromBlockedApp() },
             onEmergency = {
@@ -831,9 +861,12 @@ class FocusAccessibility : AccessibilityService() {
                 if (current != null && canOpenStudyLibrary(current.pkg, current.action)) {
                     runCatching { startActivity(Intent(this@FocusAccessibility, MainActivity::class.java).putExtra("open_tab", 5).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)) }
                 }
-            }
+            },
+            reasonCode = decision.reasonCode,
+            strict = decision.strict,
+            customQuote = customQuote
         )
-        attachOverlay(handles, key, remainingLabel)
+        attachOverlay(handles, key, remainingLabel, darkTheme)
     }
 
     private fun showKidsYouTubeOverlay(uiCtx: Context, pkg: String, key: OverlayRestrictionKey, darkTheme: Boolean) {
@@ -862,7 +895,7 @@ class FocusAccessibility : AccessibilityService() {
                 navigateHomeFromBlockedApp()
             }
         )
-        attachOverlay(handles, key, null)
+        attachOverlay(handles, key, null, darkTheme)
     }
 
     private fun showMindfulPauseOverlay(
@@ -890,7 +923,7 @@ class FocusAccessibility : AccessibilityService() {
                 removeOverlayOnly()
             }
         )
-        attachOverlay(handles, key, null)
+        attachOverlay(handles, key, null, darkTheme)
     }
 
     private fun localizedReasonFor(uiCtx: Context, decision: PolicyDecision): String {
@@ -1116,7 +1149,12 @@ class FocusAccessibility : AccessibilityService() {
         }
     }
 
-    private fun attachOverlay(handles: OverlayHandles, key: OverlayRestrictionKey, remainingLabel: String?) {
+    private fun attachOverlay(
+        handles: OverlayHandles,
+        key: OverlayRestrictionKey,
+        remainingLabel: String?,
+        darkTheme: Boolean = false
+    ) {
         val wm = getSystemService(WindowManager::class.java) ?: run {
             handles.haloAnimator?.cancel()
             handles.cleanup()
@@ -1125,6 +1163,7 @@ class FocusAccessibility : AccessibilityService() {
         val old = overlayHandles
         val currentHost = overlayWindowHost
         if (old != null && currentHost != null && currentHost.isAttachedToWindow) {
+            currentHost.setBackgroundColor((if (darkTheme) "#102019" else "#F8F7F2").toColorInt())
             // Add the new opaque child before removing the old one. No WindowManager churn.
             runCatching {
                 currentHost.addView(handles.root, android.widget.FrameLayout.LayoutParams(-1, -1))
@@ -1144,7 +1183,7 @@ class FocusAccessibility : AccessibilityService() {
         }
         if (old != null || currentHost != null) removeOverlayOnly()
         val host = android.widget.FrameLayout(this).apply {
-            setBackgroundColor(android.graphics.Color.BLACK)
+            setBackgroundColor((if (darkTheme) "#102019" else "#F8F7F2").toColorInt())
             addView(handles.root, android.widget.FrameLayout.LayoutParams(-1, -1))
         }
         val params = WindowManager.LayoutParams(

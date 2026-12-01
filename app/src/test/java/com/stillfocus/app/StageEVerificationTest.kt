@@ -11,6 +11,11 @@ import com.stillfocus.core.ShieldHealthSnapshot
 import com.stillfocus.core.ShieldOverallStatus
 import com.stillfocus.core.ShieldProtectionStage
 import com.stillfocus.core.ShieldStatusEvaluator
+import com.stillfocus.core.StudyCatalog
+import com.stillfocus.core.ModeRecommendationEngine
+import com.stillfocus.core.OfflineKeylessYouTubeProvider
+import com.stillfocus.core.YouTubeCatalogSearchQuery
+import com.stillfocus.core.YouTubeCatalogResult
 import com.stillfocus.core.UserAgeContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -152,5 +157,17 @@ class StageEVerificationTest {
         )
         assertTrue(update.isNotEmpty())
         assertEquals(DayOfWeek.MONDAY.value, 1)
+
+        // V2.4 Study Library, deterministic recommendations, and keyless YouTube API boundary
+        assertTrue(StudyCatalog.curatedChannels.isNotEmpty())
+        assertFalse(OfflineKeylessYouTubeProvider.isLiveApiConfigured)
+        assertEquals(
+            YouTubeCatalogResult.OfflineKeylessUnavailable,
+            OfflineKeylessYouTubeProvider.searchLiveCatalogue(YouTubeCatalogSearchQuery("calculus"))
+        )
+        val rec = ModeRecommendationEngine.recommend(LocalDateTime.of(2026, 11, 30, 14, 0), true, 1, 0)
+        assertEquals("exam", rec.modeId)
+        assertEquals(4, StudyCatalog.defaultTemplates.size)
+        assertEquals(4, StudyCatalog.kidsActivities.size)
     }
 }
