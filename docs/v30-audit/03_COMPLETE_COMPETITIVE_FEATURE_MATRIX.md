@@ -1,4 +1,4 @@
-# Complete Competitive Feature Matrix — 152 Parameters (`03_COMPLETE_COMPETITIVE_FEATURE_MATRIX.md`)
+# Complete Competitive Feature Matrix — 178 Scope Areas (86 Row-Level + 92 Grouped) (`03_COMPLETE_COMPETITIVE_FEATURE_MATRIX.md`)
 
 **Departments Covered:** A (Focus, 24 item rows) · B (App Blocking, 25 item rows) · C (Distraction Controls, 18 item rows) · D (Education & Planning, 19 item rows) · E–J (Wellbeing 15, Kids & Family 17, Social 14, Product Experience 22, Commercial 16, Engineering Quality 18 — synthesized as grouped assessments across 92 parameters; **86 row-level + 92 grouped = 178 total scope areas**).  
 **Honesty Constraint:** FocusUp items modified in V2.4 (`61e1b68..HEAD`) without physical device runs today remain `IMPLEMENTED_NOT_DEVICE_VERIFIED` (`UNVERIFIED` on hardware); Regain measurements requiring live phone trials are `UNKNOWN / PENDING HARDWARE`.

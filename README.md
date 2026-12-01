@@ -36,4 +36,4 @@ node --test backend\test\*.test.mjs
 adb install -r app\build\outputs\apk\adfree\debug\app-adfree-debug.apk
 ```
 
-See [docs/FEATURE_STATUS.md](docs/FEATURE_STATUS.md), [docs/VERIFICATION.md](docs/VERIFICATION.md), [docs/TEST_PLAN.md](docs/TEST_PLAN.md), [docs/v30-audit/README.md](docs/v30-audit/README.md), [docs/PERFORMANCE_REPORT.md](docs/PERFORMANCE_REPORT.md), and [artifacts/stage-e-release-candidate/reports/FINAL_RELEASE_CANDIDATE_REPORT.md](artifacts/stage-e-release-candidate/reports/FINAL_RELEASE_CANDIDATE_REPORT.md).
+See [docs/FOCUSUP_COMPLETE_MASTER_REPORT.md](docs/FOCUSUP_COMPLETE_MASTER_REPORT.md) for the complete single-file report, plus [docs/FEATURE_STATUS.md](docs/FEATURE_STATUS.md), [docs/VERIFICATION.md](docs/VERIFICATION.md), [docs/TEST_PLAN.md](docs/TEST_PLAN.md), [docs/v30-audit/README.md](docs/v30-audit/README.md), [docs/PERFORMANCE_REPORT.md](docs/PERFORMANCE_REPORT.md), and [artifacts/stage-e-release-candidate/reports/FINAL_RELEASE_CANDIDATE_REPORT.md](artifacts/stage-e-release-candidate/reports/FINAL_RELEASE_CANDIDATE_REPORT.md).

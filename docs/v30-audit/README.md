@@ -1,5 +1,7 @@
 # FocusUp V3.0 Independent Audit & Benchmark Index (`docs/v30-audit/`)
 
+> **Single-File Consolidated Version:** [../FOCUSUP_COMPLETE_MASTER_REPORT.md](../FOCUSUP_COMPLETE_MASTER_REPORT.md) contains every section below combined into one document.
+
 All Part 28 deliverables are indexed cleanly to **one authoritative issue matrix** ([14_MASTER_ISSUE_TRACKER.md](14_MASTER_ISSUE_TRACKER.md)) with zero duplicate filler or fabricated telemetry:
 
 - **[01_REGAIN_REWISE_RESEARCH.md](01_REGAIN_REWISE_RESEARCH.md)** — Competitor identity (`ai.regainapp`, `ai.regainapp.focus`, `com.reewise.app`, iOS `id6476609951`), pricing, legal policies, and steelman strengths.
