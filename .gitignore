@@ -25,3 +25,4 @@ core-checks.jar
 node_modules/
 .wrangler/
 .idea/
+artifacts/v30-device-acceptance/videos/*.mp4

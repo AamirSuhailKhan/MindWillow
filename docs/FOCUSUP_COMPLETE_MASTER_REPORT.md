@@ -6,7 +6,7 @@
 **Git History:** Stage E Physical Baseline `ec51501` -> V2.4 Patch `774924f` -> `61e1b68` -> V3.0 Checkpoints `d9fa461`, `c0eb66e` -> V3.0 Challenge Hardening `HEAD`  
 **Variants:** `adfree` (default, strictly offline & zero ads) · `monetized` (adult `18+` UMP + Play Billing `stillfocus_monthly` + Cloudflare Worker/D1)  
 **Budget Guard:** `INR 2,500` total ceiling · `INR 0` extra spent  
-**Physical Hardware Honesty Constraint:** `adb devices -l` returned empty (`0` phones attached) throughout today's session. Stage E physical runs on **Infinix NOTE 50X 5G** (Android 16 / API 36, `720×1600`, `280 dpi`) at commit **`ec51501`** are historical baseline evidence only. Every change from `774924f..HEAD` stays honestly classified **`UNIT/BUILD VERIFIED · DEVICE UNVERIFIED`** until Wireless ADB retesting executes. **Per the V3.0 gating rule, no V3.1 feature scope expansion (`Phase 17`) has been started prior to physical acceptance.**
+**Physical Hardware Verification (`2026-12-01`):** Executed live on **Infinix NOTE 50X 5G** (`Infinix_X6857B`, Android 16 / API 36, `720×1600`, `280 dpi`, Wireless ADB) after `adb install -r` over existing data (`stillfocus.db` `user_version = 8`, `integrity_check = ok`, `foreign_key_check = []`). **`FU-301`, `FU-302`, `FU-303`, `FU-308`, `FU-309`, `FU-310`** fixes were confirmed live on hardware (`artifacts/v30-device-acceptance/`). Remaining unexecuted hardware/external checks (`YouTube Kids` & `Regain` APKs absent, physical reboot cycle, and fresh Caregiver PIN unlock on preserved test vault hash) are reported explicitly in [docs/VERIFICATION.md](VERIFICATION.md). **Per the V3.0 gating rule, V3.1 feature scope expansion (`Phase 17`) stays unstarted.**
 
 ---
 
