@@ -22,7 +22,9 @@ object FocusScheduler {
     private const val CHANNEL_ONGOING_ID = "focus_ongoing"
     private const val NOTIF_COMPLETE_ID = 4102
     private const val NOTIF_ONGOING_ID = 4103
+    private const val NOTIF_BEDTIME_ID = 4105
     private const val ALARM_REQ_COMPLETE = 4101
+    private const val ALARM_REQ_BEDTIME = 4106
 
     fun hasNotificationPermission(context: Context): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
@@ -192,5 +194,59 @@ object FocusScheduler {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+    }
+
+    private fun bedtimePendingIntent(context: Context): PendingIntent {
+        val intent = Intent(context, FocusAlarmReceiver::class.java).apply {
+            action = FocusAlarmReceiver.ACTION_BEDTIME_REMINDER
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            ALARM_REQ_BEDTIME,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    fun scheduleBedtimeReminder(context: Context, enabled: Boolean) {
+        val am = context.getSystemService(AlarmManager::class.java) ?: return
+        val pi = bedtimePendingIntent(context)
+        am.cancel(pi)
+        if (!enabled) return
+        val now = java.time.ZonedDateTime.now()
+        var target = now.withHour(21).withMinute(30).withSecond(0).withNano(0)
+        if (!target.isAfter(now.plusMinutes(1))) {
+            target = target.plusDays(1)
+        }
+        runCatching {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, target.toInstant().toEpochMilli(), pi)
+        }
+    }
+
+    fun postBedtimeReminderNotification(context: Context) {
+        if (!hasNotificationPermission(context)) return
+        ensureChannel(context)
+        val localized = LocaleHelper.wrapContext(context.applicationContext)
+        val pi = PendingIntent.getActivity(
+            context,
+            2,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra("open_tab", 0)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notif = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_tile_focus)
+            .setContentTitle(localized.getString(R.string.bedtime_notif_title))
+            .setContentText(localized.getString(R.string.bedtime_notif_body))
+            .setAutoCancel(true)
+            .setContentIntent(pi)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(NOTIF_BEDTIME_ID, notif)
+        } catch (_: SecurityException) {
+        }
     }
 }

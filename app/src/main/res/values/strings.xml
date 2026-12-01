@@ -902,5 +902,16 @@
     <string name="more_overlay_msg_hint">Shown on your Shield overlay (never inside Kids Mode)</string>
     <string name="more_overlay_msg_save">Save message</string>
     <string name="more_bedtime_cue">Gentle bedtime cue</string>
-    <string name="more_bedtime_cue_sub">Highlights evening wind-down modes after 9:30 PM</string>
+    <string name="more_bedtime_cue_sub">Schedules a 9:30 PM notification and highlights Sleep Mode</string>
+    <string name="study_school_level_hint">School / exam level (e.g., Class 12, B.Tech, Aspirant)</string>
+    <string name="study_learning_goal_hint">Current learning goal (optional)</string>
+    <string name="plan_open_lesson">Open lesson</string>
+    <string name="timetable_launch_focus">Focus</string>
+    <string name="stats_clear_history">Clear history</string>
+    <string name="bedtime_notif_title">Time to wind down gently</string>
+    <string name="bedtime_notif_body">Open FocusUp to start Sleep Mode or pause distracting apps for tonight.</string>
+    <string name="compat_title">Third-party app filter compatibility</string>
+    <string name="compat_verified">Verified</string>
+    <string name="compat_limited">Layout heuristic</string>
+    <string name="compat_unsupported">Full app only</string>
 </resources>

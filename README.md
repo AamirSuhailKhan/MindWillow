@@ -4,21 +4,22 @@ FocusUp (**Organic Sanctuary**) is an original offline-first native Android (Kot
 
 ---
 
-## Current Release Candidate Status — `V2.3.0` (`versionCode = 4`, SQLite `v7`)
+## Current Release Candidate Status — `V2.4 Candidate` (`versionName = 2.3.0`, `versionCode = 4`, SQLite `v8`, Backup `schema = 6`)
 
-- **Default Flavor (`adfree`, `isDefault = true`):** Strictly offline-capable core with zero AdMob, zero UMP, zero `AD_ID`, zero `AdServices`, and zero `WorkManager` background initializers.
+- **Default Flavor (`adfree`, `isDefault = true`):** Strictly offline-capable core with zero AdMob, zero UMP, zero `AD_ID`, zero `AdServices`, and zero `WorkManager` background initializers (`0` DEX / `0` manifest entries verified in `adfreeDebug` & `adfreeRelease`).
 - **Adult Hybrid Variant (`monetized`):** Optional Google Play Billing (`stillfocus_monthly`, target `INR 15/month`) + adult `18+` UMP-gated rewarded focus boosts (`60` minutes) + Cloudflare Worker/D1 server verification (fail-closed until external owner setup in `docs/PRODUCTION_SETUP.md`).
-- **Design Identity:** *FocusUp Signature — Organic Sanctuary* supporting **System / Light Sanctuary / Dark Canopy** themes, English + Hindi (`627` strings & `28` plurals matched 100%), adaptive `320dp..600dp+` / `1.0x..2.0x` font scaling, Landscape `NavigationRail`, Home-screen chronometer widget (`FocusWidgetProvider`), and Quick Settings tile (`FocusQuickTileService`).
+- **Design Identity:** *FocusUp — Organic Sanctuary 2.0* (Warm Cream / Matcha / Honey / Lavender / Sky / Peach / Rose / Night Canopy) supporting **System / Light Sanctuary / Dark Canopy** themes, bundled `Plus Jakarta Sans` + `Inter`, English + Hindi (`736` strings & `29` plurals matched 100%), adaptive `320dp..600dp+` / `1.0x..2.0x` font scaling, Landscape `NavigationRail`, Home-screen chronometer widget (`FocusWidgetProvider`), and Quick Settings tile (`FocusQuickTileService`).
+- **Verification Scope:** Automated tests, lint, backend checks, and release R8 builds pass (`:core:test` `42/42`, `:app` `18/18` per flavor, Node backend `10/10`). Physical-device proof was established on **Infinix NOTE 50X 5G** at baseline commit `ec51501`; V2.4 / V3.0 changes remain **`DEVICE_UNVERIFIED`** until retested via Wireless ADB.
 
 ---
 
-## Key Capabilities Verified in V2.3.0
+## Key Capabilities & V2.4 / V3.0 Engineering Additions
 
-1. **Modes Library (`24` local built-in modes + `1` future `Group Study Mode` preview):** Study, Kids, YouTube Study, Deep Focus, Pomodoro (work + `"Rest & recharge"` break), Browser Study, Gaming Detox, Digital Minimalist, Reading, Safe Browsing, Custom modes, and versioned preset sync (`mode_preset_state`, `"Reset to recommended defaults"`).
-2. **YouTube Study & Multi-Window Browser Study (`SD-01`, `SD-02`):** Fail-closed local YouTube channel/video/playlist allowlists; bounded Chrome & Brave multi-window inspection allowing cookies prompts, 3-dot overflow menus, and scroll-hidden omniboxes on allowlisted sites (`khanacademy.org`) while holding steady overlays over non-allowlisted domains (`example.com`).
-3. **Six-State Shield & Strict Protection (`SD-03`, `SD-04b`):** Consumer Shield status separating *Protection ready*, *Protection active*, *Protection paused*, *Next scheduled restriction*, *Protection interrupted*, and *Protection is turned off*, plus `CATEGORY_HOME` launcher fallback for fullscreen games (`FourPlayers`).
-4. **Hardened Caregiver Lock & Kids Mode (`SD-12b`):** Mandatory offline recovery code confirmation (checkbox + exact last-4 match + Strong Biometric opt-in + rotated code confirmation), timed 5-minute `ParentAuthController` lock, and non-overridable Kids Mode policy engine.
-5. **Planner, Insights & Safe Backups:** 3-tab Planner (`Today`, `Subjects & Schedules`, `Chapters & Timetable`), resolved `PackageManager` Usage Insights labels (`SD-09`), and secret-excluding SAF JSON backup (`schema = 5`).
+1. **Modes Library (`24` local built-in modes + `1` future `Group Study Mode` preview):** Study, Kids, YouTube Study, Deep Focus, Pomodoro (work + `"Rest & recharge"` break), Browser Study, Gaming Detox, Digital Minimalist, Reading, Safe Browsing, Custom modes with live swatch color overrides, Session Templates & intention tags, versioned preset sync (`mode_preset_state`, `"Reset to recommended defaults"`), and strict `allowEmergency = false` enforcement.
+2. **YouTube Study, Curated Catalogue & Multi-Window Browser Study (`SD-01`, `SD-02`):** Fail-closed local YouTube channel/video/playlist allowlists with editable custom match labels, 6 curated Study Library channels, *Continue Learning* shelf, `schoolLevel`/`learningGoal` personalization, `ThirdPartyCompatRegistry` transparency card, and bounded Chrome & Brave multi-window inspection allowing cookies prompts, 3-dot overflow menus, and scroll-hidden omniboxes on allowlisted sites (`khanacademy.org`) while holding steady overlays over non-allowlisted domains (`example.com`).
+3. **Six-State Shield, Hardened Blocking & Split-Screen Containment (`SD-03`, `SD-04b`, `FU-301/302`):** Consumer Shield status separating *Protection ready*, *Protection active*, *Protection paused*, *Next scheduled restriction*, *Protection interrupted*, and *Protection is turned off*; `windowAnimations = 0`, Keyguard & Home-transition holds, split-pane scoped overlays, `48dp` TalkBack-accessible Floating Pill, and `CATEGORY_HOME` launcher fallback for fullscreen games.
+4. **Hardened Caregiver Lock & Kids Mode (`SD-12b`, `FU-304/305`):** Monotonic `elapsedRealtime` + `bootCount` PIN lockout, off-main-thread PBKDF2 (`clearPassword()`), non-destructive Keystore token handling, mandatory offline recovery code confirmation, Kids guided offline activity countdowns, and Family Link / YouTube Kids isolation without fake bypass buttons.
+5. **Planner, Insights, Bedtime Cue & `schema = 6` Safe Backups:** 3-tab Planner (`Today`, `Subjects & Schedules`, `Chapters & Timetable`) with `"Open lesson"` task launch, weighted chapter-minute targets (`30/45/60/90m`), timetable `"Focus"` launch, 21:30 local Bedtime Reminder notifications, deduplicated Shield logs with `Clear history`, `Dispatchers.IO` Usage Insights (`SD-09`), and secret-excluding SAF JSON backup (`schema = 6`).
 
 ---
 
@@ -35,4 +36,4 @@ node --test backend\test\*.test.mjs
 adb install -r app\build\outputs\apk\adfree\debug\app-adfree-debug.apk
 ```
 
-See [docs/FEATURE_STATUS.md](docs/FEATURE_STATUS.md), [docs/VERIFICATION.md](docs/VERIFICATION.md), [docs/TEST_PLAN.md](docs/TEST_PLAN.md), [docs/PERFORMANCE_REPORT.md](docs/PERFORMANCE_REPORT.md), and [artifacts/stage-e-release-candidate/reports/FINAL_RELEASE_CANDIDATE_REPORT.md](artifacts/stage-e-release-candidate/reports/FINAL_RELEASE_CANDIDATE_REPORT.md).
+See [docs/FEATURE_STATUS.md](docs/FEATURE_STATUS.md), [docs/VERIFICATION.md](docs/VERIFICATION.md), [docs/TEST_PLAN.md](docs/TEST_PLAN.md), [docs/v30-audit/README.md](docs/v30-audit/README.md), [docs/PERFORMANCE_REPORT.md](docs/PERFORMANCE_REPORT.md), and [artifacts/stage-e-release-candidate/reports/FINAL_RELEASE_CANDIDATE_REPORT.md](artifacts/stage-e-release-candidate/reports/FINAL_RELEASE_CANDIDATE_REPORT.md).

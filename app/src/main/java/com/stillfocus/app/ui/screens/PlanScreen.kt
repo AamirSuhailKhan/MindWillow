@@ -59,6 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -94,8 +95,10 @@ import java.util.Locale
 fun PlanScreen(
     store: Store,
     snap: StoreSnapshot,
-    onNotice: (String) -> Unit
+    onNotice: (String) -> Unit,
+    onStartTimetableFocus: (String, Int) -> Unit = { _, _ -> }
 ) {
+    val context = LocalContext.current
     val resources = LocalResources.current
     val layoutSpec = rememberAdaptiveLayoutSpec()
     val extras = LocalFocusExtras.current
@@ -109,6 +112,7 @@ fun PlanScreen(
 
     var chapterTitle by remember { mutableStateOf("") }
     var chapterSubject by remember(snap.subjects) { mutableStateOf(snap.subjects.firstOrNull() ?: "General") }
+    var chapterTargetMin by remember { mutableIntStateOf(45) }
     var generatedTimetable by remember { mutableStateOf<List<TimetableBlock>>(emptyList()) }
 
     var subjectInput by remember { mutableStateOf("") }
@@ -347,11 +351,29 @@ fun PlanScreen(
                                     )
                                     if (task.sourceRuleId > 0L) {
                                         Spacer(Modifier.height(3.dp))
-                                        com.stillfocus.app.ui.components.SanctuaryStatusBadge(
-                                            text = stringResource(R.string.plan_linked_lesson_badge),
-                                            containerColor = extras.skyTint,
-                                            contentColor = extras.skyInk
-                                        )
+                                        val linkedItem = snap.youtubeItems.firstOrNull { it.id == task.sourceRuleId }
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            com.stillfocus.app.ui.components.SanctuaryStatusBadge(
+                                                text = stringResource(R.string.plan_linked_lesson_badge),
+                                                containerColor = extras.skyTint,
+                                                contentColor = extras.skyInk
+                                            )
+                                            if (linkedItem != null) {
+                                                TextButton(
+                                                    onClick = {
+                                                        store.markYouTubeItemOpenedAsync(linkedItem.id)
+                                                        openYouTubeStudyItem(context, linkedItem)
+                                                    },
+                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                    modifier = Modifier.defaultMinSize(minHeight = 36.dp)
+                                                ) {
+                                                    Text(stringResource(R.string.plan_open_lesson))
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                                 IconButton(onClick = { store.deleteTask(task.id) }) {
@@ -636,6 +658,15 @@ fun PlanScreen(
                     options = snap.subjects.ifEmpty { listOf("General") },
                     onSelect = { chapterSubject = it }
                 )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(30, 45, 60, 90).forEach { mins ->
+                        FilterChip(
+                            selected = chapterTargetMin == mins,
+                            onClick = { chapterTargetMin = mins },
+                            label = { Text(localizedCompactMinutes(mins)) }
+                        )
+                    }
+                }
                 if (chapterTitle.isBlank()) {
                     Text(
                         text = stringResource(R.string.plan_chapter_helper),
@@ -652,7 +683,7 @@ fun PlanScreen(
                         else MaterialTheme.colorScheme.outline
                     ),
                     onClick = {
-                        store.addChapterAsync(chapterSubject, chapterTitle)
+                        store.addChapterAsync(chapterSubject, chapterTitle, chapterTargetMin)
                         chapterTitle = ""
                     },
                     modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
@@ -672,7 +703,11 @@ fun PlanScreen(
                                     textDecoration = if (ch.completed) TextDecoration.LineThrough else TextDecoration.None
                                 )
                             )
-                            Text(chSubjLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                text = "$chSubjLabel · ${localizedCompactMinutes(ch.targetMinutes)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                         IconButton(onClick = { store.deleteChapterAsync(ch.id) }) {
                             Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete))
@@ -696,11 +731,13 @@ fun PlanScreen(
                                 .mapNotNull { runCatching { LocalDate.parse(it.examDate) }.getOrNull() }
                                 .filter { !it.isBefore(today) }
                                 .minOrNull()
+                            val chapterMins = snap.chapters.filter { it.subject == subj && !it.completed }.sumOf { it.targetMinutes }
                             TimetableInputSubject(
                                 name = subj,
                                 unfinishedTasks = snap.tasks.count { it.subject == subj && !it.done },
                                 unfinishedChapters = snap.chapters.count { it.subject == subj && !it.completed },
-                                nearestExamDate = nearest
+                                nearestExamDate = nearest,
+                                unfinishedChapterMinutes = chapterMins
                             )
                         }
                         generatedTimetable = generateStudyTimetable(inputs, goal, today)
@@ -725,12 +762,26 @@ fun PlanScreen(
                             pluralStringResource(R.plurals.plan_reason_tasks, block.reasonCount, block.reasonCount)
                         TimetableReasonType.DAILY_REVISION -> stringResource(R.string.plan_reason_daily)
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Column(Modifier.weight(1f)) {
                             Text(subjLabel, fontWeight = FontWeight.SemiBold)
                             Text(localizedReason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Text(localizedCompactMinutes(block.allocatedMinutes), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(localizedCompactMinutes(block.allocatedMinutes), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            OutlinedButton(
+                                onClick = { onStartTimetableFocus(block.subject, block.allocatedMinutes) },
+                                shape = RoundedCornerShape(14.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.defaultMinSize(minHeight = 40.dp)
+                            ) {
+                                Text(stringResource(R.string.timetable_launch_focus))
+                            }
+                        }
                     }
                 }
             }

@@ -795,7 +795,13 @@ class MainActivity : ComponentActivity() {
                             3 -> PlanScreen(
                                 store = store,
                                 snap = snap,
-                                onNotice = { notice = it }
+                                onNotice = { notice = it },
+                                onStartTimetableFocus = { subj, mins ->
+                                    selectedSubject = subj
+                                    selectedMinutes = mins.coerceIn(5, 720)
+                                    stopwatchMode = false
+                                    tab = 1
+                                }
                             )
 
                             else -> if (insightsSubTab == 0) {

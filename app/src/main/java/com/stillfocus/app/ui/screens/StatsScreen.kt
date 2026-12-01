@@ -387,7 +387,18 @@ fun StatsScreen(
         // Shield Interceptions Card (real local logs only)
         item {
             BotanicalCard {
-                Text(stringResource(R.string.stats_interceptions_title), style = MaterialTheme.typography.titleLarge)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(stringResource(R.string.stats_interceptions_title), style = MaterialTheme.typography.titleLarge)
+                    if (rangedBlockEvents.isNotEmpty()) {
+                        TextButton(onClick = { store.clearBlockEventsAsync() }) {
+                            Text(stringResource(R.string.stats_clear_history))
+                        }
+                    }
+                }
                 if (rangedBlockEvents.isEmpty()) {
                     Text(
                         text = stringResource(R.string.stats_interceptions_none),

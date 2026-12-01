@@ -897,5 +897,16 @@
     <string name="more_overlay_msg_hint">आपकी शील्ड स्क्रीन पर दिखेगा (किड्स मोड में कभी नहीं)</string>
     <string name="more_overlay_msg_save">संदेश सहेजें</string>
     <string name="more_bedtime_cue">सौम्य सोने का संकेत</string>
-    <string name="more_bedtime_cue_sub">रात 9:30 के बाद शांत रात्रि मोड सुझाता है</string>
+    <string name="more_bedtime_cue_sub">रात 9:30 बजे सूचना भेजता है और स्लीप मोड सुझाता है</string>
+    <string name="study_school_level_hint">कक्षा / परीक्षा स्तर (जैसे कक्षा 12, स्नातक)</string>
+    <string name="study_learning_goal_hint">वर्तमान अध्ययन लक्ष्य (वैकल्पिक)</string>
+    <string name="plan_open_lesson">पाठ खोलें</string>
+    <string name="timetable_launch_focus">फ़ोकस</string>
+    <string name="stats_clear_history">इतिहास मिटाएँ</string>
+    <string name="bedtime_notif_title">आराम करने का समय</string>
+    <string name="bedtime_notif_body">रात के लिए स्लीप मोड शुरू करने या ऐप्स रोकने हेतु FocusUp खोलें।</string>
+    <string name="compat_title">अन्य ऐप्स के फ़िल्टर की संगतता</string>
+    <string name="compat_verified">सत्यापित</string>
+    <string name="compat_limited">लेआउट अनुमान</string>
+    <string name="compat_unsupported">केवल पूरा ऐप</string>
 </resources>

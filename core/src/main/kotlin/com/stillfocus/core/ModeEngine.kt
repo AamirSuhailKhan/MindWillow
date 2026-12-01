@@ -829,6 +829,7 @@ object ModePolicyEngine {
 
         val effectiveEnforcement = activeModes.isNotEmpty() || ctx.legacySessionActive || ctx.legacyScheduleActive
         val strict = activeModes.any { it.strictMode }
+        val modeDisablesEmergency = activeModes.any { !it.allowEmergency }
 
         // Check app daily limits & daily launch limits across legacy rule + all active modes
         val candidateMinuteLimits = buildList {
@@ -845,7 +846,8 @@ object ModePolicyEngine {
                 reasonCode = "daily_limit_reached",
                 modeName = strictMinLimit.second,
                 remainingMs = activeRemainingMs,
-                strict = strict
+                strict = strict,
+                enforceWithoutEmergency = modeDisablesEmergency
             )
         }
 
@@ -858,7 +860,8 @@ object ModePolicyEngine {
                 reasonCode = "launch_limit_reached",
                 modeName = strictLaunchLimit.second,
                 remainingMs = activeRemainingMs,
-                strict = strict
+                strict = strict,
+                enforceWithoutEmergency = modeDisablesEmergency
             )
         }
 
@@ -872,7 +875,8 @@ object ModePolicyEngine {
                     reasonCode = "mode_app_blocked",
                     modeName = mode.name,
                     remainingMs = activeRemainingMs,
-                    strict = strict
+                    strict = strict,
+                    enforceWithoutEmergency = !mode.allowEmergency || modeDisablesEmergency
                 )
             }
         }
@@ -1022,7 +1026,8 @@ data class TimetableInputSubject(
     val name: String,
     val unfinishedTasks: Int,
     val unfinishedChapters: Int,
-    val nearestExamDate: LocalDate?
+    val nearestExamDate: LocalDate?,
+    val unfinishedChapterMinutes: Int = 0
 )
 
 enum class TimetableReasonType {
@@ -1042,7 +1047,7 @@ data class TimetableBlock(
 
 /**
  * Deterministic local timetable generator weighting exam proximity, pending chapters,
- * and pending tasks cleanly without any cloud or paid AI dependency.
+ * chapter target minutes, and pending tasks cleanly without any cloud or paid AI dependency.
  */
 fun generateStudyTimetable(
     subjects: List<TimetableInputSubject>,
@@ -1061,7 +1066,8 @@ fun generateStudyTimetable(
             in 8..21 -> 4
             else -> 2
         }
-        val workWeight = (s.unfinishedChapters.coerceAtLeast(0) * 2 + s.unfinishedTasks.coerceAtLeast(0)).coerceAtMost(8)
+        val chapterEffort = (s.unfinishedChapterMinutes.coerceAtLeast(0) / 45).coerceIn(0, 4)
+        val workWeight = (s.unfinishedChapters.coerceAtLeast(0) * 2 + s.unfinishedTasks.coerceAtLeast(0) + chapterEffort).coerceAtMost(10)
         val totalWeight = (1 + examBoost + workWeight).coerceAtLeast(1)
         Triple(s, totalWeight, examBoost)
     }.sortedWith(compareByDescending<Triple<TimetableInputSubject, Int, Int>> { it.second }.thenBy { it.first.name })

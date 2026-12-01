@@ -145,6 +145,12 @@ private fun StudyLibraryMainSection(
                 Spacer(Modifier.width(10.dp))
                 StudyLibraryHeroArt()
             }
+            if (snap.studyPreferences.learningGoal.isNotBlank() || snap.studyPreferences.schoolLevel.isNotBlank()) {
+                val prefBanner = listOf(snap.studyPreferences.schoolLevel, snap.studyPreferences.learningGoal)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" · ")
+                Text(prefBanner, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            }
             if (editsLocked) {
                 Text(stringResource(R.string.study_library_locked), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
             }
@@ -504,12 +510,28 @@ private fun StudyLibraryMainSection(
 
     if (showInterestsDialog) {
         var pickedSubjects by remember { mutableStateOf(snap.studyPreferences.subjects + snap.studyPreferences.examTracks) }
+        var schoolLevelDraft by remember { mutableStateOf(snap.studyPreferences.schoolLevel) }
+        var learningGoalDraft by remember { mutableStateOf(snap.studyPreferences.learningGoal) }
         AlertDialog(
             onDismissRequest = { showInterestsDialog = false },
             title = { Text(stringResource(R.string.study_interests_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(stringResource(R.string.study_interests_sub), style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(
+                        value = schoolLevelDraft,
+                        onValueChange = { if (it.length <= 60) schoolLevelDraft = it },
+                        label = { Text(stringResource(R.string.study_school_level_hint)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = learningGoalDraft,
+                        onValueChange = { if (it.length <= 120) learningGoalDraft = it },
+                        label = { Text(stringResource(R.string.study_learning_goal_hint)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         activeCategories.forEach { cat ->
                             val sel = cat in pickedSubjects
@@ -531,8 +553,10 @@ private fun StudyLibraryMainSection(
                         val subSet = pickedSubjects - examSet
                         store.saveStudyPreferencesAsync(
                             snap.studyPreferences.copy(
+                                schoolLevel = schoolLevelDraft.trim(),
                                 examTracks = examSet,
                                 subjects = subSet,
+                                learningGoal = learningGoalDraft.trim(),
                                 setupDone = true
                             )
                         )
@@ -547,7 +571,7 @@ private fun StudyLibraryMainSection(
     }
 }
 
-private fun openYouTubeStudyItem(context: android.content.Context, item: YouTubeStudyItem) {
+internal fun openYouTubeStudyItem(context: android.content.Context, item: YouTubeStudyItem) {
     val url = when (item.kind) {
         YouTubeRuleKind.VIDEO -> "https://www.youtube.com/watch?v=${item.value}"
         YouTubeRuleKind.PLAYLIST -> "https://www.youtube.com/playlist?list=${item.value}"

@@ -299,11 +299,21 @@ fun KidsModeScreen(
         item {
             var activeActivity by remember { mutableStateOf<KidsLearningActivity?>(null) }
             var breathStep by remember { mutableIntStateOf(0) }
+            var activitySecsLeft by remember { mutableIntStateOf(0) }
             LaunchedEffect(activeActivity) {
-                if (activeActivity?.id == "kids_breath") {
+                val cur = activeActivity
+                if (cur == null) {
+                    activitySecsLeft = 0
+                } else if (cur.id == "kids_breath") {
                     while (true) {
                         delay(3500L)
                         breathStep = (breathStep + 1) % 3
+                    }
+                } else {
+                    activitySecsLeft = cur.suggestedMinutes * 60
+                    while (activitySecsLeft > 0) {
+                        delay(1000L)
+                        activitySecsLeft -= 1
                     }
                 }
             }
@@ -332,7 +342,9 @@ fun KidsModeScreen(
                             else -> stringResource(R.string.kids_breathing_out)
                         }
                     } else {
-                        stringResource(R.string.kids_activity_mins_fmt, cur.suggestedMinutes)
+                        val remMin = (activitySecsLeft / 60).coerceAtLeast(0)
+                        val remSec = (activitySecsLeft % 60).coerceAtLeast(0)
+                        "${stringResource(R.string.kids_activity_mins_fmt, cur.suggestedMinutes)} · ${"%02d:%02d".format(remMin, remSec)}"
                     }
                     Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface) {
                         Text(

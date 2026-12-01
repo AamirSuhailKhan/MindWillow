@@ -6,13 +6,23 @@ import android.content.Intent
 
 class FocusAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        if (intent?.action != ACTION_SESSION_EXPIRED) return
+        val action = intent?.action ?: return
+        if (action != ACTION_SESSION_EXPIRED && action != ACTION_BEDTIME_REMINDER) return
         val pending = goAsync()
         Thread {
             try {
-                val store = Store.get(context.applicationContext)
-                store.reconcileBackgroundLifecycleLocked(context.applicationContext)
-                FocusWidgetProvider.updateAll(context.applicationContext)
+                val appCtx = context.applicationContext
+                val store = Store.get(appCtx)
+                if (action == ACTION_BEDTIME_REMINDER) {
+                    val snap = store.snapshot.value
+                    if (snap.gentleBedtimeReminder && !snap.isSessionActive() && !snap.parentConfig.kidsModeActive) {
+                        FocusScheduler.postBedtimeReminderNotification(appCtx)
+                    }
+                    FocusScheduler.scheduleBedtimeReminder(appCtx, snap.gentleBedtimeReminder)
+                } else {
+                    store.reconcileBackgroundLifecycleLocked(appCtx)
+                    FocusWidgetProvider.updateAll(appCtx)
+                }
             } finally {
                 pending.finish()
             }
@@ -21,5 +31,6 @@ class FocusAlarmReceiver : BroadcastReceiver() {
 
     companion object {
         const val ACTION_SESSION_EXPIRED = "com.stillfocus.app.ACTION_SESSION_EXPIRED"
+        const val ACTION_BEDTIME_REMINDER = "com.stillfocus.app.ACTION_BEDTIME_REMINDER"
     }
 }

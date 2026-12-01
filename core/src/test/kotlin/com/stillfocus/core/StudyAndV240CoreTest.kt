@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.time.LocalDate
 import java.time.LocalDateTime
 
 class StudyAndV240CoreTest {
@@ -102,5 +103,36 @@ class StudyAndV240CoreTest {
             )
         )
         assertEquals(BlockAction.BLOCK_SHORTS, shortsDecision.action)
+
+        // ThirdPartyCompatRegistry stays transparent about Snapchat Spotlight vs verified Chrome/YouTube
+        assertEquals(CompatStatus.VERIFIED, ThirdPartyCompatRegistry.lookup(YOUTUBE_PKG)?.status)
+        assertEquals(CompatStatus.UNSUPPORTED, ThirdPartyCompatRegistry.lookup("com.snapchat.android")?.status)
+
+        // ModeConfig.allowEmergency = false enforces without emergency bypass
+        val noEmergencyMode = ModeCatalog.defaultModes().first { it.id == "exam" }.copy(allowEmergency = false)
+        val noEmergDecision = ModePolicyEngine.evaluate(
+            PolicyContext(
+                pkg = "com.instagram.android",
+                ownPkg = "com.stillfocus.app",
+                protectedPackages = emptySet(),
+                nowWallMs = 1_000L,
+                nowElapsedMs = 1_000L,
+                nowLocal = LocalDateTime.of(2026, 11, 30, 14, 0),
+                currentBoot = 1,
+                activeMode = noEmergencyMode
+            )
+        )
+        assertTrue(noEmergDecision.enforceWithoutEmergency)
+
+        // Timetable generator honors chapter effort weighting cleanly
+        val table = generateStudyTimetable(
+            subjects = listOf(
+                TimetableInputSubject("Physics", unfinishedTasks = 0, unfinishedChapters = 1, nearestExamDate = null, unfinishedChapterMinutes = 180),
+                TimetableInputSubject("English", unfinishedTasks = 0, unfinishedChapters = 1, nearestExamDate = null, unfinishedChapterMinutes = 30)
+            ),
+            dailyGoalMinutes = 120,
+            today = LocalDate.of(2026, 12, 1)
+        )
+        assertTrue(table.first().subject == "Physics")
     }
 }

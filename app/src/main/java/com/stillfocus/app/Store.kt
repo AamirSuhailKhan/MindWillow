@@ -1389,6 +1389,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
             val rem = openSession.remaining(ctx)
             if (rem > 0L) FocusScheduler.scheduleCompletion(ctx, rem)
         }
+        FocusScheduler.scheduleBedtimeReminder(ctx, prefs.getBoolean("gentle_bedtime_reminder", false))
         emitSnapshot()
     }
 
@@ -1936,12 +1937,24 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
 
     @Synchronized
     private fun recordBlockEventSync(pkg: String, reasonCode: String, modeName: String?) {
+        val now = System.currentTimeMillis()
+        val recentDup = readableDatabase.rawQuery(
+            "SELECT ts,pkg,reason_code FROM block_events ORDER BY id DESC LIMIT 1",
+            null
+        ).use { c ->
+            c.moveToFirst() &&
+                (now - c.getLong(0)) in 0L until 15_000L &&
+                c.getString(1) == pkg.take(120) &&
+                c.getString(2) == reasonCode.take(64)
+        }
+        if (recentDup) return
+
         writableDatabase.transaction {
             insert(
                 "block_events",
                 null,
                 ContentValues().apply {
-                    put("ts", System.currentTimeMillis())
+                    put("ts", now)
                     put("pkg", pkg.take(120))
                     put("reason_code", reasonCode.take(64))
                     put("mode_name", modeName.orEmpty().take(60))
@@ -1956,6 +1969,18 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         )
     }
 
+    fun clearBlockEventsAsync() {
+        ioScope.launch {
+            synchronized(this@Store) {
+                writableDatabase.delete("block_events", null, null)
+                _snapshot.value = _snapshot.value.copy(
+                    blockEvents = emptyList(),
+                    revision = _snapshot.value.revision + 1
+                )
+            }
+        }
+    }
+
     fun setCustomOverlayMessageAsync(message: String) {
         prefs.edit { putString("custom_overlay_msg", message.trim().take(120)) }
         refreshSnapshotAsync()
@@ -1963,6 +1988,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
 
     fun setGentleBedtimeReminderAsync(enabled: Boolean) {
         prefs.edit { putBoolean("gentle_bedtime_reminder", enabled) }
+        FocusScheduler.scheduleBedtimeReminder(appContext, enabled)
         refreshSnapshotAsync()
     }
 

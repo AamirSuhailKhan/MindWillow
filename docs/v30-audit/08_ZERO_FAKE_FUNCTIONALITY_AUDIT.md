@@ -1,0 +1,26 @@
+# Zero-Fake-Functionality Audit & Execution Chain Verification (`08_ZERO_FAKE_FUNCTIONALITY_AUDIT.md`)
+
+**Standard Applied:** Every advertised feature & V2.4 addition traced through UI -> Handler -> Policy/Auth -> DB/Service -> Outcome -> Persistence -> Error/Recovery -> Tests.  
+**Result Summary:** Zero mock analytics, zero simulated payments, zero fabricated study resources remain. Every previously disconnected V2.4 field (`schema 6` preview, `colorHex` swatches, `study_preferences`, `session_templates`, `gentle_bedtime_reminder`, `source_rule_id` launch, `chapters.target_minutes`, `allowEmergency`, `block_events` dedup, `+15m` YT Kids pass) was audited and wired end-to-end.
+
+---
+
+## High-Risk V2.4 Feature Verification Table
+
+| Feature / File | Previous `61e1b68` Reality | Engineering Action Taken (`d9fa461..HEAD`) | Final Honest Classification |
+|---|---|---|---|
+| **Backup `schema = 6`** (`Store.kt`) | **BROKEN:** `previewLocalBackupJson()` checked `1..5`, breaking every V2.4 export | Fixed `schema in 1..6`, remapped `sourceRuleId` via URL/value across restore, exported `lastOpenedAt`, added assertion | `IMPLEMENTED_NOT_DEVICE_VERIFIED` *(Unit checked)* |
+| **Mode Swatch Picker `colorHex`** (`ModesScreen`, `Theme`) | **UI_ONLY / BROKEN:** Saved to SQLite but ignored at all 6 render sites | Added `customColorHex` tint mapping in `Theme.modeCardTint` & wired all 6 call sites | `IMPLEMENTED_NOT_DEVICE_VERIFIED` |
+| **Reusable `SessionTemplate`** (`ModesScreen`, `MainActivity`) | **BROKEN on switch:** Dropped `subject`/`intention`, failed strict switch, faked toast | Routed through full `onActivateMode(..., tplOverride)` -> `pendingStrictSwitch` / `pendingReplaceMode` -> real result notice | `IMPLEMENTED_NOT_DEVICE_VERIFIED` |
+| **`Gentle bedtime cue`** (`MoreScreen`, `FocusScheduler`) | **PARTIAL:** Only highlighted Sleep Mode in `ModesScreen` after 21:30 | Wired real daily `AlarmManager` 21:30 notification (`ACTION_BEDTIME_REMINDER`) + `BootReceiver` re-sync | `IMPLEMENTED_NOT_DEVICE_VERIFIED` |
+| **`StudyPreferences`** (`StudyLibrarySection`, `ModesScreen`) | **DATA_MODEL_ONLY (partially):** `school_level` & `learning_goal` never edited; `examTracks`/`subjects` never personalized recommendations | Wired `school_level` & `learning_goal` into Preferences UI + header banner; connected `preferredCategories` to `StudyCatalog.filterCurated` & `ModeRecommendationEngine` | `IMPLEMENTED_NOT_DEVICE_VERIFIED` |
+| **Lecture-Linked Tasks** (`PlanScreen`, `StudyLibrarySection`) | **PARTIAL:** Added task badge `"From Study Library"` with no way to open the lecture | Added clickable **`"Open lesson"`** button on linked tasks invoking `openYouTubeStudyItem` + `markYouTubeItemOpenedAsync` | `IMPLEMENTED_NOT_DEVICE_VERIFIED` |
+| **YouTube URL Imports** (`StudyLibrarySection`) | **BROKEN for playback match:** Video/playlist URL saved `"Video <id>"` with no title/channel match label | Added editable **display & match label** input on Add & Edit Note dialogs (`updateYouTubeItemMetaAsync` + `label`) | `IMPLEMENTED_NOT_DEVICE_VERIFIED` |
+| **`Chapters.targetMinutes` & Timetable** (`PlanScreen`, `ModeEngine`) | **PARTIAL:** Fixed `45m`, unused in generator, rows non-clickable | Added `30/45/60/90m` chips, weighted chapter minutes in `generateStudyTimetable`, added `"Focus"` launch button | `IMPLEMENTED_NOT_DEVICE_VERIFIED` |
+| **`block_events` Interceptions** (`FocusAccessibility`, `Store`, `StatsScreen`) | **PARTIAL:** Un-deduplicated bursts, ignored date range toggle, no clear button | Added 15s same-pkg/reason deduplication, decoupled from full `emitSnapshot()`, added range filter & `"Clear history"` button | `IMPLEMENTED_NOT_DEVICE_VERIFIED` |
+| **`ParentArea` YT Kids `+15m pass`** (`KidsAndParentScreen`) | **MISLEADING:** Offered chip & success toast while `ModePolicyEngine` skipped YT Kids | Removed fake chip on `YOUTUBE_KIDS_PKG` so UI matches strict policy | `IMPLEMENTED_NOT_DEVICE_VERIFIED` |
+| **`Shorts & Web` Legacy Switches** (`BlockScreen`, `ModeEngine`, `ShieldHealth`) | **MISLEADING:** Claimed `"Protection active"` while gated off without Plus | Enabled genuine local enforcement for user-toggled `legacyShortsEnabled` & `legacyDomains` (keeping free core promise) | `IMPLEMENTED_NOT_DEVICE_VERIFIED` |
+| **`KidsLearningActivity` Tiles** (`KidsAndParentScreen`) | **UI_ONLY (except breathing):** Non-breathing tiles showed static duration text | Added live per-activity countdown timers for Quiet Reading / Number Practice / Sketch & Create | `IMPLEMENTED_NOT_DEVICE_VERIFIED` |
+| **`OfflineKeylessYouTubeProvider`** (`StudyCatalog.kt`) | Explicitly disclosed keyless offline boundary (`isLiveApiConfigured = false`) | Preserved honest disclosure; zero fake results | `EXTERNAL_NOT_CONFIGURED` |
+| **`group_study` Mode** (`ModeEngine.kt`, `ModesScreen`) | Explicitly marked `"Preview (Future)"` (`futureScoped = true`) | Preserved preview lock; zero fake multiplayer bots | `INTENTIONALLY_DEFERRED` |
+| **Cloudflare / Play / AdMob Production** (`backend/`, `Monetization`) | Fail-closed until external owner setup (`API_URL`, Upload Keystore, `$25` Play) | Hid broken Subscribe button in `adfree` offline flavor; made `plus_desc` & `website/index.html` truthful | `EXTERNAL_NOT_CONFIGURED` |

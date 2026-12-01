@@ -84,6 +84,7 @@ import com.stillfocus.app.ui.components.SanctuaryPrimaryButton
 import com.stillfocus.app.ui.components.SanctuarySettingsRow
 import com.stillfocus.app.ui.components.ShieldSanctuaryHeroArt
 import com.stillfocus.app.ui.theme.LocalFocusExtras
+import com.stillfocus.core.CompatStatus
 import com.stillfocus.core.DomainCategory
 import com.stillfocus.core.MINUTE_MS
 import com.stillfocus.core.ModeCategory
@@ -93,6 +94,7 @@ import com.stillfocus.core.STANDALONE_BREAK_ID
 import com.stillfocus.core.Schedule
 import com.stillfocus.core.ShieldProtectionStage
 import com.stillfocus.core.ShieldStatusEvaluator
+import com.stillfocus.core.ThirdPartyCompatRegistry
 import com.stillfocus.core.normalizeDomainRule
 import com.stillfocus.core.supportedBrowserNames
 import java.time.DayOfWeek
@@ -665,6 +667,40 @@ fun BlockScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary
                     )
+                }
+            }
+            item {
+                BotanicalCard {
+                    Text(stringResource(R.string.compat_title), style = MaterialTheme.typography.titleMedium)
+                    ThirdPartyCompatRegistry.supportedTargets.forEach { target ->
+                        val statusLabel = when (target.status) {
+                            CompatStatus.VERIFIED -> stringResource(R.string.compat_verified)
+                            CompatStatus.LIMITED_COMPATIBILITY,
+                            CompatStatus.UNVERIFIED_VERSION -> stringResource(R.string.compat_limited)
+                            CompatStatus.UNSUPPORTED -> stringResource(R.string.compat_unsupported)
+                        }
+                        val statusColor = when (target.status) {
+                            CompatStatus.VERIFIED -> MaterialTheme.colorScheme.primary
+                            CompatStatus.LIMITED_COMPATIBILITY,
+                            CompatStatus.UNVERIFIED_VERSION -> MaterialTheme.colorScheme.tertiary
+                            CompatStatus.UNSUPPORTED -> MaterialTheme.colorScheme.error
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(target.appName, style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    text = target.supportedRestrictions.joinToString(" · "),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Text(statusLabel, style = MaterialTheme.typography.labelSmall, color = statusColor)
+                        }
+                    }
                 }
             }
         } else if (subTab == 2) {
