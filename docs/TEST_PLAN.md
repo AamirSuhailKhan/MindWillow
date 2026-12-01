@@ -10,7 +10,7 @@
 node --test backend\test\*.test.mjs
 ```
 
-Expected: `:core:test` (`42/42`), `:app:testAdfreeDebugUnitTest` (`18/18`), `:app:testMonetizedDebugUnitTest` (`18/18`), `node --test` (`10/10`), `0` Kotlin compiler warnings/errors, `0` Lint errors (`10` warnings: `8` dependency/Gradle advisories + `2` physical-edge `Gravity.LEFT/RIGHT` `RtlHardcoded` notices).
+Expected: `:core:test` (`46/46`), `:app:testAdfreeDebugUnitTest` (`18/18`), `:app:testMonetizedDebugUnitTest` (`18/18`), `node --test` (`10/10`), `0` Kotlin compiler warnings/errors, `0` Lint errors (`10` warnings: `8` dependency/Gradle advisories + `2` physical-edge `Gravity.LEFT/RIGHT` `RtlHardcoded` notices).
 
 ---
 

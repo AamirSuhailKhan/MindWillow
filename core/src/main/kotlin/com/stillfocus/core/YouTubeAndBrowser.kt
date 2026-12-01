@@ -12,12 +12,54 @@ enum class YouTubeRuleKind {
     PLAYLIST
 }
 
+enum class YouTubeIdentityConfidence {
+    VERIFIED_HANDLE_OR_CHANNEL_ID,
+    STRUCTURED_VIDEO_WITH_TITLE_HINT,
+    UNVERIFIED_ID_ONLY,
+    UNVERIFIED_DISPLAY_NAME
+}
+
 data class YouTubeStudyItem(
     val id: Long = 0L,
     val kind: YouTubeRuleKind,
     val value: String,
     val label: String
 )
+
+fun isSpecificVideoTitleHint(label: String, targetId: String = ""): Boolean {
+    val clean = label.trim()
+    if (clean.isEmpty()) return false
+    if (targetId.isNotBlank() && (
+            clean.equals("Video $targetId", ignoreCase = true) ||
+                clean.equals("Playlist $targetId", ignoreCase = true) ||
+                clean.equals(targetId, ignoreCase = true)
+            )
+    ) {
+        return false
+    }
+    val alnum = clean.filter { it.isLetterOrDigit() }
+    val words = clean.split(Regex("\\s+")).filter { it.length >= 2 }
+    return words.size >= 2 && alnum.length >= 6 || alnum.length >= 8
+}
+
+fun classifyYouTubeItemIdentity(item: YouTubeStudyItem): YouTubeIdentityConfidence = when (item.kind) {
+    YouTubeRuleKind.CHANNEL -> {
+        val v = item.value.trim().lowercase()
+        if (v.startsWith("@") || v.startsWith("channel/") || v.startsWith("c/") || v.startsWith("user/")) {
+            YouTubeIdentityConfidence.VERIFIED_HANDLE_OR_CHANNEL_ID
+        } else {
+            YouTubeIdentityConfidence.UNVERIFIED_DISPLAY_NAME
+        }
+    }
+    YouTubeRuleKind.VIDEO,
+    YouTubeRuleKind.PLAYLIST -> {
+        if (isSpecificVideoTitleHint(item.label, item.value)) {
+            YouTubeIdentityConfidence.STRUCTURED_VIDEO_WITH_TITLE_HINT
+        } else {
+            YouTubeIdentityConfidence.UNVERIFIED_ID_ONLY
+        }
+    }
+}
 
 data class CuratedStudyShortcut(
     val title: String,
@@ -251,10 +293,31 @@ object YouTubeAccessibilityRegistry {
         approvedItems: List<YouTubeStudyItem>,
         blockHomeAndRecs: Boolean,
         blockComments: Boolean
+    ): String? = evaluateYouTubeScreenStructured(
+        ids = ids,
+        rawScreenText = screenText,
+        channelMetaText = "",
+        titleMetaText = "",
+        approvedItems = approvedItems,
+        blockHomeAndRecs = blockHomeAndRecs,
+        blockComments = blockComments
+    )
+
+    fun evaluateYouTubeScreenStructured(
+        ids: Set<String>,
+        rawScreenText: String,
+        channelMetaText: String,
+        titleMetaText: String,
+        approvedItems: List<YouTubeStudyItem>,
+        blockHomeAndRecs: Boolean,
+        blockComments: Boolean
     ): String? {
         val simpleIds = ids.map { it.substringAfterLast('/') }.toSet()
         val state = classifyYouTubeScreen(ids)
-        val normalizedScreen = screenText.lowercase()
+        val hasSplitMeta = channelMetaText.isNotBlank() || titleMetaText.isNotBlank()
+        val normChannel = if (channelMetaText.isNotBlank()) channelMetaText.lowercase() else rawScreenText.lowercase()
+        val normTitle = if (titleMetaText.isNotBlank()) titleMetaText.lowercase() else rawScreenText.lowercase()
+        val normCombined = rawScreenText.lowercase()
 
         if (state == YouTubeScreenState.COMMENTS && blockComments) {
             return "youtube_comments_blocked"
@@ -265,13 +328,31 @@ object YouTubeAccessibilityRegistry {
         }
 
         if (state == YouTubeScreenState.WATCH_VIDEO || state == YouTubeScreenState.CHANNEL_OR_PLAYLIST) {
-            if (normalizedScreen.isNotBlank()) {
+            if (normCombined.isNotBlank() || hasSplitMeta) {
                 val matchesApproved = approvedItems.any { item ->
                     val rawVal = item.value.lowercase()
-                    val cleanHandle = rawVal.removePrefix("@").removePrefix("channel/").removePrefix("c/").removePrefix("user/")
-                    tokenMatches(rawVal, normalizedScreen) ||
-                        tokenMatches(cleanHandle, normalizedScreen) ||
-                        tokenMatches(item.label, normalizedScreen)
+                    when (item.kind) {
+                        YouTubeRuleKind.CHANNEL -> {
+                            val cleanHandle = rawVal.removePrefix("@")
+                                .removePrefix("channel/")
+                                .removePrefix("c/")
+                                .removePrefix("user/")
+                            // Handle/ID can match anywhere in structured header; display names & labels ONLY against channel fields
+                            val handleHit = (rawVal.startsWith("@") || rawVal.startsWith("channel/")) &&
+                                tokenMatches(rawVal, normCombined)
+                            val channelOwnerHit = tokenMatches(cleanHandle, normChannel) ||
+                                (item.label.trim().length >= 3 && tokenMatches(item.label, normChannel))
+                            handleHit || channelOwnerHit
+                        }
+                        YouTubeRuleKind.VIDEO,
+                        YouTubeRuleKind.PLAYLIST -> {
+                            // Never approve a creator's entire channel when only a single video/playlist was saved.
+                            val explicitIdHit = tokenMatches(rawVal, normCombined)
+                            val titleHintHit = isSpecificVideoTitleHint(item.label, item.value) &&
+                                tokenMatches(item.label, normTitle)
+                            explicitIdHit || titleHintHit
+                        }
+                    }
                 }
                 if (matchesApproved) {
                     return null

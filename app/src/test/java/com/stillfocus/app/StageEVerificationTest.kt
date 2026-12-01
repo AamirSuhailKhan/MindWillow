@@ -72,8 +72,29 @@ class StageEVerificationTest {
             "BootReceiver must handle MY_PACKAGE_REPLACED for alarm re-sync",
             xml.contains("android.intent.action.MY_PACKAGE_REPLACED")
         )
-        val storeText = resolveAppFile("src/main/java/com/stillfocus/app/Store.kt").readText(Charsets.UTF_8)
-        assertTrue("previewLocalBackupJson must accept schema 6", storeText.contains("if (schema !in 1..6) return@runCatching null"))
+        val realEncoded = com.stillfocus.core.LocalBackupCodec.encode(
+            com.stillfocus.core.LocalBackupCodec.ParsedBackup(
+                schema = 6,
+                exportedAt = 1_700_000_000_000L,
+                subjects = listOf("General"),
+                youtubeItems = emptyList(),
+                tasks = emptyList(),
+                chapters = emptyList(),
+                exams = emptyList(),
+                plans = emptyList(),
+                rules = emptyList(),
+                browserCategories = emptyList(),
+                modes = emptyList(),
+                history = emptyList(),
+                achievements = emptyList(),
+                studyPreferences = null,
+                sessionTemplates = null,
+                parentConfig = null,
+                preferences = null
+            )
+        )
+        val realPreview = com.stillfocus.core.LocalBackupCodec.preview(realEncoded)
+        assertEquals(6, realPreview?.schema)
     }
 
     @Test

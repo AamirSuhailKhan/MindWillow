@@ -1022,7 +1022,10 @@ fun ModesScreen(
                             issuedAtWallMs = stopIssuedAt,
                             unlockAtWallMs = unlockAt,
                             issuedAtElapsedMs = stopIssuedElapsed,
-                            unlockAtElapsedMs = unlockElapsed
+                            unlockAtElapsedMs = unlockElapsed,
+                            expectedAction = com.stillfocus.core.TransitionAction.FINISH_EARLY,
+                            bootCount = com.stillfocus.app.bootCount(context),
+                            nonce = java.util.UUID.randomUUID().toString()
                         )
                         confirmStop = false
                         store.finishActiveModeAsync(complete = false, strictExitProof = proof)
@@ -1071,7 +1074,10 @@ fun ModesScreen(
                             issuedAtWallMs = prompt.issuedAtWallMs,
                             unlockAtWallMs = prompt.unlockAtWallMs,
                             issuedAtElapsedMs = prompt.issuedAtElapsedMs,
-                            unlockAtElapsedMs = prompt.unlockAtElapsedMs
+                            unlockAtElapsedMs = prompt.unlockAtElapsedMs,
+                            expectedAction = com.stillfocus.core.TransitionAction.SWITCH_MODE,
+                            bootCount = com.stillfocus.app.bootCount(context),
+                            nonce = java.util.UUID.randomUUID().toString()
                         )
                         pendingStrictSwitch = null
                         onActivateMode(prompt.targetMode, true, proof, prompt.templateOverride)

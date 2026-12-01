@@ -579,7 +579,10 @@ fun FocusScreen(
                                 issuedAtWallMs = strictIssuedAt,
                                 unlockAtWallMs = unlockAt,
                                 issuedAtElapsedMs = strictIssuedElapsed,
-                                unlockAtElapsedMs = unlockElapsed
+                                unlockAtElapsedMs = unlockElapsed,
+                                expectedAction = com.stillfocus.core.TransitionAction.FINISH_EARLY,
+                                bootCount = com.stillfocus.app.bootCount(context),
+                                nonce = java.util.UUID.randomUUID().toString()
                             )
                         } else null
                         confirmStop = false

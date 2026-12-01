@@ -803,12 +803,14 @@ fun ParentAreaContent(
     }
 
     if (showTempPassPicker) {
+        val eligibleApps = remember(apps) { apps.filter { it.pkg != YOUTUBE_KIDS_PKG } }
         SearchableAppPickerDialog(
             title = stringResource(R.string.parent_grant_temp_pass),
-            apps = apps,
+            apps = eligibleApps,
             selectedPackages = emptySet(),
             singleSelect = true,
             onTogglePackage = { pkg ->
+                if (pkg == YOUTUBE_KIDS_PKG) return@SearchableAppPickerDialog
                 touchUnlock()
                 val label = appMap[pkg]?.label ?: pkg
                 store.grantParentExceptionAsync(pkg, 15)

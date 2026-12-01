@@ -1,7 +1,9 @@
 package com.stillfocus.app
 
+import com.stillfocus.core.LocalBackupCodec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Element
@@ -97,22 +99,37 @@ class Milestone7AppTest {
 
     @Test
     fun backupPreviewAndLocaleConstantsRemainWellFormed() {
-        val preview = BackupPreview(
-            schema = 6,
-            exportedAt = 1_700_000_000_000L,
-            subjectsCount = 4,
-            tasksCount = 8,
-            chaptersCount = 3,
-            examsCount = 2,
-            plansCount = 1,
-            customModesCount = 2,
-            rulesCount = 5,
-            youtubeRulesCount = 2,
-            historyCount = 10,
-            includesParentConfig = true
+        val sampleJson = LocalBackupCodec.encode(
+            LocalBackupCodec.ParsedBackup(
+                schema = 6,
+                exportedAt = 1_700_000_000_000L,
+                subjects = listOf("General", "Physics"),
+                youtubeItems = listOf(
+                    LocalBackupCodec.BackupYouTubeRecord("CHANNEL", "@khanacademy", "Khan Academy", "Physics", true, 123L, "Note")
+                ),
+                tasks = listOf(
+                    LocalBackupCodec.BackupTaskRecord("Revise Ch 1", false, "Physics", 1, 1L, "CHANNEL", "@khanacademy")
+                ),
+                chapters = emptyList(),
+                exams = emptyList(),
+                plans = emptyList(),
+                rules = emptyList(),
+                browserCategories = emptyList(),
+                modes = emptyList(),
+                history = emptyList(),
+                achievements = emptyList(),
+                studyPreferences = null,
+                sessionTemplates = null,
+                parentConfig = null,
+                preferences = null
+            )
         )
-        assertEquals(6, preview.schema)
-        assertTrue(preview.includesParentConfig)
+        val preview = LocalBackupCodec.preview(sampleJson)
+        assertNotNull(preview)
+        assertEquals(6, preview?.schema)
+        assertEquals(2, preview?.subjectsCount)
+        assertEquals(1, preview?.tasksCount)
+        assertEquals(1, preview?.youtubeRulesCount)
         assertFalse(BuildConfig.APPLICATION_ID.isBlank())
         assertEquals("com.stillfocus.app", BuildConfig.APPLICATION_ID)
     }

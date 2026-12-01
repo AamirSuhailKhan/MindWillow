@@ -150,7 +150,7 @@
     <string name="block_apps_empty">कोई मेल खाता ऐप नहीं मिला।</string>
     <string name="block_apps_loading">इंस्टॉल किए गए ऐप्स लोड हो रहे हैं…</string>
     <string name="selective_title">चयनित सामग्री · प्रयोगात्मक</string>
-    <string name="selective_desc">केवल उन्नत फ़ोकस सत्रों में सक्रिय। सामान्य अध्ययन वीडियो के लिए YouTube/Instagram को ऊपर अचयनित रखें।</string>
+    <string name="selective_desc">सुरक्षा सेवा सक्रिय होने पर चालू Shorts/Reels व डोमेन नियम स्थानीय रूप से लागू होते हैं। सामान्य अध्ययन वीडियो के लिए YouTube/Instagram को ऐप्स में अचयनित रखें।</string>
     <string name="selective_shorts">Reels और Shorts ब्लॉक करें</string>
     <string name="selective_domains_hint">डोमेन (जैसे reddit.com, x.com)</string>
     <string name="selective_save">डोमेन सहेजें</string>
@@ -871,12 +871,12 @@
     <string name="study_fav_toggle">पसंदीदा बदलें</string>
     <string name="study_opened_label">हाल ही में खोला गया</string>
 
-    <string name="kids_activities_title">ऑफ़लाइन सीखने की गतिविधियाँ</string>
-    <string name="kids_activity_breathing">शांत साँस अभ्यास</string>
-    <string name="kids_activity_reading">शांत पठन समय</string>
-    <string name="kids_activity_math">संख्या अभ्यास</string>
-    <string name="kids_activity_creative">चित्र व रचना</string>
-    <string name="kids_activity_mins_fmt">%1$d मिनट की गतिविधि</string>
+    <string name="kids_activities_title">ऑफ़लाइन निर्देशित गतिविधि टाइमर</string>
+    <string name="kids_activity_breathing">शांत साँस अभ्यास (निर्देशित)</string>
+    <string name="kids_activity_reading">शांत पठन टाइमर</string>
+    <string name="kids_activity_math">संख्या अभ्यास टाइमर</string>
+    <string name="kids_activity_creative">चित्र व रचना टाइमर</string>
+    <string name="kids_activity_mins_fmt">%1$d मिनट गतिविधि टाइमर</string>
     <string name="kids_breathing_in">धीरे साँस अंदर लें…</string>
     <string name="kids_breathing_hold">आराम से रोकें…</string>
     <string name="kids_breathing_out">धीरे साँस बाहर छोड़ें…</string>
@@ -909,4 +909,8 @@
     <string name="compat_verified">सत्यापित</string>
     <string name="compat_limited">लेआउट अनुमान</string>
     <string name="compat_unsupported">केवल पूरा ऐप</string>
+    <string name="study_id_verified">सत्यापित @हैंडल / चैनल ID</string>
+    <string name="study_id_title_hint">ऑफ़लाइन शीर्षक-संकेत मिलान</string>
+    <string name="study_id_unverified_warn">YouTube ऐप वीडियो/प्लेलिस्ट ID छिपाता है — सटीक शीर्षक संकेत जोड़ें या @चैनल स्वीकृत करें</string>
+    <string name="study_lesson_blocked_notice">किड्स मोड, शेड्यूल या सक्रिय मोड द्वारा YouTube रोके जाने के कारण अभी अध्ययन लिंक नहीं खोला जा सकता।</string>
 </resources>

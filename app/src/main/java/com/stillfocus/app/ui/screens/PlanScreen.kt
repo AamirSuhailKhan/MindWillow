@@ -364,8 +364,7 @@ fun PlanScreen(
                                             if (linkedItem != null) {
                                                 TextButton(
                                                     onClick = {
-                                                        store.markYouTubeItemOpenedAsync(linkedItem.id)
-                                                        openYouTubeStudyItem(context, linkedItem)
+                                                        launchApprovedYouTubeLesson(context, store, snap, linkedItem, onNotice)
                                                     },
                                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                                     modifier = Modifier.defaultMinSize(minHeight = 36.dp)

@@ -1,6 +1,6 @@
-# Complete Competitive Feature Matrix — 178 Scope Areas (86 Row-Level + 92 Grouped) (`03_COMPLETE_COMPETITIVE_FEATURE_MATRIX.md`)
+# Complete Competitive Feature Matrix — 86 Item Rows (`A–D`) + 102 Grouped Areas (`E–J`) (`03_COMPLETE_COMPETITIVE_FEATURE_MATRIX.md`)
 
-**Departments Covered:** A (Focus, 24 item rows) · B (App Blocking, 25 item rows) · C (Distraction Controls, 18 item rows) · D (Education & Planning, 19 item rows) · E–J (Wellbeing 15, Kids & Family 17, Social 14, Product Experience 22, Commercial 16, Engineering Quality 18 — synthesized as grouped assessments across 92 parameters; **86 row-level + 92 grouped = 178 total scope areas**).  
+**Departments Covered:** `86` individual item rows (`A=24`, `B=25`, `C=18`, `D=19`) + `102` grouped scope areas (`E=15`, `F=17`, `G=14`, `H=22`, `I=16`, `J=18`) = **188 total scope areas**.  
 **Honesty Constraint:** FocusUp items modified in V2.4 (`61e1b68..HEAD`) without physical device runs today remain `IMPLEMENTED_NOT_DEVICE_VERIFIED` (`UNVERIFIED` on hardware); Regain measurements requiring live phone trials are `UNKNOWN / PENDING HARDWARE`.
 
 ---
@@ -15,7 +15,7 @@
 | A04 | Short Breaks (5m) | Play (Free, Confirmed) | `FocusScreen`, auto/manual `STANDALONE_BREAK_ID` (**Verified V2.3**) | Comparable | Verified |
 | A05 | Long Breaks (15m+) | Play (Free, Confirmed) | `FocusScreen` `onStartLongBreak` (**Implemented V2.4**) | Comparable | Verify on device |
 | A06 | Custom Durations | Play (Free, Confirmed) | Slider + presets `5..720m` (**Verified V2.3**) | Comparable | Keep `1..720m` D1 parity |
-| A07 | Pause & Resume | Play (Free, Confirmed) | `Store.pauseOrResumeActiveModeLocked` (**Fixed reboot pause offset**) | FocusUp Advantage (Offline Clock) | Reboot pause test pending |
+| A07 | Pause & Resume | Play (Free, Public Listing) | `Store.pauseOrResumeActiveModeLocked` (**Fixed reboot pause offset**) | Comparable Locally · **Hardware Pending** | Reboot pause test pending |
 | A08 | Background Operation | Play (Confirmed) | `AlarmManager` + Foreground notification (**Verified V2.3**) | Comparable | Verified |
 | A09 | Screen-Off Operation | Play (Confirmed) | `ELAPSED_REALTIME_WAKEUP` + AudioFocus (**Verified V2.3**) | Comparable | Verified |
 | A10 | Reusable Session Templates | Play (Confirmed) | `StudyCatalog.defaultTemplates` + custom DB CRUD (**Fixed active-switch override drop**) | Comparable | Device QA pending |
@@ -39,7 +39,7 @@
 | ID | Feature | Regain Evidence | FocusUp Location & Status | Position | Gap / Action |
 |---|---|---|---|---|---|
 | B01 | Entire App Blocking | Play (Free/Pro, Confirmed) | `ModePolicyEngine.BLOCK_FULL` (**Verified V2.3**) | Comparable | Retest after flicker fixes |
-| B02 | Scheduled Blocking | Play (Free limited / Pro unlimited) | Unlimited `plans` + per-mode schedules (**Verified V2.3**) | **FocusUp Potential Advantage (Free)** | Reboot test pending |
+| B02 | Scheduled Blocking | Play (Free limited / Pro unlimited per public listing) | Unlimited `plans` + per-mode schedules (**Verified V2.3; reboot pending**) | **Differs in Pricing Tier (Untested Live Parity)** | Reboot test pending |
 | B03 | Immediate One-Tap Block | Play (Confirmed) | `Modes` -> Quick Start (`study`) (**Verified V2.3**) | Comparable | Verified |
 | B04 | Daily Time Limits | `UsageStatsManager` (Confirmed) | `ModeConfig.appLimitsMin` + legacy limits (**Verified V2.3**) | Comparable | Boundary tests |
 | B05 | Daily Opening Limits | Pro / Wellbeing parity (Inferred) | `ModeConfig.appLaunchLimits` (**Implemented; unverified live**) | Comparable | Live launch-cap stress test |
@@ -52,17 +52,17 @@
 | B12 | Emergency Exit Option | Emergency override (Inferred) | 60s per-package bypass (locked out in Kids & `allowEmergency=false`) (**Fixed `allowEmergency` policy**) | Comparable | Test emergency lock |
 | B13 | Commitment Strict Delay | Regain Pro Strict Lock | 10s monotonic `elapsedRealtime` delay + PIN Kids lock (**Fixed wall-clock bypass**) | Regain Stronger vs OS Uninstall | Honest copy (no irreversible lock claim) |
 | B14 | Protected Rule Edits | Pro Strict Lock | Strict/scheduled lock on Study Library edits (**Implemented V2.4**) | Comparable | Test live |
-| B15 | Temporary Caregiver Pass | FocusUp Kids unique (`15m` pass) | `ParentArea` `+15m pass` (**Fixed: hidden on `YOUTUBE_KIDS_PKG`**) | **FocusUp Advantage** | Live child test pending |
+| B15 | Temporary Caregiver Pass | FocusUp Kids unique (`15m` pass) | `ParentArea` `+15m pass` (**Closed both inline & `showTempPassPicker` routes for `YOUTUBE_KIDS_PKG`**) | **Architecture Differs (Dedicated Kids Feature)** | Live child test pending |
 | B16 | Mindful Pause Countdown | Pause intervention (Inferred) | 5s breathing pause (`MINDFUL_PAUSE`) + 5m pass (**Verified V2.3**) | Comparable | Verified |
 | B17 | Rapid Repeated Launches | Target <300ms zero flash | `HomeTransition` + coalescer (**Pending 20-launch test**) | **Pending Physical Benchmark** | Run 20x launch test |
 | B18 | Recent Apps / Overview | Accessibility transition | `TYPE_WINDOW_STATE_CHANGED` + `Keyguard` + `TYPE_SYSTEM` (**Fixed transient drop**) | Comparable | Device Recents stress test |
 | B19 | Deep Link Intents | Chrome/YT links | Intent launches caught by `TYPE_WINDOW_STATE_CHANGED` (**Verified V2.3**) | Comparable | Retest deep links |
 | B20 | Notification Launch Catch | App launches via notification | Window transition catch (**Unverified explicitly**) | Comparable | Test notification launch |
-| B21 | Split-Screen Pane Blocking | Unknown / Platform-dependent | Multi-pane `visiblePanes` + bounds-scoped overlay (**Fixed V3.0!**) | **FocusUp Potential Advantage** | Test split-screen on Android 16 |
+| B21 | Split-Screen Pane Blocking | Unknown / Platform-dependent | Multi-pane `MultiPaneOverlayPlanner` + `secondaryPaneSlots` for >1 simultaneous blocked pane & resize `updateViewLayout` (**Fixed V3.0 challenge!**) | **Implemented Locally (OEM Multi-Window Hardware Pending)** | Test split-screen & two-blocked-apps on Android 16 |
 | B22 | Freeform / Floating Windows | Desktop/OEM windows | Covered via `visiblePanes` `TYPE_APPLICATION` loop (**Implemented**) | Comparable | OEM XBoost/floating test |
 | B23 | Picture-in-Picture (PiP) | Unfocused overlay windows | Covered via `visiblePanes` iteration (**Implemented**) | Comparable | Test YouTube PiP |
-| B24 | OEM Fullscreen Game Exit | Standard Home action | `CATEGORY_HOME` launcher fallback for `FourPlayers` (**Verified V2.3**) | **FocusUp Verified Advantage** | Keep Infinix XBoost guard |
-| B25 | Service Health & Recovery | Battery & Accessibility prompts | 6-stage `ShieldStatusEvaluator` + sideload restricted guide (**Verified V2.3; fixed false Shorts claim**) | **FocusUp Verified Advantage** | Complete manual reboot test |
+| B24 | OEM Fullscreen Game Exit | Standard Home action | `CATEGORY_HOME` launcher fallback for `FourPlayers` (**Verified V2.3; Regain not benchmarked**) | **Verified Locally at V2.3 (`ec51501`)** | Keep Infinix XBoost guard |
+| B25 | Service Health & Recovery | Battery & Accessibility prompts | 6-stage `ShieldStatusEvaluator` + sideload restricted guide (**Verified V2.3; EN/HI `selective_desc` fixed**) | **Verified Locally at V2.3 (`ec51501`)** | Complete manual reboot test |
 
 ## Department C — Digital Distraction Controls (C01–C18)
 
@@ -79,11 +79,11 @@
 | C09 | Instagram Feed Restriction | Full IG / Reels | Full app block in Detox / Shield (**Verified V2.3**) | Comparable | Document sub-feed boundary |
 | C10 | Facebook Reels Block | Pro (Inferred) | Heuristic IDs + 1-tap full FB fallback (**Implemented**) | **Limited Compatibility** | Verify against installed FB |
 | C11 | Snapchat Spotlight Block | Reported in Play/Rewise (Inferred) | **Full-app block only** (`ThirdPartyCompatRegistry.UNSUPPORTED` for Spotlight) | **Regain Stronger (If Active)** | Honest compatibility card added |
-| C12 | Supported App Registry | Internal config | `ThirdPartyCompatRegistry.kt` + Shield badge (**Added V3.0!**) | **FocusUp Transparency Advantage** | Expand as versions tested |
+| C12 | Supported App Registry | Internal config (undisclosed) | `ThirdPartyCompatRegistry.kt` + Shield badge (**Added V3.0**) | **Transparent Local Status Registry** | Expand as versions tested |
 | C13 | Social Media Restrictions | Play (Free/Pro) | `Social Media Detox`, `Digital Minimalist`, limits (**Verified V2.3**) | Comparable | Verified |
 | C14 | Gaming Restrictions | Play (Confirmed) | `Gaming Detox`, `FourPlayers` fallback (**Verified V2.3**) | Comparable | Verified |
 | C15 | Website Domain Blocklist | Pro (Play, Confirmed) | `legacyDomains` + Mode `domains` (**Fixed idle legacy enforcement!**) | Comparable | Test live domain block |
-| C16 | Browser Allowlist Mode | Pro (Confirmed) | `BrowserSessionTracker` (`Chrome 158`, `Brave 1.100`) (**Verified V2.3**) | **FocusUp Verified Advantage** | Preserves hidden toolbar + 3-dot menu |
+| C16 | Browser Allowlist Mode | Pro (Public Play Listing) | `BrowserSessionTracker` (`Chrome 158`, `Brave 1.100` tested at `ec51501`; Regain untested live) | **Verified Locally at V2.3 · Free Tier** | Preserves hidden toolbar + 3-dot menu |
 | C17 | Adult / Unsafe Categories | Pro Adult Block (Play, Confirmed) | 5 free `DomainCategory` sets (`ADULT_UNSAFE`, etc.) (**Implemented**) | Comparable (Free in FocusUp!) | Live category verification |
 | C18 | Notification Blocker / Whitelist | **`NotificationListenerService`** (`Play`, Confirmed) | **Missing** (Auto-DND Focus policy only via `DndHelper`) | **Regain Stronger** | Plan optional `NotificationListenerService` for V3.1 |
 
@@ -97,13 +97,13 @@
 | D04 | Learning Goals & Level | Onboarding (`regain-legal`) | `school_level` + `learning_goal` UI fields wired (**Fixed V3.0!**) | Comparable | Verify UI persistence |
 | D05 | Study Task Planner | To-dos & tags (`regain-legal`) | `PlanScreen` Today checklist + priorities (**Verified V2.3**) | Comparable | Verified |
 | D06 | Subjects Manager | `regain-legal` (Confirmed) | `Plan -> Subjects & Schedules` (**Verified V2.3**) | Comparable | Verified |
-| D07 | Chapters Tracker | Syllabus checklist | `chapters` SQLite + `30/45/60/90m` target chips (**Fixed target display & weight!**) | **FocusUp Advantage** | Verified code |
+| D07 | Chapters Tracker | Syllabus checklist | `chapters` SQLite + `30/45/60/90m` target chips (**Target display & weight wired**) | **Unit Verified Locally · Hardware Pending** | Verified code |
 | D08 | Syllabus Completion | Progress checkboxes | Completed vs pending chapters (**Verified V2.3**) | Comparable | Verified |
-| D09 | Exam Countdown | Exam date profiles (Play, Confirmed) | Soft Honey `"Upcoming exam"` card (**Verified V2.3**) | Comparable | Verified |
+| D09 | Exam Countdown | Exam date profiles (Play, Public Listing) | Soft Honey `"Upcoming exam"` card (**Verified V2.3**) | Comparable | Verified |
 | D10 | Weekly Calendar Strip | Schedule planner (`Play`) | 7-day strip (`PlanScreen`) (**Verified V2.3**) | Comparable | Filters recurring plans cleanly |
-| D11 | Timetable Generator | Daily study plan | `generateStudyTimetable()` weighted by exam + **chapter minutes** + **"Focus" launch** (**Enhanced V3.0!**) | **FocusUp Advantage** | Test launch flow |
-| D12 | Recurring Study Schedules | Play (Pro unlimited) | `plans` table + `daysMask` (**Verified V2.3**) | Comparable | Free unlimited |
-| D13 | Lecture-Linked Tasks | Study workflows | `tasks.source_rule_id` + **`"Open lesson"` direct launcher** + backup ID remap (**Fixed V3.0!**) | **FocusUp Advantage** | Test roundtrip |
+| D11 | Timetable Generator | Daily study plan | `generateStudyTimetable()` weighted by exam + chapter minutes + `"Focus"` launch (**Unit Verified; Kids guard added**) | **Unit Verified Locally · Hardware Pending** | Test launch flow |
+| D12 | Recurring Study Schedules | Play (Pro unlimited) | `plans` table + `daysMask` (**Verified V2.3**) | Comparable (Free unlimited) | Free unlimited |
+| D13 | Lecture-Linked Tasks | Study workflows | `tasks.source_rule_id` + **`"Open lesson"` policy-gated launcher (`canLaunchYouTubeLesson`)** + backup ID remap | **Unit Verified Locally · Hardware Pending** | Test roundtrip |
 | D14 | Lecture Notes | Session/resource notes (`regain-legal`) | `youtube_study_rules.note` dialog + edit label (**Fixed V3.0!**) | Comparable | Device QA |
 | D15 | Saved Lessons | Saved library | `youtube_study_rules` + Favorite toggle (**Implemented V2.4**) | Comparable | Device QA |
 | D16 | Playlists Management | Playlist links | `YouTubeRuleKind.PLAYLIST` + custom match label (**Fixed V3.0**) | Comparable | Device QA |
@@ -111,21 +111,20 @@
 | D18 | Revision Scheduling | Daily revision fallback | `TimetableReasonType.DAILY_REVISION` (**Verified V2.3**) | Comparable | Verified |
 | D19 | Subject Focus Breakdown | Analytics by tags (`regain-legal`) | `FocusScreen` subject picker + `Insights` history (`subject`) (**Verified V2.3**) | Comparable | Aggregate pie/bar by subject nice in V3.1 |
 
-## Department E — Digital Wellbeing (E01–E15)
+## Department E — Digital Wellbeing (`E01–E15`, Grouped Summary — `15` Scoped Areas)
 
-- **E01–E07 (Screen Time, Usage Charts, 28d Heatmap, App Usage, Interceptions, Goal Rings):** Verified V2.3 for Focus/Screen Time/Heatmap/Goals; **Shield Interceptions** now has 15s deduplication + range filtering (`Today`/`7d`/`30d`) + `Clear history` button + `Dispatchers.IO` usage loading (`StatsScreen`). Still **no synthetic Focus Score / Brain Health / Time Saved hallucinations** (`zero-fake`).
-- **E08–E15 (Detox, Mindful, Sleep, Reading, Bedtime Cue):** All built-in modes live offline; **`Gentle bedtime cue`** now **actually schedules a 21:30 local reminder notification** (`FocusScheduler.scheduleBedtimeReminder` + `FocusAlarmReceiver.ACTION_BEDTIME_REMINDER` + `BootReceiver` re-sync!).
+- **E01–E07 (Screen Time, Usage Charts, 28d Heatmap, App Usage, Interceptions, Goal Rings):** Focus/Screen Time/Heatmap/Goals verified at `ec51501`; **Shield Interceptions** now uses **restriction-episode tracking** (`OverlayLifecycleController.shouldRecordRestrictionEpisode`, replacing blind 15s dedup so deliberate relaunches 1s apart are counted while notification-shade/volume popups and rotations are deduplicated) + range filtering (`Today`/`7d`/`30d`) + `"Clear history"` button + `Dispatchers.IO` usage loading (`StatsScreen`). Still zero synthetic Focus Score / Brain Health / Time Saved hallucinations.
+- **E08–E15 (Detox, Mindful, Sleep, Reading, Bedtime Cue):** All built-in modes live offline; **`Gentle bedtime cue`** schedules a 21:30 local reminder notification (`FocusScheduler.scheduleBedtimeReminder` + `FocusAlarmReceiver.ACTION_BEDTIME_REMINDER` + `BootReceiver` re-sync; pending live device verification).
 
-## Department F — Kids & Family (F01–F17)
+## Department F — Kids & Family (`F01–F17`, Grouped Summary — `17` Scoped Areas)
 
-- **F01–F17 (Kids Dashboard, Caregiver PIN Lockout, Recovery Rotation, Biometrics, App Caps, School/Bedtime, Family Link + YouTube Kids, Child Ads Isolation):** Strongest structural differentiation against Regain (`Regain` is student self-control without dedicated PIN/Kids Mode/YouTube Kids isolation). **Fixed in V3.0:** Removed broken `+15m pass` button on `YOUTUBE_KIDS_PKG`, fixed monotonic PIN lockout (`elapsedRealtime`), off-main-thread PBKDF2 + `clearPassword()`, clipboard `EXTRA_IS_SENSITIVE`, guided countdown timers on Kids offline learning tiles (`Calm Breathing`, `Quiet Reading`, `Number Practice`, `Sketch & Create`), and Hindi translation for `Kids Bedtime` / `School Schedule` overlays.
+- **F01–F17 (Kids Dashboard, Caregiver PIN Lockout, Recovery Rotation, Biometrics, App Caps, School/Bedtime, Family Link + YouTube Kids, Child Ads Isolation):** Dedicated offline Caregiver + Kids Mode flows (`Regain` targets adult/student self-control without dedicated PIN/Kids Mode per public listings). **Hardened in V3.0:** Removed BOTH `+15m pass` routes on `YOUTUBE_KIDS_PKG` (inline & `showTempPassPicker`), bounded `PinLockoutPolicy` + `KeystoreMutationGuard`, off-main-thread PBKDF2 + `clearPassword()`, clipboard `EXTRA_IS_SENSITIVE`, honest naming of Kids tiles as **`Offline guided activity timers`** (`Quiet Reading Timer`, `Number Practice Timer`, `Sketch & Create Timer` + `Calm Breathing`), and Hindi overlay mode localization (`Kids Bedtime` / `School Schedule`).
 
-## Department G — Social Productivity (G01–G14)
+## Department G — Social Productivity (`G01–G14`, Grouped Summary — `14` Scoped Areas)
 
 - **G01–G14 (Study Groups, Multiplayer Focus Rooms, Friends, Leaderboards, Weekly Leagues, Reactions, Nudges, Referrals):** **Regain Significantly Stronger.** FocusUp intentionally keeps `group_study` as `"Preview (Future)"` (`futureScoped = true`) without fake bots or unmoderated child-accessible rooms. Requires future Cloudflare Durable Objects/KV + moderation budget beyond `₹2,500`.
 
-## Department H, I, J — Product Experience, Commercial & Engineering Summary
-
-- **Design & Accessibility:** Original *Organic Sanctuary 2.0* (Warm Cream / Matcha / Honey / Lavender / Sky / Peach / Rose / Night Canopy), bundled `Plus Jakarta Sans` + `Inter`, 100% EN/HI (`736` strings + `29` plurals in both `values` and `values-hi`), `1.0x..2.0x` font scaling, Landscape `NavigationRail`, `48dp+` Floating Pill controls, TalkBack pane titles.
-- **Commercial:** `INR 0 / 2,500` spent; `adfree` hides non-functional Plus subscribe buttons unless `ADS_ENABLED` / `API_URL` configured; `monetized` adult `18+` UMP + `INR 15/mo` + 60m SSV ready behind external deployment gates.
-- **Engineering Quality:** `:core:test` `42/42`, `testAdfreeDebugUnitTest` `18/18`, `testMonetizedDebugUnitTest` `18/18`, Node backend `10/10`, `0` Kotlin compiler warnings/errors, `0` Lint errors (`10` warnings: `8` dependency/Gradle version advisories + `2` intentional physical-edge `Gravity.LEFT/RIGHT` `RtlHardcoded` notices), `0` `AD_ID`/`WorkManager`/`MobileAds` in `adfree` manifests or DEX, `SQLite v8`, backup `schema = 6` (`previewLocalBackupJson` + `export` -> `import` foreign-key remapping fixed!).
+## Department H, I, J — Product Experience, Commercial & Engineering Summary (`56` Grouped Areas: H `22` · I `16` · J `18`)
+- **Design & Accessibility (`H01–H22`):** *Organic Sanctuary 2.0*, bundled `Plus Jakarta Sans` + `Inter`, 100% EN/HI (`740` strings + `29` plurals in both `values` and `values-hi`), `1.0x..2.0x` font scaling, Landscape `NavigationRail`, `48dp+` Floating Pill controls, TalkBack pane titles. Owner visual/screenshot acceptance pending physical session.
+- **Commercial (`I01–I16`):** `INR 0 / 2,500` extra spent; `adfree` hides non-functional Plus subscribe buttons unless `ADS_ENABLED` / `API_URL` configured; `monetized` adult `18+` UMP + `INR 15/mo` + 60m SSV ready behind external deployment gates.
+- **Engineering Quality (`J01–J18`):** `:core:test` `46/46`, `testAdfreeDebugUnitTest` `18/18`, `testMonetizedDebugUnitTest` `18/18`, Node backend `10/10`, `0` Kotlin compiler warnings/errors, `0` Lint errors (`10` warnings: `8` Gradle/dependency advisories + `2` physical-edge `Gravity.LEFT/RIGHT` `RtlHardcoded` notices), `0` `AD_ID`/`WorkManager`/`MobileAds` in `adfree` manifests or DEX, `SQLite v8`, backup `schema = 6` verified end-to-end via shared `LocalBackupCodec` production code.

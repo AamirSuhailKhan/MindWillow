@@ -6,7 +6,7 @@ All Part 28 deliverables are indexed cleanly to **one authoritative issue matrix
 
 - **[01_REGAIN_REWISE_RESEARCH.md](01_REGAIN_REWISE_RESEARCH.md)** — Competitor identity (`ai.regainapp`, `ai.regainapp.focus`, `com.reewise.app`, iOS `id6476609951`), pricing, legal policies, and steelman strengths.
 - **[02_REGAIN_TECHNOLOGY_STACK_ANALYSIS.md](02_REGAIN_TECHNOLOGY_STACK_ANALYSIS.md)** — Classified technology evidence (`Kotlin/Compose/SQLite v8/Cloudflare` vs `Accessibility/Supabase/RevenueCat/FamilyControls/GRDB/Kingfisher/Factory`).
-- **[03_COMPLETE_COMPETITIVE_FEATURE_MATRIX.md](03_COMPLETE_COMPETITIVE_FEATURE_MATRIX.md)** — **178 parameters** across Departments A–J comparing Regain/Rewise vs FocusUp honestly.
+- **[03_COMPLETE_COMPETITIVE_FEATURE_MATRIX.md](03_COMPLETE_COMPETITIVE_FEATURE_MATRIX.md)** — **`86` individual item rows (`A–D`) + `102` grouped scope areas (`E–J`)** comparing Regain/Rewise vs FocusUp honestly.
 - **[04_COMPETITIVE_GAP_PRIORITIZATION.md](04_COMPETITIVE_GAP_PRIORITIZATION.md)** — Tier 1 (`P0/P1` implemented), Tier 2 (`V3.1` high-ROI gaps), and Tier 3 deferred scope.
 - **[08_ZERO_FAKE_FUNCTIONALITY_AUDIT.md](08_ZERO_FAKE_FUNCTIONALITY_AUDIT.md)** — Full execution-chain audit & elimination report for every broken/partial/misleading path found at `61e1b68`.
 - **[14_MASTER_ISSUE_TRACKER.md](14_MASTER_ISSUE_TRACKER.md)** — Authoritative tracker (`FU-301..FU-312` + preserved `Stage A–E` baseline).

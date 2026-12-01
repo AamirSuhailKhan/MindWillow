@@ -23,6 +23,7 @@ import com.stillfocus.core.CURRENT_MODE_PRESET_VERSION
 import com.stillfocus.core.DomainCategory
 import com.stillfocus.core.FocusClock
 import com.stillfocus.core.KidsPolicyConfig
+import com.stillfocus.core.LocalBackupCodec
 import com.stillfocus.core.MINUTE_MS
 import com.stillfocus.core.ModeCatalog
 import com.stillfocus.core.ModeCategory
@@ -48,6 +49,7 @@ import com.stillfocus.core.TransitionRequest
 import com.stillfocus.core.TransitionResult
 import com.stillfocus.core.UserAgeContext
 import com.stillfocus.core.YOUTUBE_KIDS_PKG
+import com.stillfocus.core.YOUTUBE_PKG
 import com.stillfocus.core.YouTubeRuleKind
 import com.stillfocus.core.YouTubeStudyItem
 import com.stillfocus.core.calculateStreak
@@ -60,7 +62,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import org.json.JSONArray
 import org.json.JSONObject
 import java.time.DayOfWeek
 import java.time.Instant
@@ -270,6 +271,32 @@ data class StoreSnapshot(
     }
 
     fun resolvedSessionId(): Long? = activeSessionId ?: active?.id ?: activeMode?.clock?.startWall
+
+    fun canLaunchYouTubeLesson(nowLocal: LocalDateTime = LocalDateTime.now()): Boolean {
+        val kids = parentConfig.toKidsPolicyConfig()
+        if (kids.kidsModeActive || kids.schoolSchedule?.active(nowLocal) == true || kids.bedtimeSchedule?.active(nowLocal) == true) {
+            return false
+        }
+        val activeObj = activeMode?.takeUnless { it.modeId == STANDALONE_BREAK_ID || isStandaloneSessionId(it.modeId) }
+            ?.let { am -> modes.firstOrNull { it.id == am.modeId } }
+        val schedModes = modes.filter { it.isScheduledActive(nowLocal) }
+        val restrictingModes = listOfNotNull(activeObj) + schedModes
+        if (restrictingModes.any { m ->
+                !m.youtubeStudyOnly && ((m.allowlistMode && YOUTUBE_PKG !in m.apps) || (!m.allowlistMode && YOUTUBE_PKG in m.apps))
+            }
+        ) {
+            return false
+        }
+        val ytRule = rules.firstOrNull { it.pkg == YOUTUBE_PKG }
+        val legacyEnforced = (activeMode != null && activeMode.modeId != STANDALONE_BREAK_ID) ||
+            active?.kind == "focus" ||
+            Store.isScheduleActive(plans, nowLocal)
+        if (legacyEnforced && restrictingModes.none { it.youtubeStudyOnly }) {
+            if (legacyAllowlistMode && ytRule?.blocked != true) return false
+            if (!legacyAllowlistMode && ytRule?.blocked == true) return false
+        }
+        return true
+    }
 }
 
 fun daysFromMask(mask: Int): Set<DayOfWeek> =
@@ -296,6 +323,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
     val todayUsage: StateFlow<List<AppUsageInfo>> = _todayUsage.asStateFlow()
 
     private val parentExceptionsByPkg = HashMap<String, Long>()
+    private val consumedStrictProofNonces = LinkedHashSet<String>()
     private var naturalFocusCounter = 0L
     private var lastNaturalFocusEventId = 0L
     private var lastNaturalFocusSubject: String? = null
@@ -988,6 +1016,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         activeModeState()
         val nowWall = System.currentTimeMillis()
         val nowElapsed = SystemClock.elapsedRealtime()
+        val boot = bootCount(appContext)
         val activeDesc = currentActiveSessionDescriptor()
         val decision = SessionTransitionPolicy.evaluate(
             TransitionRequest(
@@ -997,10 +1026,13 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                 replaceActiveConfirmed = replaceActiveConfirmed,
                 strictExitProof = strictExitProof,
                 nowWallMs = nowWall,
-                nowElapsedMs = nowElapsed
+                nowElapsedMs = nowElapsed,
+                nowBootCount = boot,
+                consumedProofNonces = consumedStrictProofNonces
             )
         )
         if (decision != TransitionResult.Allowed) return decision
+        markStrictProofConsumed(strictExitProof)
 
         if (activeDesc != null) {
             finishActiveModeLocked(complete = false, preserveAudio = true)
@@ -1009,7 +1041,6 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
             AppRuntimeState.isShieldTemporarilyPaused = false
         }
 
-        val boot = bootCount(appContext)
         val cleanSubject = subject.trim().ifBlank { "General" }.take(60)
         val cleanIntention = intention.trim().take(120)
         val sessionDurMs = if (stopwatchMode) 720 * MINUTE_MS else minutes * MINUTE_MS
@@ -1100,6 +1131,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         }
         val nowWall = System.currentTimeMillis()
         val nowElapsed = SystemClock.elapsedRealtime()
+        val boot = bootCount(appContext)
         val activeDesc = currentActiveSessionDescriptor()
         if (!complete && activeDesc != null) {
             val check = SessionTransitionPolicy.evaluate(
@@ -1109,10 +1141,13 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                     caregiverAuthenticated = caregiverAuthenticated,
                     strictExitProof = strictExitProof,
                     nowWallMs = nowWall,
-                    nowElapsedMs = nowElapsed
+                    nowElapsedMs = nowElapsed,
+                    nowBootCount = boot,
+                    consumedProofNonces = consumedStrictProofNonces
                 )
             )
             if (check != TransitionResult.Allowed) return check
+            markStrictProofConsumed(strictExitProof)
         }
         finishActiveModeLocked(complete)
         return TransitionResult.Allowed
@@ -1199,6 +1234,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         activeModeState()
         val nowWall = System.currentTimeMillis()
         val nowElapsed = SystemClock.elapsedRealtime()
+        val curBoot = bootCount(appContext)
         val activeDesc = currentActiveSessionDescriptor()
         val action = if (activeDesc != null) TransitionAction.SWITCH_MODE else TransitionAction.START_MODE
         val policyResult = SessionTransitionPolicy.evaluate(
@@ -1211,10 +1247,13 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                 strictExitProof = strictExitProof,
                 installedUserPackages = installedPackagesOverride,
                 nowWallMs = nowWall,
-                nowElapsedMs = nowElapsed
+                nowElapsedMs = nowElapsed,
+                nowBootCount = curBoot,
+                consumedProofNonces = consumedStrictProofNonces
             )
         )
         if (policyResult != TransitionResult.Allowed) return policyResult
+        markStrictProofConsumed(strictExitProof)
 
         val mode = rawMode.sanitizeForSave()
         if (activeDesc != null) {
@@ -1279,6 +1318,16 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         }
         emitSnapshot()
         return TransitionResult.Allowed
+    }
+
+    @Synchronized
+    private fun markStrictProofConsumed(proof: StrictExitProof?) {
+        val nonce = proof?.nonce?.trim().orEmpty()
+        if (nonce.isBlank()) return
+        if (consumedStrictProofNonces.size >= 64) {
+            consumedStrictProofNonces.firstOrNull()?.let { consumedStrictProofNonces.remove(it) }
+        }
+        consumedStrictProofNonces.add(nonce)
     }
 
     @Synchronized
@@ -1938,12 +1987,14 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
     @Synchronized
     private fun recordBlockEventSync(pkg: String, reasonCode: String, modeName: String?) {
         val now = System.currentTimeMillis()
+        // Short 600ms guard catches parallel Accessibility callbacks inside one transition;
+        // real episode deduplication lives in OverlayLifecycleController.shouldRecordRestrictionEpisode.
         val recentDup = readableDatabase.rawQuery(
             "SELECT ts,pkg,reason_code FROM block_events ORDER BY id DESC LIMIT 1",
             null
         ).use { c ->
             c.moveToFirst() &&
-                (now - c.getLong(0)) in 0L until 15_000L &&
+                (now - c.getLong(0)) in 0L until 600L &&
                 c.getString(1) == pkg.take(120) &&
                 c.getString(2) == reasonCode.take(64)
         }
@@ -2282,236 +2333,132 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         return result
     }
 
-    fun previewLocalBackupJson(jsonStr: String): BackupPreview? = runCatching {
-        if (jsonStr.length > 2_000_000) return@runCatching null
-        val root = JSONObject(jsonStr)
-        val schema = root.optInt("schema", 0)
-        if (schema !in 1..6) return@runCatching null
-        val modesArr = root.optJSONArray("modes")
-        var customCount = 0
-        if (modesArr != null) {
-            for (i in 0 until modesArr.length()) {
-                val id = modesArr.optJSONObject(i)?.optString("id").orEmpty()
-                if (id.startsWith("custom_")) customCount++
-            }
-        }
-        BackupPreview(
-            schema = schema,
-            exportedAt = root.optLong("exportedAt", 0L),
-            subjectsCount = root.optJSONArray("subjects")?.length() ?: 0,
-            tasksCount = root.optJSONArray("tasks")?.length() ?: 0,
-            chaptersCount = root.optJSONArray("chapters")?.length() ?: 0,
-            examsCount = root.optJSONArray("exams")?.length() ?: 0,
-            plansCount = root.optJSONArray("plans")?.length() ?: 0,
-            customModesCount = customCount,
-            rulesCount = root.optJSONArray("rules")?.length() ?: 0,
-            youtubeRulesCount = root.optJSONArray("youtubeItems")?.length() ?: 0,
-            historyCount = root.optJSONArray("history")?.length() ?: 0,
-            includesParentConfig = root.has("parentConfig")
+    fun previewLocalBackupJson(jsonStr: String): BackupPreview? {
+        val p = LocalBackupCodec.preview(jsonStr) ?: return null
+        return BackupPreview(
+            schema = p.schema,
+            exportedAt = p.exportedAt,
+            subjectsCount = p.subjectsCount,
+            tasksCount = p.tasksCount,
+            chaptersCount = p.chaptersCount,
+            examsCount = p.examsCount,
+            plansCount = p.plansCount,
+            customModesCount = p.customModesCount,
+            rulesCount = p.rulesCount,
+            youtubeRulesCount = p.youtubeRulesCount,
+            historyCount = p.historyCount,
+            includesParentConfig = p.includesParentConfig
         )
-    }.getOrNull()
+    }
 
     /**
      * Exports all non-secret user study, mode, history, achievement, category, and non-credential
-     * parent schedule/app settings in versioned Schema 5 JSON. Never exports PIN hashes, recovery
-     * codes, install bearer tokens, or Keystore keys.
+     * parent schedule/app settings via [LocalBackupCodec] (Schema 6). Never exports PIN hashes,
+     * recovery codes, install bearer tokens, or Keystore keys.
      */
     @Synchronized
     fun exportLocalBackupJson(): String {
         val snap = _snapshot.value
-        val root = JSONObject()
-        root.put("schema", 6)
-        root.put("exportedAt", System.currentTimeMillis())
-        root.put("subjects", JSONArray(snap.subjects))
         val ytById = snap.youtubeItems.associateBy { it.id }
-        root.put(
-            "tasks",
-            JSONArray().apply {
-                snap.tasks.forEach { t ->
-                    val linkedRule = ytById[t.sourceRuleId]
-                    put(
-                        JSONObject()
-                            .put("title", t.title)
-                            .put("done", t.done)
-                            .put("subject", t.subject)
-                            .put("priority", t.priority)
-                            .put("sourceRuleId", t.sourceRuleId)
-                            .put("sourceRuleKind", linkedRule?.kind?.name.orEmpty())
-                            .put("sourceRuleValue", linkedRule?.value.orEmpty())
-                    )
-                }
-            }
+        val payload = LocalBackupCodec.ParsedBackup(
+            schema = LocalBackupCodec.CURRENT_SCHEMA,
+            exportedAt = System.currentTimeMillis(),
+            subjects = snap.subjects,
+            youtubeItems = snap.youtubeItems.map { y ->
+                val meta = snap.studyItemMetas[y.id]
+                LocalBackupCodec.BackupYouTubeRecord(
+                    kind = y.kind.name,
+                    value = y.value,
+                    label = y.label,
+                    subjectTag = meta?.subjectTag ?: "General",
+                    favorite = meta?.favorite == true,
+                    lastOpenedAt = meta?.lastOpenedAtMs ?: 0L,
+                    note = meta?.note.orEmpty()
+                )
+            },
+            tasks = snap.tasks.map { t ->
+                val linkedRule = ytById[t.sourceRuleId]
+                LocalBackupCodec.BackupTaskRecord(
+                    title = t.title,
+                    done = t.done,
+                    subject = t.subject,
+                    priority = t.priority,
+                    sourceRuleId = t.sourceRuleId,
+                    sourceRuleKind = linkedRule?.kind?.name.orEmpty(),
+                    sourceRuleValue = linkedRule?.value.orEmpty()
+                )
+            },
+            chapters = snap.chapters.map { c ->
+                LocalBackupCodec.BackupChapterRecord(c.subject, c.title, c.completed, c.targetMinutes)
+            },
+            exams = snap.exams.map { e ->
+                LocalBackupCodec.BackupExamRecord(e.title, e.subject, e.examDate)
+            },
+            plans = snap.plans.map { p ->
+                LocalBackupCodec.BackupPlanRecord(p.start, p.end, p.days)
+            },
+            rules = snap.rules.map { r ->
+                LocalBackupCodec.BackupRuleRecord(r.pkg, r.limit, r.blocked, r.pause)
+            },
+            browserCategories = snap.enabledBrowserCategories.toList(),
+            modes = snap.modes,
+            history = snap.history.map { s ->
+                LocalBackupCodec.BackupSessionRecord(
+                    start = s.start,
+                    duration = s.duration,
+                    subject = s.subject,
+                    strict = s.strict,
+                    kind = s.kind,
+                    finished = s.finished ?: s.start,
+                    actual = s.actual,
+                    intention = s.intention
+                )
+            },
+            achievements = snap.unlockedAchievements.toList(),
+            studyPreferences = snap.studyPreferences,
+            sessionTemplates = snap.sessionTemplates,
+            parentConfig = LocalBackupCodec.BackupParentConfigRecord(
+                approvedApps = snap.parentConfig.approvedApps,
+                appLimitsMin = snap.parentConfig.appLimitsMin,
+                schoolStartMin = snap.parentConfig.schoolStartMin,
+                schoolEndMin = snap.parentConfig.schoolEndMin,
+                schoolDaysMask = snap.parentConfig.schoolDaysMask,
+                schoolEnabled = snap.parentConfig.schoolEnabled,
+                bedtimeStartMin = snap.parentConfig.bedtimeStartMin,
+                bedtimeEndMin = snap.parentConfig.bedtimeEndMin,
+                bedtimeDaysMask = snap.parentConfig.bedtimeDaysMask,
+                bedtimeEnabled = snap.parentConfig.bedtimeEnabled,
+                restrictBrowser = snap.parentConfig.restrictBrowser,
+                safeBrowsing = snap.parentConfig.safeBrowsing,
+                allowYouTubeKids = snap.parentConfig.allowYouTubeKids,
+                youtubeKidsGuidedDone = snap.parentConfig.youtubeKidsGuidedDone
+            ),
+            preferences = LocalBackupCodec.BackupPreferencesRecord(
+                hasGoal = true,
+                goal = snap.dailyGoalMin,
+                hasShorts = true,
+                shorts = snap.legacyShortsEnabled,
+                hasDomains = true,
+                domains = snap.legacyDomains.joinToString(","),
+                hasAllowlistMode = true,
+                allowlistMode = snap.legacyAllowlistMode,
+                hasYtBlockHome = true,
+                ytBlockHome = snap.ytBlockHome,
+                hasYtBlockComments = true,
+                ytBlockComments = snap.ytBlockComments,
+                hasFloatingTimer = true,
+                floatingTimer = snap.floatingTimerEnabled,
+                hasDndAuto = true,
+                dndAuto = snap.autoDndEnabled,
+                hasAppearanceMode = true,
+                appearanceMode = snap.appearanceMode.storageKey,
+                hasCustomOverlayMsg = true,
+                customOverlayMsg = snap.customOverlayMessage,
+                hasGentleBedtimeReminder = true,
+                gentleBedtimeReminder = snap.gentleBedtimeReminder
+            )
         )
-        root.put(
-            "chapters",
-            JSONArray().apply {
-                snap.chapters.forEach { c ->
-                    put(JSONObject().put("subject", c.subject).put("title", c.title).put("completed", c.completed).put("targetMinutes", c.targetMinutes))
-                }
-            }
-        )
-        root.put(
-            "exams",
-            JSONArray().apply {
-                snap.exams.forEach { e ->
-                    put(JSONObject().put("title", e.title).put("subject", e.subject).put("examDate", e.examDate))
-                }
-            }
-        )
-        root.put(
-            "plans",
-            JSONArray().apply {
-                snap.plans.forEach { p ->
-                    put(JSONObject().put("start", p.start).put("end", p.end).put("days", p.days))
-                }
-            }
-        )
-        root.put(
-            "modes",
-            JSONArray().apply {
-                snap.modes.filter { !it.futureScoped }.forEach { m ->
-                    put(
-                        JSONObject()
-                            .put("id", m.id)
-                            .put("templateKey", m.templateKey)
-                            .put("name", m.name)
-                            .put("iconKey", m.iconKey)
-                            .put("colorHex", m.colorHex)
-                            .put("category", m.category.name)
-                            .put("durationMin", m.durationMin)
-                            .put("allowlistMode", m.allowlistMode)
-                            .put("apps", JSONArray(m.apps.toList()))
-                            .put("appLimitsMin", JSONObject(intMapToJson(m.appLimitsMin)))
-                            .put("appLaunchLimits", JSONObject(intMapToJson(m.appLaunchLimits)))
-                            .put("blockShorts", m.blockShorts)
-                            .put("blockReels", m.blockReels)
-                            .put("blockUnsafeDomains", m.blockUnsafeDomains)
-                            .put("youtubeStudyOnly", m.youtubeStudyOnly)
-                            .put("browserAllowlistMode", m.browserAllowlistMode)
-                            .put("domains", JSONArray(m.domains.toList()))
-                            .put("strictMode", m.strictMode)
-                            .put("allowEmergency", m.allowEmergency)
-                            .put("allowPauseResume", m.allowPauseResume)
-                            .put("mindfulPauseApps", JSONArray(m.mindfulPauseApps.toList()))
-                            .put("dndSuggested", m.dndSuggested)
-                            .put("scheduleStartMin", m.scheduleStartMin)
-                            .put("scheduleEndMin", m.scheduleEndMin)
-                            .put("scheduleDays", maskFromDays(m.scheduleDays))
-                            .put("scheduleEnabled", m.scheduleEnabled)
-                            .put("favorite", m.favorite)
-                            .put("enabled", m.enabled)
-                    )
-                }
-            }
-        )
-        root.put(
-            "rules",
-            JSONArray().apply {
-                snap.rules.forEach { r ->
-                    put(JSONObject().put("pkg", r.pkg).put("limit", r.limit).put("blocked", r.blocked).put("pause", r.pause))
-                }
-            }
-        )
-        root.put("browserCategories", JSONArray(snap.enabledBrowserCategories.map { it.name }))
-        root.put(
-            "youtubeItems",
-            JSONArray().apply {
-                snap.youtubeItems.forEach { y ->
-                    val meta = snap.studyItemMetas[y.id]
-                    put(
-                        JSONObject()
-                            .put("kind", y.kind.name)
-                            .put("value", y.value)
-                            .put("label", y.label)
-                            .put("subjectTag", meta?.subjectTag ?: "General")
-                            .put("favorite", meta?.favorite == true)
-                            .put("lastOpenedAt", meta?.lastOpenedAtMs ?: 0L)
-                            .put("note", meta?.note.orEmpty())
-                    )
-                }
-            }
-        )
-        root.put(
-            "history",
-            JSONArray().apply {
-                snap.history.forEach { s ->
-                    put(
-                        JSONObject()
-                            .put("start", s.start)
-                            .put("duration", s.duration)
-                            .put("subject", s.subject)
-                            .put("strict", s.strict)
-                            .put("kind", s.kind)
-                            .put("finished", s.finished ?: s.start)
-                            .put("actual", s.actual)
-                            .put("intention", s.intention)
-                    )
-                }
-            }
-        )
-        root.put("achievements", JSONArray(snap.unlockedAchievements.toList()))
-        root.put(
-            "parentConfig",
-            JSONObject()
-                .put("approvedApps", JSONArray(snap.parentConfig.approvedApps.toList()))
-                .put("appLimitsMin", JSONObject(intMapToJson(snap.parentConfig.appLimitsMin)))
-                .put("schoolStartMin", snap.parentConfig.schoolStartMin)
-                .put("schoolEndMin", snap.parentConfig.schoolEndMin)
-                .put("schoolDaysMask", snap.parentConfig.schoolDaysMask)
-                .put("schoolEnabled", snap.parentConfig.schoolEnabled)
-                .put("bedtimeStartMin", snap.parentConfig.bedtimeStartMin)
-                .put("bedtimeEndMin", snap.parentConfig.bedtimeEndMin)
-                .put("bedtimeDaysMask", snap.parentConfig.bedtimeDaysMask)
-                .put("bedtimeEnabled", snap.parentConfig.bedtimeEnabled)
-                .put("restrictBrowser", snap.parentConfig.restrictBrowser)
-                .put("safeBrowsing", snap.parentConfig.safeBrowsing)
-                .put("allowYouTubeKids", snap.parentConfig.allowYouTubeKids)
-                .put("youtubeKidsGuidedDone", snap.parentConfig.youtubeKidsGuidedDone)
-        )
-        root.put(
-            "preferences",
-            JSONObject()
-                .put("goal", snap.dailyGoalMin)
-                .put("shorts", snap.legacyShortsEnabled)
-                .put("domains", snap.legacyDomains.joinToString(","))
-                .put("allowlist_mode", snap.legacyAllowlistMode)
-                .put("yt_block_home", snap.ytBlockHome)
-                .put("yt_block_comments", snap.ytBlockComments)
-                .put("floating_timer", snap.floatingTimerEnabled)
-                .put("dnd_auto", snap.autoDndEnabled)
-                .put("appearance_mode", snap.appearanceMode.storageKey)
-                .put("custom_overlay_msg", snap.customOverlayMessage)
-                .put("gentle_bedtime_reminder", snap.gentleBedtimeReminder)
-        )
-        root.put(
-            "studyPreferences",
-            JSONObject()
-                .put("schoolLevel", snap.studyPreferences.schoolLevel)
-                .put("examTracks", JSONArray(snap.studyPreferences.examTracks.map { it.name }))
-                .put("subjects", JSONArray(snap.studyPreferences.subjects.map { it.name }))
-                .put("preferredLanguage", snap.studyPreferences.preferredLanguage)
-                .put("learningGoal", snap.studyPreferences.learningGoal)
-                .put("setupDone", snap.studyPreferences.setupDone)
-        )
-        root.put(
-            "sessionTemplates",
-            JSONArray().apply {
-                snap.sessionTemplates.forEach { t ->
-                    put(
-                        JSONObject()
-                            .put("id", t.id)
-                            .put("name", t.name)
-                            .put("modeId", t.modeId)
-                            .put("durationMin", t.durationMin)
-                            .put("kind", t.kind)
-                            .put("subject", t.subject)
-                            .put("strict", t.strict)
-                            .put("intention", t.intention)
-                    )
-                }
-            }
-        )
-        return root.toString(2)
+        return LocalBackupCodec.encode(payload)
     }
 
     @Synchronized
@@ -2520,16 +2467,14 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         importMode: BackupImportMode = BackupImportMode.MERGE,
         applyParentConfig: Boolean = false
     ): Boolean = runCatching {
-        if (jsonStr.length > 2_000_000) return@runCatching false
-        val root = JSONObject(jsonStr)
-        val schema = root.optInt("schema", 0)
-        if (schema !in 1..6) return@runCatching false
+        val parsed = LocalBackupCodec.parse(jsonStr) ?: return@runCatching false
 
         writableDatabase.transaction {
             if (importMode == BackupImportMode.REPLACE) {
-                listOf("tasks", "chapters", "exams", "plans", "rules", "mode_preset_state", "youtube_study_rules", "browser_categories", "unlocked_achievements", "session_templates").forEach {
+                listOf("subjects", "tasks", "chapters", "exams", "plans", "rules", "mode_preset_state", "youtube_study_rules", "browser_categories", "unlocked_achievements", "session_templates").forEach {
                     delete(it, null, null)
                 }
+                execSQL("INSERT OR IGNORE INTO subjects VALUES ('General')")
                 delete("sessions", "finished IS NOT NULL", null)
                 delete("modes", "id LIKE 'custom_%'", null)
                 execSQL("UPDATE study_preferences SET school_level='', exams_csv='', subjects_csv='', preferred_lang='en', learning_goal='', setup_done=0 WHERE id=1")
@@ -2539,29 +2484,21 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
             fun existsRow(sql: String, args: Array<String>): Boolean =
                 rawQuery(sql, args).use { it.moveToFirst() }
 
-            root.optJSONArray("subjects")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val s = arr.optString(i).trim().take(60)
-                    if (s.isNotBlank()) insertWithOnConflict("subjects", null, ContentValues().apply { put("name", s) }, SQLiteDatabase.CONFLICT_IGNORE)
-                }
+            parsed.subjects.forEach { s ->
+                insertWithOnConflict("subjects", null, ContentValues().apply { put("name", s) }, SQLiteDatabase.CONFLICT_IGNORE)
             }
-            root.optJSONArray("youtubeItems")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
-                    val kind = o.optString("kind", "CHANNEL").trim()
-                    val value = o.optString("value").trim().take(120)
-                    if (value.isNotBlank() && !existsRow("SELECT 1 FROM youtube_study_rules WHERE kind=? AND value=? LIMIT 1", arrayOf(kind, value))) {
-                        insert("youtube_study_rules", null, ContentValues().apply {
-                            put("kind", kind)
-                            put("value", value)
-                            put("label", o.optString("label", value).take(80))
-                            put("created_at", System.currentTimeMillis())
-                            put("subject_tag", o.optString("subjectTag", "General").take(60))
-                            put("favorite", if (o.optBoolean("favorite", false)) 1 else 0)
-                            put("last_opened_at", o.optLong("lastOpenedAt", 0L).coerceAtLeast(0L))
-                            put("note", o.optString("note", "").take(500))
-                        })
-                    }
+            parsed.youtubeItems.forEach { item ->
+                if (!existsRow("SELECT 1 FROM youtube_study_rules WHERE kind=? AND value=? LIMIT 1", arrayOf(item.kind, item.value))) {
+                    insert("youtube_study_rules", null, ContentValues().apply {
+                        put("kind", item.kind)
+                        put("value", item.value)
+                        put("label", item.label)
+                        put("created_at", System.currentTimeMillis())
+                        put("subject_tag", item.subjectTag)
+                        put("favorite", if (item.favorite) 1 else 0)
+                        put("last_opened_at", item.lastOpenedAt)
+                        put("note", item.note)
+                    })
                 }
             }
             val importedYtIdByKey = HashMap<Pair<String, String>, Long>()
@@ -2570,299 +2507,182 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                     importedYtIdByKey[c.getString(1) to c.getString(2)] = c.getLong(0)
                 }
             }
-            root.optJSONArray("tasks")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
-                    val title = o.optString("title").trim().take(150)
-                    val subj = o.optString("subject", "General").trim().ifBlank { "General" }.take(60)
-                    if (title.isNotBlank() && !existsRow("SELECT 1 FROM tasks WHERE title=? AND subject=? LIMIT 1", arrayOf(title, subj))) {
-                        val ruleKind = o.optString("sourceRuleKind", "").trim()
-                        val ruleValue = o.optString("sourceRuleValue", "").trim()
-                        val mappedRuleId = if (ruleKind.isNotBlank() && ruleValue.isNotBlank()) {
-                            importedYtIdByKey[ruleKind to ruleValue] ?: 0L
-                        } else {
-                            o.optLong("sourceRuleId", 0L).coerceAtLeast(0L)
-                        }
-                        insert("tasks", null, ContentValues().apply {
-                            put("title", title)
-                            put("done", if (o.optBoolean("done")) 1 else 0)
-                            put("subject", subj)
-                            put("priority", o.optInt("priority", 1).coerceIn(0, 2))
-                            put("source_rule_id", mappedRuleId)
-                        })
+            parsed.tasks.forEach { t ->
+                if (!existsRow("SELECT 1 FROM tasks WHERE title=? AND subject=? LIMIT 1", arrayOf(t.title, t.subject))) {
+                    val mappedRuleId = LocalBackupCodec.resolveTaskRuleId(t, importedYtIdByKey)
+                    insert("tasks", null, ContentValues().apply {
+                        put("title", t.title)
+                        put("done", if (t.done) 1 else 0)
+                        put("subject", t.subject)
+                        put("priority", t.priority)
+                        put("source_rule_id", mappedRuleId)
+                    })
+                }
+            }
+            parsed.chapters.forEach { c ->
+                if (!existsRow("SELECT 1 FROM chapters WHERE title=? AND subject=? LIMIT 1", arrayOf(c.title, c.subject))) {
+                    insert("chapters", null, ContentValues().apply {
+                        put("subject", c.subject)
+                        put("title", c.title)
+                        put("completed", if (c.completed) 1 else 0)
+                        put("target_minutes", c.targetMinutes)
+                    })
+                }
+            }
+            parsed.exams.forEach { e ->
+                if (runCatching { LocalDate.parse(e.examDate) }.isSuccess &&
+                    !existsRow("SELECT 1 FROM exams WHERE title=? AND subject=? AND exam_date=? LIMIT 1", arrayOf(e.title, e.subject, e.examDate))
+                ) {
+                    insert("exams", null, ContentValues().apply {
+                        put("title", e.title)
+                        put("subject", e.subject)
+                        put("exam_date", e.examDate)
+                    })
+                }
+            }
+            parsed.plans.forEach { p ->
+                if (!existsRow("SELECT 1 FROM plans WHERE start=? AND end=? AND days=? LIMIT 1", arrayOf(p.start.toString(), p.end.toString(), p.days.toString()))) {
+                    insert("plans", null, ContentValues().apply {
+                        put("start", p.start)
+                        put("end", p.end)
+                        put("days", p.days)
+                    })
+                }
+            }
+            parsed.rules.forEach { r ->
+                insertWithOnConflict("rules", null, ContentValues().apply {
+                    put("pkg", r.pkg)
+                    put("lim", r.limit)
+                    put("blocked", if (r.blocked) 1 else 0)
+                    put("pause", if (r.pause) 1 else 0)
+                }, SQLiteDatabase.CONFLICT_REPLACE)
+            }
+            parsed.browserCategories.forEach { cat ->
+                insertWithOnConflict("browser_categories", null, ContentValues().apply {
+                    put("category", cat.name)
+                    put("enabled", 1)
+                }, SQLiteDatabase.CONFLICT_REPLACE)
+            }
+            val defaultsById = ModeCatalog.defaultModes().associateBy { it.id }
+            parsed.modes.forEach { rawMode ->
+                val mode = rawMode.copy(
+                    scheduleEnabled = rawMode.scheduleEnabled && importMode == BackupImportMode.REPLACE
+                ).sanitizeForSave()
+                insertWithOnConflict("modes", null, modeToValues(mode), SQLiteDatabase.CONFLICT_REPLACE)
+                if (!mode.id.startsWith("custom_")) {
+                    defaultsById[mode.id]?.let { def ->
+                        val migratedState = PresetSyncEngine.deriveStateForLegacyMigration(mode, def)
+                        insertWithOnConflict(
+                            "mode_preset_state",
+                            null,
+                            presetStateToValues(migratedState),
+                            SQLiteDatabase.CONFLICT_IGNORE
+                        )
                     }
                 }
             }
-            root.optJSONArray("chapters")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
-                    val title = o.optString("title").trim().take(100)
-                    val subj = o.optString("subject", "General").trim().ifBlank { "General" }.take(60)
-                    if (title.isNotBlank() && !existsRow("SELECT 1 FROM chapters WHERE title=? AND subject=? LIMIT 1", arrayOf(title, subj))) {
-                        insert("chapters", null, ContentValues().apply {
-                            put("subject", subj)
-                            put("title", title)
-                            put("completed", if (o.optBoolean("completed")) 1 else 0)
-                            put("target_minutes", o.optInt("targetMinutes", 45).coerceIn(10, 300))
-                        })
-                    }
+            parsed.history.forEach { h ->
+                if (!existsRow("SELECT 1 FROM sessions WHERE start=? AND duration=? AND kind=? LIMIT 1", arrayOf(h.start.toString(), h.duration.toString(), h.kind))) {
+                    insert("sessions", null, ContentValues().apply {
+                        put("start", h.start)
+                        put("elapsed", 0L)
+                        put("duration", h.duration)
+                        put("boot", -1)
+                        put("subject", h.subject)
+                        put("strict", if (h.strict) 1 else 0)
+                        put("premium", 0)
+                        put("kind", h.kind)
+                        put("finished", h.finished)
+                        put("actual", h.actual)
+                        put("intention", h.intention)
+                    })
                 }
             }
-            root.optJSONArray("exams")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
-                    val title = o.optString("title").trim().take(80)
-                    val subj = o.optString("subject", "General").trim().ifBlank { "General" }.take(60)
-                    val date = o.optString("examDate")
-                    if (title.isNotBlank() && runCatching { LocalDate.parse(date) }.isSuccess &&
-                        !existsRow("SELECT 1 FROM exams WHERE title=? AND subject=? AND exam_date=? LIMIT 1", arrayOf(title, subj, date))
-                    ) {
-                        insert("exams", null, ContentValues().apply {
-                            put("title", title)
-                            put("subject", subj)
-                            put("exam_date", date)
-                        })
-                    }
-                }
+            val now = System.currentTimeMillis()
+            parsed.achievements.forEach { id ->
+                insertWithOnConflict("unlocked_achievements", null, ContentValues().apply {
+                    put("id", id)
+                    put("unlocked_at", now)
+                }, SQLiteDatabase.CONFLICT_IGNORE)
             }
-            root.optJSONArray("plans")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
-                    val start = o.optInt("start", -1)
-                    val end = o.optInt("end", -1)
-                    val days = o.optInt("days", 0)
-                    if (start in 0..1439 && end in 0..1439 && start != end && days in 1..127 &&
-                        !existsRow("SELECT 1 FROM plans WHERE start=? AND end=? AND days=? LIMIT 1", arrayOf(start.toString(), end.toString(), days.toString()))
-                    ) {
-                        insert("plans", null, ContentValues().apply {
-                            put("start", start)
-                            put("end", end)
-                            put("days", days)
-                        })
-                    }
-                }
-            }
-            root.optJSONArray("rules")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
-                    val pkg = o.optString("pkg").trim()
-                    if (pkg.isNotBlank()) {
-                        insertWithOnConflict("rules", null, ContentValues().apply {
-                            put("pkg", pkg)
-                            put("lim", o.optInt("limit", 0).coerceIn(0, 1440))
-                            put("blocked", if (o.optBoolean("blocked", true)) 1 else 0)
-                            put("pause", if (o.optBoolean("pause", false)) 1 else 0)
-                        }, SQLiteDatabase.CONFLICT_REPLACE)
-                    }
-                }
-            }
-            root.optJSONArray("browserCategories")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val name = arr.optString(i).trim()
-                    if (runCatching { DomainCategory.valueOf(name) }.isSuccess) {
-                        insertWithOnConflict("browser_categories", null, ContentValues().apply {
-                            put("category", name)
-                            put("enabled", 1)
-                        }, SQLiteDatabase.CONFLICT_REPLACE)
-                    }
-                }
-            }
-            root.optJSONArray("modes")?.let { arr ->
-                val defaultsById = ModeCatalog.defaultModes().associateBy { it.id }
-                fun jsonToSet(ja: JSONArray?): Set<String> = buildSet {
-                    if (ja != null) for (j in 0 until ja.length()) ja.optString(j).trim().takeIf { it.isNotBlank() }?.let { add(it) }
-                }
-                for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
-                    val id = o.optString("id").trim()
-                    if (id.isBlank() || id == "group_study" || id == "kids") continue
-                    val mode = ModeConfig(
-                        id = id,
-                        templateKey = o.optString("templateKey", "custom"),
-                        name = o.optString("name", "Custom Mode").trim().ifBlank { "Custom Mode" }.take(40),
-                        iconKey = o.optString("iconKey", "tune"),
-                        colorHex = o.optString("colorHex", "#1E5641"),
-                        category = runCatching { ModeCategory.valueOf(o.optString("category")) }.getOrDefault(ModeCategory.CUSTOM),
-                        durationMin = o.optInt("durationMin", 25).coerceIn(1, 720),
-                        allowlistMode = o.optBoolean("allowlistMode", false),
-                        apps = jsonToSet(o.optJSONArray("apps")),
-                        appLimitsMin = jsonToIntMap(o.optJSONObject("appLimitsMin")?.toString()),
-                        appLaunchLimits = jsonToIntMap(o.optJSONObject("appLaunchLimits")?.toString()),
-                        blockShorts = o.optBoolean("blockShorts", false),
-                        blockReels = o.optBoolean("blockReels", false),
-                        blockUnsafeDomains = o.optBoolean("blockUnsafeDomains", false),
-                        youtubeStudyOnly = o.optBoolean("youtubeStudyOnly", false),
-                        browserAllowlistMode = o.optBoolean("browserAllowlistMode", false),
-                        domains = jsonToSet(o.optJSONArray("domains")),
-                        strictMode = o.optBoolean("strictMode", false),
-                        allowEmergency = o.optBoolean("allowEmergency", true),
-                        allowPauseResume = o.optBoolean("allowPauseResume", true),
-                        mindfulPauseApps = jsonToSet(o.optJSONArray("mindfulPauseApps")),
-                        dndSuggested = o.optBoolean("dndSuggested", false),
-                        scheduleStartMin = o.optInt("scheduleStartMin", 0).coerceIn(0, 1439),
-                        scheduleEndMin = o.optInt("scheduleEndMin", 0).coerceIn(0, 1439),
-                        scheduleDays = daysFromMask(o.optInt("scheduleDays", 0)),
-                        scheduleEnabled = o.optBoolean("scheduleEnabled", false) && importMode == BackupImportMode.REPLACE,
-                        favorite = o.optBoolean("favorite", false),
-                        enabled = o.optBoolean("enabled", true)
-                    ).sanitizeForSave()
-                    insertWithOnConflict("modes", null, modeToValues(mode), SQLiteDatabase.CONFLICT_REPLACE)
-                    if (!mode.id.startsWith("custom_")) {
-                        defaultsById[mode.id]?.let { def ->
-                            val migratedState = PresetSyncEngine.deriveStateForLegacyMigration(mode, def)
-                            insertWithOnConflict(
-                                "mode_preset_state",
-                                null,
-                                presetStateToValues(migratedState),
-                                SQLiteDatabase.CONFLICT_IGNORE
-                            )
-                        }
-                    }
-                }
-            }
-            root.optJSONArray("history")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
-                    val start = o.optLong("start", 0L)
-                    val duration = o.optLong("duration", 0L)
-                    val kind = o.optString("kind", "focus")
-                    if (start > 0L && duration > 0L &&
-                        !existsRow("SELECT 1 FROM sessions WHERE start=? AND duration=? AND kind=? LIMIT 1", arrayOf(start.toString(), duration.toString(), kind))
-                    ) {
-                        insert("sessions", null, ContentValues().apply {
-                            put("start", start)
-                            put("elapsed", 0L)
-                            put("duration", duration)
-                            put("boot", -1)
-                            put("subject", o.optString("subject", "General").take(60))
-                            put("strict", if (o.optBoolean("strict")) 1 else 0)
-                            put("premium", 0)
-                            put("kind", kind)
-                            put("finished", o.optLong("finished", start))
-                            put("actual", o.optLong("actual", 0L).coerceAtLeast(0L))
-                            put("intention", o.optString("intention", "").take(120))
-                        })
-                    }
-                }
-            }
-            root.optJSONArray("achievements")?.let { arr ->
-                val now = System.currentTimeMillis()
-                for (i in 0 until arr.length()) {
-                    val id = arr.optString(i).trim()
-                    if (id.isNotBlank()) {
-                        insertWithOnConflict("unlocked_achievements", null, ContentValues().apply {
-                            put("id", id)
-                            put("unlocked_at", now)
-                        }, SQLiteDatabase.CONFLICT_IGNORE)
-                    }
-                }
-            }
-            root.optJSONObject("studyPreferences")?.let { sp ->
-                fun jsonToCats(ja: JSONArray?): String = buildList {
-                    if (ja != null) {
-                        for (j in 0 until ja.length()) {
-                            val name = ja.optString(j).trim()
-                            if (runCatching { StudyCategory.valueOf(name) }.isSuccess) add(name)
-                        }
-                    }
-                }.distinct().joinToString(",")
+            parsed.studyPreferences?.let { sp ->
                 insertWithOnConflict(
                     "study_preferences",
                     null,
                     ContentValues().apply {
                         put("id", 1)
-                        put("school_level", sp.optString("schoolLevel", "").trim().take(60))
-                        put("exams_csv", jsonToCats(sp.optJSONArray("examTracks")))
-                        put("subjects_csv", jsonToCats(sp.optJSONArray("subjects")))
-                        put("preferred_lang", sp.optString("preferredLanguage", "en").trim().ifBlank { "en" }.take(10))
-                        put("learning_goal", sp.optString("learningGoal", "").trim().take(120))
-                        put("setup_done", if (sp.optBoolean("setupDone", false)) 1 else 0)
+                        put("school_level", sp.schoolLevel)
+                        put("exams_csv", sp.examTracks.joinToString(",") { it.name })
+                        put("subjects_csv", sp.subjects.joinToString(",") { it.name })
+                        put("preferred_lang", sp.preferredLanguage)
+                        put("learning_goal", sp.learningGoal)
+                        put("setup_done", if (sp.setupDone) 1 else 0)
                     },
                     SQLiteDatabase.CONFLICT_REPLACE
                 )
             }
-            root.optJSONArray("sessionTemplates")?.let { arr ->
+            parsed.sessionTemplates?.let { tplList ->
                 if (importMode == BackupImportMode.REPLACE) {
                     delete("session_templates", null, null)
                 }
-                for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
-                    val id = o.optString("id").trim().take(48)
-                    val name = o.optString("name").trim().take(40)
-                    if (id.isNotBlank() && name.isNotBlank()) {
-                        insertWithOnConflict(
-                            "session_templates",
-                            null,
-                            templateToValues(
-                                SessionTemplate(
-                                    id = id,
-                                    name = name,
-                                    modeId = o.optString("modeId", "study").take(40),
-                                    durationMin = o.optInt("durationMin", 45).coerceIn(1, 720),
-                                    kind = o.optString("kind", "focus").take(20),
-                                    subject = o.optString("subject", "General").take(60),
-                                    strict = o.optBoolean("strict", false),
-                                    intention = o.optString("intention", "").take(120)
-                                )
-                            ),
-                            if (importMode == BackupImportMode.REPLACE) SQLiteDatabase.CONFLICT_REPLACE else SQLiteDatabase.CONFLICT_IGNORE
-                        )
-                    }
+                tplList.forEach { tpl ->
+                    insertWithOnConflict(
+                        "session_templates",
+                        null,
+                        templateToValues(tpl),
+                        if (importMode == BackupImportMode.REPLACE) SQLiteDatabase.CONFLICT_REPLACE else SQLiteDatabase.CONFLICT_IGNORE
+                    )
                 }
                 seedTemplatesIfEmpty(this)
             }
             if (applyParentConfig) {
-                root.optJSONObject("parentConfig")?.let { pc ->
+                parsed.parentConfig?.let { pc ->
                     val cur = parentConfig()
-                    val appArr = pc.optJSONArray("approvedApps")
-                    val apps = if (appArr != null) {
-                        buildSet { for (j in 0 until appArr.length()) appArr.optString(j).trim().takeIf { it.isNotBlank() }?.let { add(it) } }
-                            .ifEmpty { setOf(YOUTUBE_KIDS_PKG) }
-                    } else cur.approvedApps
                     insertWithOnConflict("parent_config", null, ContentValues().apply {
                         put("id", 1)
                         put("age_context", cur.ageContext.name)
                         // Never silently activate locked Kids Mode from an imported file
                         put("kids_active", if (cur.kidsModeActive) 1 else 0)
-                        put("approved_apps_csv", setToCsv(apps))
-                        put("limits_json", intMapToJson(jsonToIntMap(pc.optJSONObject("appLimitsMin")?.toString())))
-                        put("school_start", pc.optInt("schoolStartMin", cur.schoolStartMin).coerceIn(0, 1439))
-                        put("school_end", pc.optInt("schoolEndMin", cur.schoolEndMin).coerceIn(0, 1439))
-                        put("school_days", pc.optInt("schoolDaysMask", cur.schoolDaysMask).coerceIn(0, 127))
-                        put("school_enabled", if (pc.optBoolean("schoolEnabled", false) && importMode == BackupImportMode.REPLACE) 1 else 0)
-                        put("bedtime_start", pc.optInt("bedtimeStartMin", cur.bedtimeStartMin).coerceIn(0, 1439))
-                        put("bedtime_end", pc.optInt("bedtimeEndMin", cur.bedtimeEndMin).coerceIn(0, 1439))
-                        put("bedtime_days", pc.optInt("bedtimeDaysMask", cur.bedtimeDaysMask).coerceIn(0, 127))
-                        put("bedtime_enabled", if (pc.optBoolean("bedtimeEnabled", false) && importMode == BackupImportMode.REPLACE) 1 else 0)
-                        put("restrict_browser", if (pc.optBoolean("restrictBrowser", true)) 1 else 0)
-                        put("safe_browsing", if (pc.optBoolean("safeBrowsing", true)) 1 else 0)
-                        put("allow_yt_kids", if (pc.optBoolean("allowYouTubeKids", true)) 1 else 0)
-                        put("yt_kids_guided", if (pc.optBoolean("youtubeKidsGuidedDone", false)) 1 else 0)
+                        put("approved_apps_csv", setToCsv(pc.approvedApps))
+                        put("limits_json", intMapToJson(pc.appLimitsMin))
+                        put("school_start", pc.schoolStartMin)
+                        put("school_end", pc.schoolEndMin)
+                        put("school_days", pc.schoolDaysMask)
+                        put("school_enabled", if (pc.schoolEnabled && importMode == BackupImportMode.REPLACE) 1 else 0)
+                        put("bedtime_start", pc.bedtimeStartMin)
+                        put("bedtime_end", pc.bedtimeEndMin)
+                        put("bedtime_days", pc.bedtimeDaysMask)
+                        put("bedtime_enabled", if (pc.bedtimeEnabled && importMode == BackupImportMode.REPLACE) 1 else 0)
+                        put("restrict_browser", if (pc.restrictBrowser) 1 else 0)
+                        put("safe_browsing", if (pc.safeBrowsing) 1 else 0)
+                        put("allow_yt_kids", if (pc.allowYouTubeKids) 1 else 0)
+                        put("yt_kids_guided", if (pc.youtubeKidsGuidedDone) 1 else 0)
                         put("biometric_enabled", if (cur.biometricEnabled) 1 else 0)
                     }, SQLiteDatabase.CONFLICT_REPLACE)
                 }
             }
         }
-        root.optJSONObject("preferences")?.let { p ->
+        parsed.preferences?.let { p ->
             prefs.edit {
-                if (p.has("goal")) putInt("goal", p.optInt("goal", 120).coerceIn(15, 720))
-                if (p.has("shorts")) putBoolean("shorts", p.optBoolean("shorts"))
-                if (p.has("domains")) putString("domains", p.optString("domains"))
-                if (p.has("allowlist_mode")) putBoolean("allowlist_mode", p.optBoolean("allowlist_mode"))
-                if (p.has("yt_block_home")) putBoolean("yt_block_home", p.optBoolean("yt_block_home", true))
-                if (p.has("yt_block_comments")) putBoolean("yt_block_comments", p.optBoolean("yt_block_comments", true))
-                if (p.has("floating_timer")) putBoolean("floating_timer", p.optBoolean("floating_timer"))
-                if (p.has("dnd_auto")) putBoolean("dnd_auto", p.optBoolean("dnd_auto"))
-                if (p.has("appearance_mode")) {
-                    AppearanceMode.fromStorageKey(p.optString("appearance_mode"))?.let {
+                if (p.hasGoal) putInt("goal", p.goal)
+                if (p.hasShorts) putBoolean("shorts", p.shorts)
+                if (p.hasDomains) putString("domains", p.domains)
+                if (p.hasAllowlistMode) putBoolean("allowlist_mode", p.allowlistMode)
+                if (p.hasYtBlockHome) putBoolean("yt_block_home", p.ytBlockHome)
+                if (p.hasYtBlockComments) putBoolean("yt_block_comments", p.ytBlockComments)
+                if (p.hasFloatingTimer) putBoolean("floating_timer", p.floatingTimer)
+                if (p.hasDndAuto) putBoolean("dnd_auto", p.dndAuto)
+                if (p.hasAppearanceMode) {
+                    AppearanceMode.fromStorageKey(p.appearanceMode)?.let {
                         putString("appearance_mode", it.storageKey)
                     }
                 }
-                if (p.has("custom_overlay_msg")) {
-                    putString("custom_overlay_msg", p.optString("custom_overlay_msg", "").take(120))
+                if (p.hasCustomOverlayMsg) {
+                    putString("custom_overlay_msg", p.customOverlayMsg)
                 }
-                if (p.has("gentle_bedtime_reminder")) {
-                    putBoolean("gentle_bedtime_reminder", p.optBoolean("gentle_bedtime_reminder", false))
+                if (p.hasGentleBedtimeReminder) {
+                    putBoolean("gentle_bedtime_reminder", p.gentleBedtimeReminder)
+                    FocusScheduler.scheduleBedtimeReminder(appContext, p.gentleBedtimeReminder)
                 }
             }
         }

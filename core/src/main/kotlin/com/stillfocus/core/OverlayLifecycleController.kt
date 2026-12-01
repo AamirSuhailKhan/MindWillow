@@ -69,11 +69,42 @@ class OverlayLifecycleController {
     private var mindfulPauseDeadlineElapsedMs: Long = 0L
     private var homeTransitionPkg: String = ""
     private var homeTransitionUntilElapsedMs: Long = 0L
+    private var activeEpisodePkg: String = ""
+    private var activeEpisodeReason: String = ""
+    private var episodeTemporarilySuspendedBySystem: Boolean = false
 
     fun onOverlayAttached(key: OverlayRestrictionKey, remainingLabel: String?) {
         attachedKey = key
         lastRemainingLabel = remainingLabel
         transientUnknownTicks = 0
+        episodeTemporarilySuspendedBySystem = false
+    }
+
+    /**
+     * Episode-based block analytics rule:
+     * - Returns true only when entering a genuinely new restriction episode (e.g. launching a blocked app,
+     *   re-launching after returning Home or switching apps, or hitting a new restriction reason such as Shorts -> Comments).
+     * - Returns false when an overlay stays up or re-attaches after a brief system shade, volume popup,
+     *   screen-off/on, or rotation over the same uninterrupted app without navigating away.
+     */
+    fun shouldRecordRestrictionEpisode(key: OverlayRestrictionKey): Boolean {
+        val sameEpisode = activeEpisodePkg == key.pkg && activeEpisodeReason == key.reasonCode
+        activeEpisodePkg = key.pkg
+        activeEpisodeReason = key.reasonCode
+        episodeTemporarilySuspendedBySystem = false
+        return !sameEpisode
+    }
+
+    fun onSuspendedBySystemWindow() {
+        if (activeEpisodePkg.isNotBlank()) {
+            episodeTemporarilySuspendedBySystem = true
+        }
+    }
+
+    fun onAppLeftOrSessionEnded() {
+        activeEpisodePkg = ""
+        activeEpisodeReason = ""
+        episodeTemporarilySuspendedBySystem = false
     }
 
     fun onOverlayDetached() {
@@ -226,5 +257,56 @@ class OverlayLifecycleController {
 
     companion object {
         const val MAX_TRANSIENT_UNKNOWN_TICKS = 2
+    }
+}
+
+data class ScreenBounds(
+    val left: Int,
+    val top: Int,
+    val right: Int,
+    val bottom: Int
+) {
+    val width: Int get() = (right - left).coerceAtLeast(0)
+    val height: Int get() = (bottom - top).coerceAtLeast(0)
+    val isValid: Boolean get() = width > 0 && height > 0
+}
+
+data class MultiPaneSlotInput(
+    val slotKey: String,
+    val pkg: String,
+    val restricted: Boolean,
+    val isFocused: Boolean,
+    val bounds: ScreenBounds
+)
+
+data class MultiPaneSlotTarget(
+    val slotKey: String,
+    val pkg: String,
+    val useFullscreen: Boolean,
+    val bounds: ScreenBounds?
+)
+
+object MultiPaneOverlayPlanner {
+    fun plan(
+        visibleExternalPanes: List<MultiPaneSlotInput>,
+        totalVisibleAppPanes: Int,
+        screenWidthPx: Int,
+        screenHeightPx: Int
+    ): List<MultiPaneSlotTarget> {
+        val restricted = visibleExternalPanes.filter { it.restricted }
+        if (restricted.isEmpty()) return emptyList()
+        val multiPaneActive = totalVisibleAppPanes > 1
+        val screenArea = (screenWidthPx.toLong().coerceAtLeast(1L) * screenHeightPx.toLong().coerceAtLeast(1L))
+        return restricted.map { pane ->
+            val area = pane.bounds.width.toLong() * pane.bounds.height.toLong()
+            val spansScreen = pane.bounds.isValid && area >= (screenArea * 90L) / 100L
+            val useFull = !multiPaneActive || spansScreen || !pane.bounds.isValid
+            MultiPaneSlotTarget(
+                slotKey = if (useFull) "fullscreen" else pane.slotKey,
+                pkg = pane.pkg,
+                useFullscreen = useFull,
+                bounds = if (useFull) null else pane.bounds
+            )
+        }
     }
 }

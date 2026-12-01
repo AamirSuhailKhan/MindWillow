@@ -60,8 +60,10 @@ import com.stillfocus.core.OfflineKeylessYouTubeProvider
 import com.stillfocus.core.StudyCatalog
 import com.stillfocus.core.StudyCategory
 import com.stillfocus.core.StudyItemMeta
+import com.stillfocus.core.YouTubeIdentityConfidence
 import com.stillfocus.core.YouTubeRuleKind
 import com.stillfocus.core.YouTubeStudyItem
+import com.stillfocus.core.classifyYouTubeItemIdentity
 import com.stillfocus.core.parseYouTubeTarget
 import java.time.LocalDateTime
 
@@ -261,8 +263,7 @@ private fun StudyLibraryMainSection(
                                 Text(stringResource(R.string.study_opened_label), style = MaterialTheme.typography.labelSmall, color = extras.skyInk.copy(alpha = 0.8f))
                                 OutlinedButton(
                                     onClick = {
-                                        store.markYouTubeItemOpenedAsync(item.id)
-                                        openYouTubeStudyItem(context, item)
+                                        launchApprovedYouTubeLesson(context, store, snap, item, onNotice)
                                     },
                                     shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 40.dp)
@@ -346,11 +347,26 @@ private fun StudyLibraryMainSection(
                             if (meta.note.isNotBlank()) {
                                 Text(meta.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                             }
+                            val idConfidence = classifyYouTubeItemIdentity(item)
+                            val confText = when (idConfidence) {
+                                YouTubeIdentityConfidence.VERIFIED_HANDLE_OR_CHANNEL_ID -> stringResource(R.string.study_id_verified)
+                                YouTubeIdentityConfidence.STRUCTURED_VIDEO_WITH_TITLE_HINT -> stringResource(R.string.study_id_title_hint)
+                                YouTubeIdentityConfidence.UNVERIFIED_ID_ONLY,
+                                YouTubeIdentityConfidence.UNVERIFIED_DISPLAY_NAME -> stringResource(R.string.study_id_unverified_warn)
+                            }
+                            Text(
+                                text = confText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (idConfidence == YouTubeIdentityConfidence.UNVERIFIED_ID_ONLY) {
+                                    MaterialTheme.colorScheme.tertiary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 OutlinedButton(
                                     onClick = {
-                                        store.markYouTubeItemOpenedAsync(item.id)
-                                        openYouTubeStudyItem(context, item)
+                                        launchApprovedYouTubeLesson(context, store, snap, item, onNotice)
                                     },
                                     shape = RoundedCornerShape(14.dp)
                                 ) { Text(stringResource(R.string.action_open)) }
@@ -432,8 +448,12 @@ private fun StudyLibraryMainSection(
                         enabled = approved || (!editsLocked && candidate != null),
                         onClick = {
                             if (approved) {
-                                runCatching {
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, sc.handleUrl.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                if (!snap.canLaunchYouTubeLesson()) {
+                                    onNotice(context.getString(R.string.study_lesson_blocked_notice))
+                                } else {
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, sc.handleUrl.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                    }
                                 }
                             } else if (!editsLocked && candidate != null) {
                                 store.addYouTubeItemAsync(candidate)
@@ -569,6 +589,21 @@ private fun StudyLibraryMainSection(
             }
         )
     }
+}
+
+internal fun launchApprovedYouTubeLesson(
+    context: android.content.Context,
+    store: Store,
+    snap: StoreSnapshot,
+    item: YouTubeStudyItem,
+    onNotice: (String) -> Unit
+) {
+    if (!snap.canLaunchYouTubeLesson()) {
+        onNotice(context.getString(R.string.study_lesson_blocked_notice))
+        return
+    }
+    store.markYouTubeItemOpenedAsync(item.id)
+    openYouTubeStudyItem(context, item)
 }
 
 internal fun openYouTubeStudyItem(context: android.content.Context, item: YouTubeStudyItem) {

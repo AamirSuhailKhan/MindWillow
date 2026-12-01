@@ -273,6 +273,8 @@ data class PolicyContext(
     val detectedBrowserTitle: String = "",
     val browserObservation: BrowserObservationResult? = null,
     val detectedYouTubeText: String = "",
+    val detectedYouTubeChannelText: String = "",
+    val detectedYouTubeTitleText: String = "",
     val enabledBrowserCategories: Set<DomainCategory> = emptySet(),
     val approvedYouTubeItems: List<YouTubeStudyItem> = emptyList(),
     val blockYouTubeHomeRecommendations: Boolean = false,
@@ -919,9 +921,11 @@ object ModePolicyEngine {
                 )
             }
             if (youtubeStudyMode != null) {
-                val ytRestricted = YouTubeAccessibilityRegistry.evaluateYouTubeScreen(
+                val ytRestricted = YouTubeAccessibilityRegistry.evaluateYouTubeScreenStructured(
                     ids = ctx.detectedViewIds,
-                    screenText = ctx.detectedYouTubeText,
+                    rawScreenText = ctx.detectedYouTubeText,
+                    channelMetaText = ctx.detectedYouTubeChannelText,
+                    titleMetaText = ctx.detectedYouTubeTitleText,
                     approvedItems = ctx.approvedYouTubeItems,
                     blockHomeAndRecs = strict || ctx.blockYouTubeHomeRecommendations,
                     blockComments = strict || ctx.blockYouTubeComments

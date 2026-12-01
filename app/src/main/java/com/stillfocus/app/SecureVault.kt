@@ -7,6 +7,9 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.core.content.edit
+import com.stillfocus.core.KeystoreMutationGuard
+import com.stillfocus.core.PinLockoutPolicy
+import com.stillfocus.core.PinLockoutState
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -125,29 +128,28 @@ class SecureVault(context: Context, private val legacyPrefs: SharedPreferences) 
         if (!savedPin || !savedRec) {
             return null
         }
-        vaultPrefs.edit {
-            putInt(KEY_PIN_FAILS, 0)
-            putLong(KEY_PIN_LOCK_UNTIL, 0L)
-            putLong(KEY_PIN_LOCK_UNTIL_ELAPSED, 0L)
-            putInt(KEY_PIN_LOCK_BOOT, -1)
-        }
+        clearPinLockoutPrefs()
         return recoveryCode
     }
 
     @Synchronized
     fun currentPinLockoutRemainingSeconds(nowWallMs: Long = System.currentTimeMillis()): Long {
-        val storedBoot = vaultPrefs.getInt(KEY_PIN_LOCK_BOOT, -1)
-        val untilElapsed = vaultPrefs.getLong(KEY_PIN_LOCK_UNTIL_ELAPSED, 0L)
-        val curBoot = bootCount(appContext)
-        val diff = if (storedBoot >= 0 && storedBoot == curBoot && untilElapsed > 0L) {
-            untilElapsed - SystemClock.elapsedRealtime()
-        } else {
-            val until = vaultPrefs.getLong(KEY_PIN_LOCK_UNTIL, 0L)
-            until - nowWallMs
-        }
-        if (diff <= 0L) return 0L
-        val clamped = diff.coerceAtMost(35 * 60_000L)
-        return (clamped + 999L) / 1000L
+        val state = PinLockoutState(
+            fails = vaultPrefs.getInt(KEY_PIN_FAILS, 0),
+            issuedWallMs = vaultPrefs.getLong(KEY_PIN_LOCK_ISSUED_WALL, 0L),
+            lockUntilWallMs = vaultPrefs.getLong(KEY_PIN_LOCK_UNTIL, 0L),
+            lockUntilElapsedMs = vaultPrefs.getLong(KEY_PIN_LOCK_UNTIL_ELAPSED, 0L),
+            lockBootCount = vaultPrefs.getInt(KEY_PIN_LOCK_BOOT, -1),
+            lockDurationMs = vaultPrefs.getLong(KEY_PIN_LOCK_DUR, 0L)
+        )
+        val eval = PinLockoutPolicy.evaluateRemaining(
+            state = state,
+            nowWallMs = nowWallMs,
+            nowElapsedMs = SystemClock.elapsedRealtime(),
+            currentBootCount = bootCount(appContext)
+        )
+        eval.updatedState?.let { saveLockoutState(it) }
+        return eval.remainingSeconds
     }
 
     @Synchronized
@@ -168,12 +170,7 @@ class SecureVault(context: Context, private val legacyPrefs: SharedPreferences) 
             }
         val clean = pin.trim()
         if (verifySaltedHash(clean, stored)) {
-            vaultPrefs.edit {
-                putInt(KEY_PIN_FAILS, 0)
-                putLong(KEY_PIN_LOCK_UNTIL, 0L)
-                putLong(KEY_PIN_LOCK_UNTIL_ELAPSED, 0L)
-                putInt(KEY_PIN_LOCK_BOOT, -1)
-            }
+            clearPinLockoutPrefs()
             return PinVerifyResult.Success
         }
         return recordPinFailure(nowWallMs)
@@ -207,11 +204,8 @@ class SecureVault(context: Context, private val legacyPrefs: SharedPreferences) 
             remove(KEY_FALLBACK_PIN_HASH)
             remove(KEY_ENC_PIN_REC)
             remove(KEY_FALLBACK_PIN_REC)
-            putInt(KEY_PIN_FAILS, 0)
-            putLong(KEY_PIN_LOCK_UNTIL, 0L)
-            putLong(KEY_PIN_LOCK_UNTIL_ELAPSED, 0L)
-            putInt(KEY_PIN_LOCK_BOOT, -1)
         }
+        clearPinLockoutPrefs()
     }
 
     @Synchronized
@@ -236,24 +230,40 @@ class SecureVault(context: Context, private val legacyPrefs: SharedPreferences) 
         legacyPrefs.edit { remove("install_token") }
     }
 
-    private fun recordPinFailure(nowWallMs: Long): PinVerifyResult {
-        val fails = vaultPrefs.getInt(KEY_PIN_FAILS, 0) + 1
-        val lockMs = when {
-            fails >= 9 -> 10 * 60_000L
-            fails >= 7 -> 2 * 60_000L
-            fails >= 5 -> 30_000L
-            else -> 0L
-        }
+    private fun clearPinLockoutPrefs() {
         vaultPrefs.edit {
-            putInt(KEY_PIN_FAILS, fails)
-            putLong(KEY_PIN_LOCK_UNTIL, if (lockMs > 0L) nowWallMs + lockMs else 0L)
-            putLong(KEY_PIN_LOCK_UNTIL_ELAPSED, if (lockMs > 0L) SystemClock.elapsedRealtime() + lockMs else 0L)
-            putInt(KEY_PIN_LOCK_BOOT, if (lockMs > 0L) bootCount(appContext) else -1)
+            putInt(KEY_PIN_FAILS, 0)
+            putLong(KEY_PIN_LOCK_ISSUED_WALL, 0L)
+            putLong(KEY_PIN_LOCK_UNTIL, 0L)
+            putLong(KEY_PIN_LOCK_UNTIL_ELAPSED, 0L)
+            putInt(KEY_PIN_LOCK_BOOT, -1)
+            putLong(KEY_PIN_LOCK_DUR, 0L)
         }
-        return if (lockMs > 0L) {
-            PinVerifyResult.LockedOut(lockMs / 1000L)
+    }
+
+    private fun saveLockoutState(state: PinLockoutState) {
+        vaultPrefs.edit {
+            putInt(KEY_PIN_FAILS, state.fails)
+            putLong(KEY_PIN_LOCK_ISSUED_WALL, state.issuedWallMs)
+            putLong(KEY_PIN_LOCK_UNTIL, state.lockUntilWallMs)
+            putLong(KEY_PIN_LOCK_UNTIL_ELAPSED, state.lockUntilElapsedMs)
+            putInt(KEY_PIN_LOCK_BOOT, state.lockBootCount)
+            putLong(KEY_PIN_LOCK_DUR, state.lockDurationMs)
+        }
+    }
+
+    private fun recordPinFailure(nowWallMs: Long): PinVerifyResult {
+        val next = PinLockoutPolicy.onFailure(
+            currentFails = vaultPrefs.getInt(KEY_PIN_FAILS, 0),
+            nowWallMs = nowWallMs,
+            nowElapsedMs = SystemClock.elapsedRealtime(),
+            currentBootCount = bootCount(appContext)
+        )
+        saveLockoutState(next)
+        return if (next.lockDurationMs > 0L) {
+            PinVerifyResult.LockedOut(next.lockDurationMs / 1000L)
         } else {
-            PinVerifyResult.Wrong((5 - fails).coerceAtLeast(1))
+            PinVerifyResult.Wrong((5 - next.fails).coerceAtLeast(1))
         }
     }
 
@@ -286,13 +296,19 @@ class SecureVault(context: Context, private val legacyPrefs: SharedPreferences) 
     private fun normalizeRecovery(raw: String): String =
         raw.trim().uppercase().replace("-", "").replace(" ", "")
 
+    private fun storedEncryptedKeys(): Set<String> = buildSet {
+        listOf(KEY_ENC_TOKEN, KEY_ENC_PIN_HASH, KEY_ENC_PIN_REC, KEY_ENC_SUB_UNTIL, KEY_ENC_PENDING_DELETE)
+            .forEach { k -> if (vaultPrefs.contains(k)) add(k) }
+    }
+
     /**
      * Encrypts and persists with Android Keystore AES-256-GCM. Never falls back to plaintext
-     * storage for newly saved credentials.
+     * storage for newly saved credentials and never deletes a shared Keystore alias if other
+     * encrypted secrets are still stored.
      */
     private fun saveEncryptedString(encKey: String, legacyFallbackKey: String, value: String): Boolean {
         var encrypted = encrypt(value.toByteArray(Charsets.UTF_8))
-        if (encrypted == null) {
+        if (encrypted == null && KeystoreMutationGuard.canDeleteAndRegenerateAlias(storedEncryptedKeys(), encKey)) {
             deleteCorruptKey()
             encrypted = encrypt(value.toByteArray(Charsets.UTF_8))
         }
@@ -395,9 +411,11 @@ class SecureVault(context: Context, private val legacyPrefs: SharedPreferences) 
         private const val KEY_ENC_SUB_UNTIL = "enc_sub_until_v1"
         private const val KEY_ENC_PENDING_DELETE = "enc_pending_delete_v1"
         private const val KEY_PIN_FAILS = "parent_pin_fails"
+        private const val KEY_PIN_LOCK_ISSUED_WALL = "parent_pin_lock_issued_wall"
         private const val KEY_PIN_LOCK_UNTIL = "parent_pin_lock_until"
         private const val KEY_PIN_LOCK_UNTIL_ELAPSED = "parent_pin_lock_until_elapsed"
         private const val KEY_PIN_LOCK_BOOT = "parent_pin_lock_boot"
+        private const val KEY_PIN_LOCK_DUR = "parent_pin_lock_dur"
         private val HEX_64 = Regex("^[a-f0-9]{64}$")
         private val PIN_REGEX = Regex("^[0-9]{4,8}$")
     }

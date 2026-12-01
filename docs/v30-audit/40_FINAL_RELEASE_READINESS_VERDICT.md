@@ -1,50 +1,50 @@
 # Final Engineering & Commercial Release Readiness Verdict (`40_FINAL_RELEASE_READINESS_VERDICT.md`)
 
-**Evaluation Standard:** Independent Steelman Audit (`2026-12-01`)  
-**Code Revision Audited:** Commit `d9fa461` + V3.0 execution/registry/bedtime fixes (`com.stillfocus.app`, `versionName = 2.3.0`, `versionCode = 4`, SQLite `v8`, Backup `schema = 6`).
+**Evaluation Standard:** Independent Challenge Audit (`2026-12-01`)  
+**Code Revision Audited:** Commit `c0eb66e` + V3.0 Challenge Fixes (`com.stillfocus.app`, `versionName = 2.3.0`, `versionCode = 4`, SQLite `v8`, Backup `schema = 6`).
 
 ---
 
-## 1. Evidence-Based Scorecard (`FocusUp` vs `Regain / Rewise`)
+## 1. Evidence-Based Capability & Verification Matrix (`FocusUp` vs `Regain / Rewise`)
 
-| Dimension | FocusUp Current Rating | Regain / Rewise Benchmark | Evidence Basis |
+*(Zero subjective `/10` scores; only verified engineering evidence, public competitor facts, and honest pending hardware gates.)*
+
+| Dimension | FocusUp Verified State | Regain / Rewise Public Benchmark | Remaining Hardware / External Gate |
 |---|---|---|---|
-| **Offline Core Privacy (`adfree`)** | **Strong (`9.0 / 10`)** | Lower (Cloud accounts + Supabase + FCM push) | Zero login, `0` AD_ID/MobileAds/WorkManager DEX entries in `adfree`, Android Keystore `SecureVault` |
-| **Core Blocking Reliability** | **Pending Hardware Retest (`6.5 -> Target 9.0`)** | Strong (`4.6★` / 5M+ Play users) | Fixed 9 flicker/race/split-screen vectors in code; **cannot award 9/10 until Infinix 20x launch + Regain benchmark pass** |
-| **Strict Commitment Security** | **Good (`8.0 / 10`, Honest Bounds)** | Stronger vs OS Uninstall (`Pro`) | Fixed wall-clock `elapsedRealtime` cheat & Kids lock; honestly admits OS uninstall/Settings boundaries |
-| **YouTube Study & Educational Tools** | **Good Offline (`8.0 / 10`)** | Comparable (YouTube Study `Pro`) | 6 verified channels, Study Library notes/favorites/linked-lesson tasks/timetable launch, editable video match labels; keyless live API deferred |
-| **Kids Mode & Parental Safety** | **Differentiated Advantage (`8.0 / 10`)** | Minimal / Non-focus | Dedicated Kids dashboard, hardware-Keystore Caregiver PIN, Family Link/YT Kids checklist; needs supervised live child run |
-| **Social Accountability** | **Deferred (`1.0 / 10`)** | **Very Strong (`9.5 / 10`)** | Focus Rooms, weekly leagues, Rega companion, referrals absent within `₹2,500` ceiling |
-| **UI/UX & Bilingual Polish** | **Strong (`8.5 / 10`)** | Polished Commercial UI | Organic Sanctuary 2.0, custom Canvas art, `mode.colorHex` swatches fixed, EN/HI parity, `2.0x` font scaling, TalkBack semantic fixes |
-| **Commercial & Production Infra** | **Pre-Release (`4.0 / 10`)** | Mature Production | Backend tests `10/10` pass, release `preMonetizedReleaseBuild` fail-closed cleanly until owner provisions Worker, `$25` Play, keystore, & legal domains |
+| **Offline Core Privacy (`adfree`)** | **Unit/Build Verified:** Zero login, `0` `AD_ID`/`MobileAds`/`WorkManager` DEX entries, `LocalBackupCodec` secret exclusion verified | Cloud auth + `Supabase` + `FCM` + `RevenueCat` (per public legal disclosures) | Verify SAF Merge import & Keystore persistence on Infinix |
+| **Core Blocking & Multi-Pane Stability** | **Unit Verified / Device Unverified:** 9 flicker vectors + `MultiPaneOverlayPlanner` secondary split-screen overlays coded | Mature Play distribution (`5M+` installs, live latency/stability unmeasured on Infinix) | `20x` launch flicker recording, split-screen dual-pane test, & side-by-side Regain latency test |
+| **Strict Commitment & Vault Security** | **Unit Verified / Device Unverified:** `PinLockoutPolicy` rollback cap, `KeystoreMutationGuard`, `StrictExitProof` action/boot/nonce binding | Public Pro Strict lock includes uninstall guard; Settings/uninstall caveat disclosed honestly in FocusUp | Test Keystore unavailability, clock rollback, & reboot on device |
+| **YouTube Study & Educational Tools** | **Unit Verified / Device Unverified:** 6 verified `@handle` channels verified via web/parser, split channel/title matching, `canLaunchYouTubeLesson` gate, keyless API offline | YouTube Study + curated tracks listed in `Pro` / Rewise | Live playback check on non-kids YT Comments + title-hinted videos |
+| **Kids Mode & Parental Safety** | **Unit Verified / Device Unverified:** Dedicated PIN + Kids dashboard, both YT Kids `+15m` routes removed, honest guided activity timer labels | Focuses on student self-control without dedicated Kids Mode / Family Link checklist per public listings | Supervised full child session, YT Kids limit enforcement, recovery rotation |
+| **Social Accountability** | **Intentionally Deferred:** `group_study` locked behind Preview dialog within `₹2,500` budget | Focus Rooms, weekly leagues, `Rega` mascot, friend referrals (`Public Play Listing`) | Requires post-revenue Cloudflare Durable Objects & moderation |
+| **UI/UX & Bilingual Polish** | **Unit Verified / Owner Visual Pending:** Organic Sanctuary 2.0, `740` EN/HI strings + `29` plurals, `2.0x` scale, `48dp` Pill, pane titles | Mature commercial Polish UI (`Public Play`) | Capture complete before/after Infinix screenshots across EN/HI/Dark/`200%` for owner review |
+| **Commercial & Production Infra** | **Pre-Release (`Fail-Closed`):** Node backend `10/10`, `preMonetizedReleaseBuild` blocked until external setup | Mature Play/App Store live billing (`RevenueCat`) | Owner Play Console (`$25`), keystore, Worker deploy, legal domains, AdMob SSV |
 
 ---
 
 ## 2. Final Engineering Verdict
 
-### Current Verdict: **NOT YET READY FOR PUBLIC PLAY RELEASE — READY FOR IMMEDIATE INFINIX HARDWARE & REGAIN BENCHMARK ACCEPTANCE**
+### Current Verdict: **NOT READY FOR PUBLIC PLAY RELEASE — READY FOR INFINIX HARDWARE, SCREENSHOT & REGAIN BENCHMARK ACCEPTANCE (HOLD V3.1 ENHANCEMENTS UNTIL HARDWARE PASSES)**
 
-1. **Automated Engineering Gate:** Passing (`core` + both flavor unit suites + lint + backend + `adfreeRelease` R8 — re-verified cleanly after final edits in Section 4).
-2. **All Discovered Code/UI/Security Fake or Broken Paths Closed:** Backup `schema 6` import bug, wall-clock strict/PIN bypasses, reboot paused-clock drift, ignored swatch colors, broken Hindi mode title, non-working Kids YT `+15m` pass, disconnected `StudyPreferences`, non-clickable linked tasks, unscheduled bedtime notifications, main-thread PBKDF2/Stats I/O, and inaccurate Accessibility/Plus disclosures are all fixed in source.
-3. **Mandatory Next Gates Before Declaring V2.4 / V3.0 Ready:**
-   - **Device Gate (Tomorrow on Infinix NOTE 50X 5G):** `adb install -r` preserving data -> verify `v7 -> v8` migration + backup `schema 6` roundtrip -> run 20x repeated launch & 60s flicker verification -> run equivalent head-to-head blocking latency benchmark against installed Regain -> verify Kids + YT Kids + non-kids YT comments + TalkBack + Reboot + Widget pin.
-   - **External Commercial Gate:** Owner Play Console (`$25`), private upload keystore, Cloudflare Worker/D1 deployment, legal contact publishing, AdMob live SSV setup, and Play `₹15/mo` regional floor validation.
+1. **Automated Engineering Gate (`2026-12-01`):** Passing (`core` `46/46`, `adfreeDebug` `18/18`, `monetizedDebug` `18/18`, Node `10/10`, `0` compiler warnings/errors, `0` Lint errors, `adfreeRelease` R8 clean — exact numbers in Section 4).
+2. **Independent Challenge Fixes Added:** Real `LocalBackupCodec` production execution tests (replacing grep & synthetic preview assertions), multi-pane secondary split-screen overlay support (`MultiPaneOverlayPlanner`), episode-based block analytics replacing 15s blind dedup, `KeystoreMutationGuard` + rollback-safe `PinLockoutPolicy`, action/boot/nonce-bound `StrictExitProof`, `YOUTUBE_KIDS_PKG` `showTempPassPicker` closure, Kids timer honest naming, structured YouTube anti-spoofing, and `canLaunchYouTubeLesson` policy guard.
+3. **Mandatory Rule Followed:** Phase 17 V3.1 feature scope (`NotificationListenerService`, analytics cards, new audio files, etc.) stays strictly **NOT STARTED** until physical V3.0 acceptance passes on **Infinix NOTE 50X 5G**.
 
 ---
 
-## 3. Infrastructure Cost & iOS/Social Roadmap Summary (`24`, `25`, `38`)
+## 3. Projected Commercial Economics (`PROJECTED ESTIMATE — NOT VERIFIED PRODUCTION BILLS`)
 
-- **Cloudflare Workers + D1 (`monetized` adult API):**
-  - `100–1,000 MAU`: **`$0/mo`** (fits cleanly inside Cloudflare Workers Free 100k req/day & D1 5M reads/day).
-  - `10,000 MAU` (~10–20 req/user/day): ~`100k–200k req/day` -> crosses Free tier onto **Workers Paid `$5/mo`** base (well within 10M included monthly requests!).
-  - `100,000 MAU`: ~$5–$15/mo Workers + D1 reads/writes if keeping per-session checks lean (note `/state` cooldown & local caching already minimize D1 hits).
-  - `1,000,000 MAU`: Requires edge caching/KV session tokens + D1 sharding or paid compute scaling; unrealistic until revenue scales proportionally.
-- **INR 15/month Pricing Reality Check:** Google Play India's Play Billing 15% service fee + GST (18% inclusive/exclusive handling depending on Play tax setup) + UPI/card failure churn leaves ~`₹10–₹11` net per retained subscriber. Viable as a high-conversion entry tier for Indian students **only** if cloud/moderation cost per user remains near `$0.00` (offline-first architecture makes `₹15/mo` uniquely viable where Supabase/heavy-sync apps lose money at `₹15/mo`!).
-- **Future Roadmap (`V3.1+`):**
-  1. `NotificationListenerService` opt-in notification silencer/whitelist.
-  2. Official YouTube Data API v3 educational search proxy via Cloudflare Worker (after API key quota review).
-  3. Invite-only `Group Study` cohorts (`group_study` -> Cloudflare Durable Objects + abuse reporting + strict age-18+ separation).
-  4. Native iOS SwiftUI (`FamilyControls`, `ManagedSettings`, `DeviceActivity`) companion once Android Play revenue funds Apple's `$99/yr` program.
+*(Assumptions explicit per Phase 18: `₹15/month` gross Play Store price in India -> 15% Play service fee (`₹2.25`) + ~18% GST inclusive extraction (`~₹2.29`) + ~10% UPI/renewal/refund loss -> **`~₹9.40–₹10.20` estimated net per paid active subscriber/month**; `~12–15` Worker API calls per active adult-hybrid user/day; `~15` D1 rows read & `~3` D1 rows written per API call; ~1 KB D1 storage/account.)*
+
+| Scenario | Assumed Paid Conv. | Est. Gross MRR (`₹15`) | Est. Net Play Payout (`₹9.50` avg) | Est. API Traffic & D1 Footprint | Est. Cloudflare Workers + D1 Cost |
+|---|---|---|---|---|---|
+| **`1,000` MAU** | `1.5%` (`15` paid) | `₹225 / mo` | `~₹142 / mo` | `~15k req/day`, `~225k` reads, `~45k` writes/day | **`$0 / mo`** (within Workers Free `100k` req/day & D1 Free `5M` reads/day) |
+| **`10,000` MAU** | `2.0%` (`200` paid) | `₹3,000 / mo` | `~₹1,900 / mo` | `~150k req/day` (`~4.5M/mo`), `~67.5M` reads/mo | **`$5 / mo` (~`₹425`)** Workers Paid base (crosses Free 100k req/day) |
+| **`100,000` MAU** | `2.0%` (`2,000` paid) | `₹30,000 / mo` | `~₹19,000 / mo` | `~1.5M req/day` (`~45M/mo`), `~675M` reads/mo, ~`100 MB` DB | **`~$15–$25 / mo` (~`₹1.3k–₹2.1k`)** Workers Paid + overage; viable after net margin; requires manual support SLA |
+| **`1,000,000` MAU** | `2.0%` (`20,000` paid) | `₹3,00,000 / mo` | `~₹1,90,000 / mo` | `~15M req/day` (`~450M/mo`) | Requires Workers edge KV session caching + D1 read replicas/sharding + dedicated moderation/support overhead |
+
+- **Key Viability Insight:** At `₹15/month`, gross margin only works because FocusUp keeps 100% of core study/Kids/mode/analytics state **on-device in local SQLite**, sending **zero daily traffic** for offline free users (`adfree`). Adding live Supabase/FCM sync for free users at `₹15/month` would immediately invert unit economics.
+- **Post-Acceptance Roadmap (`V3.1+`, Deferred Pending V3.0 Infinix Pass):** (1) Optional `NotificationListenerService` manager, (2) Insights subject breakdown chart, (3) Expanded offline curated educational catalog + optional Worker YouTube Data API proxy, (4) Compact CC0 ambient loops, (5) Interactive arithmetic/drawing Kids modules, (6) Social `Group Study` & iOS `FamilyControls` (`$99/yr` Apple fee) once revenue scales.
 
 ---
 
@@ -52,15 +52,15 @@
 
 | Check | Command / Scope | Exact Observed Result |
 |---|---|---|
-| **Backend Tests** | `node --test backend\test\*.test.mjs` | `10/10` pass (`0` fail, `0` skipped, `295.3256 ms`) |
-| **Core Unit Tests** | `:core:test` | `42/42` pass (`0` failures, `0` errors, `0` skipped) |
+| **Backend Tests** | `node --test backend\test\*.test.mjs` | `10/10` pass (`0` fail, `0` skipped, `363.0862 ms`) |
+| **Core Unit Tests** | `:core:test` (`11` suites incl. `V30ChallengeRegressionTest`) | `46/46` pass (`0` failures, `0` errors, `0` skipped) |
 | **App Flavor Unit Tests (`adfree`)** | `:app:testAdfreeDebugUnitTest` | `18/18` pass (`0` failures, `0` errors, `0` skipped) |
 | **App Flavor Unit Tests (`monetized`)** | `:app:testMonetizedDebugUnitTest` | `18/18` pass (`0` failures, `0` errors, `0` skipped) |
 | **Kotlin Compiler Warnings / Errors** | Full `:core` + `adfreeDebug` + `monetizedDebug` + `adfreeRelease` build log | `0` warnings / `0` errors |
-| **Android Lint (`adfreeDebug` / `monetizedDebug`)** | `:app:lintAdfreeDebug :app:lintMonetizedDebug` | `0` errors / `10` warnings (`8` Gradle/dependency advisories + `2` intentional physical-edge `Gravity.LEFT/RIGHT` `RtlHardcoded` notices in `FocusAccessibility.kt`) |
-| **Bilingual Localization Parity** | `values/strings.xml` vs `values-hi/strings.xml` | `736` strings + `29` plurals in EN, `736` strings + `29` plurals in HI |
-| **`adfreeDebug` APK** | `app\build\outputs\apk\adfree\debug\app-adfree-debug.apk` | `22,210,505` bytes · SHA-256 `6431f63af615f457ee70853fb6b3ea4e8239cb466d8f1d7db42990b78e22c66f` · `zipalign -c 4` exit `0` · Signer SHA-256 `e0dd00cccaee4e9f88722721100b5efab1d46f2cd7fb6e4f35be49aeaf59fabc` (`CN=Android Debug`) |
-| **`monetizedDebug` APK** | `app\build\outputs\apk\monetized\debug\app-monetized-debug.apk` | `26,202,366` bytes · SHA-256 `2ceeb256f4f902c82eb857558b3cb5299720630d76c60d9999282f658b8b8980` |
-| **`adfreeRelease` Unsigned R8 APK** | `app\build\outputs\apk\adfree\release\app-adfree-release-unsigned.apk` | `3,144,542` bytes · SHA-256 `16cf6f4b73ca3ec7633c4f5e59fa526f2c567afcb6314ac6e32815e78dae6ac6` |
+| **Android Lint (`adfreeDebug` / `monetizedDebug`)** | `:app:lintAdfreeDebug :app:lintMonetizedDebug` | `0` errors / `10` warnings (`8` Gradle/dependency advisories + `2` physical-edge `Gravity.LEFT/RIGHT` `RtlHardcoded` notices in `FocusAccessibility.kt`) |
+| **Bilingual Localization Parity** | `values/strings.xml` vs `values-hi/strings.xml` | `740` strings + `29` plurals in EN, `740` strings + `29` plurals in HI |
+| **`adfreeDebug` APK** | `app\build\outputs\apk\adfree\debug\app-adfree-debug.apk` | `22,213,369` bytes · SHA-256 `6ff9f9f583ace1f19ccadd74da6373aecff9878afc34f405824c3cfa3fd84adf` · `zipalign -c 4` exit `0` · Signer SHA-256 `e0dd00cccaee4e9f88722721100b5efab1d46f2cd7fb6e4f35be49aeaf59fabc` (`CN=Android Debug`) |
+| **`monetizedDebug` APK** | `app\build\outputs\apk\monetized\debug\app-monetized-debug.apk` | `26,205,230` bytes · SHA-256 `8b06551a3eef444c069112fd43d99378997cfc74dceed08272cc1771a9bd5be4` |
+| **`adfreeRelease` Unsigned R8 APK** | `app\build\outputs\apk\adfree\release\app-adfree-release-unsigned.apk` | `3,163,790` bytes · SHA-256 `5f20aec6a04e2db850be5b6fc6c0c5e7ece34a5656b5c8bc177b1c354a580716` |
 | **Zero-Ads Isolation (`adfree`)** | `apkanalyzer.bat dex packages` & `manifest print` (`gms.ads\|adservices\|androidx.work`, `AD_ID\|AdActivity\|WorkManagerInitializer`) | `adfreeDebug`: `0` DEX / `0` manifest; `adfreeRelease`: `0` DEX / `0` manifest; `monetizedDebug`: `10,855` DEX / `4` manifest |
-| **Physical Hardware Suite (`Infinix NOTE 50X 5G`)** | Wireless ADB (`adb devices -l` empty today) | `UNVERIFIED` on V2.4/V3.0 builds (Stage E `ec51501` hardware proof preserved separately; re-verification queued for next ADB session) |
+| **Physical Hardware Suite (`Infinix NOTE 50X 5G`)** | Wireless ADB (`adb devices -l` empty today) | `UNVERIFIED` on V2.4/V3.0 builds (Stage E `ec51501` historical proof preserved separately; hardware retest queued) |

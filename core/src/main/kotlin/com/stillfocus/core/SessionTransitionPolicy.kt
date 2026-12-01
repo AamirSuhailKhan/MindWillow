@@ -59,10 +59,23 @@ data class StrictExitProof(
     val issuedAtWallMs: Long,
     val unlockAtWallMs: Long,
     val issuedAtElapsedMs: Long? = null,
-    val unlockAtElapsedMs: Long? = null
+    val unlockAtElapsedMs: Long? = null,
+    val expectedAction: TransitionAction? = null,
+    val bootCount: Int = -1,
+    val nonce: String = ""
 ) {
-    fun isValidFor(activeSessionId: Long, nowWallMs: Long, nowElapsedMs: Long? = null): Boolean {
+    fun isValidFor(
+        activeSessionId: Long,
+        nowWallMs: Long,
+        nowElapsedMs: Long? = null,
+        requestedAction: TransitionAction? = null,
+        nowBootCount: Int = -1,
+        consumedNonces: Set<String> = emptySet()
+    ): Boolean {
         if (sessionId != activeSessionId) return false
+        if (expectedAction != null && requestedAction != null && expectedAction != requestedAction) return false
+        if (nonce.isNotBlank() && nonce in consumedNonces) return false
+        if (bootCount >= 0 && nowBootCount >= 0 && bootCount != nowBootCount) return false
         if (issuedAtElapsedMs != null && unlockAtElapsedMs != null && nowElapsedMs != null) {
             if (unlockAtElapsedMs < issuedAtElapsedMs + SessionExitPolicy.STRICT_EXIT_DELAY_MS) return false
             return nowElapsedMs >= unlockAtElapsedMs && nowElapsedMs - unlockAtElapsedMs <= PROOF_VALIDITY_WINDOW_MS
@@ -103,7 +116,9 @@ data class TransitionRequest(
     val strictExitProof: StrictExitProof? = null,
     val installedUserPackages: Set<String>? = null,
     val nowWallMs: Long = 0L,
-    val nowElapsedMs: Long? = null
+    val nowElapsedMs: Long? = null,
+    val nowBootCount: Int = -1,
+    val consumedProofNonces: Set<String> = emptySet()
 )
 
 sealed interface TransitionResult {
@@ -144,17 +159,17 @@ object SessionTransitionPolicy {
                 if (kidsLocked && !req.caregiverAuthenticated) return TransitionResult.RequiresCaregiverPin
                 if (active.strict) {
                     val proof = req.strictExitProof
-                    if (proof == null || !proof.isValidFor(active.sessionId, req.nowWallMs, req.nowElapsedMs)) {
-                        val remSecs = if (proof != null && proof.sessionId == active.sessionId) {
-                            if (proof.unlockAtElapsedMs != null && req.nowElapsedMs != null) {
-                                ((proof.unlockAtElapsedMs - req.nowElapsedMs).coerceAtLeast(0L) + 999L) / 1000L
-                            } else {
-                                ((proof.unlockAtWallMs - req.nowWallMs).coerceAtLeast(0L) + 999L) / 1000L
-                            }
-                        } else {
-                            SessionExitPolicy.STRICT_EXIT_DELAY_MS / 1000L
-                        }
-                        return TransitionResult.RequiresStrictDelay(active.sessionId, remSecs.coerceAtLeast(1L))
+                    if (proof == null || !proof.isValidFor(
+                            activeSessionId = active.sessionId,
+                            nowWallMs = req.nowWallMs,
+                            nowElapsedMs = req.nowElapsedMs,
+                            requestedAction = req.action,
+                            nowBootCount = req.nowBootCount,
+                            consumedNonces = req.consumedProofNonces
+                        )
+                    ) {
+                        val remSecs = computeRemainingProofSecs(proof, active.sessionId, req)
+                        return TransitionResult.RequiresStrictDelay(active.sessionId, remSecs)
                     }
                 }
                 return TransitionResult.Allowed
@@ -174,17 +189,17 @@ object SessionTransitionPolicy {
                     if (kidsLocked && !req.caregiverAuthenticated) return TransitionResult.RequiresCaregiverPin
                     if (active.strict) {
                         val proof = req.strictExitProof
-                        if (proof == null || !proof.isValidFor(active.sessionId, req.nowWallMs, req.nowElapsedMs)) {
-                            val remSecs = if (proof != null && proof.sessionId == active.sessionId) {
-                                if (proof.unlockAtElapsedMs != null && req.nowElapsedMs != null) {
-                                    ((proof.unlockAtElapsedMs - req.nowElapsedMs).coerceAtLeast(0L) + 999L) / 1000L
-                                } else {
-                                    ((proof.unlockAtWallMs - req.nowWallMs).coerceAtLeast(0L) + 999L) / 1000L
-                                }
-                            } else {
-                                SessionExitPolicy.STRICT_EXIT_DELAY_MS / 1000L
-                            }
-                            return TransitionResult.RequiresStrictDelay(active.sessionId, remSecs.coerceAtLeast(1L))
+                        if (proof == null || !proof.isValidFor(
+                                activeSessionId = active.sessionId,
+                                nowWallMs = req.nowWallMs,
+                                nowElapsedMs = req.nowElapsedMs,
+                                requestedAction = req.action,
+                                nowBootCount = req.nowBootCount,
+                                consumedNonces = req.consumedProofNonces
+                            )
+                        ) {
+                            val remSecs = computeRemainingProofSecs(proof, active.sessionId, req)
+                            return TransitionResult.RequiresStrictDelay(active.sessionId, remSecs)
                         }
                     } else if (!req.replaceActiveConfirmed) {
                         return TransitionResult.RequiresReplaceConfirmation
@@ -193,5 +208,30 @@ object SessionTransitionPolicy {
                 return TransitionResult.Allowed
             }
         }
+    }
+
+    private fun computeRemainingProofSecs(
+        proof: StrictExitProof?,
+        activeSessionId: Long,
+        req: TransitionRequest
+    ): Long {
+        if (proof == null || proof.sessionId != activeSessionId) {
+            return SessionExitPolicy.STRICT_EXIT_DELAY_MS / 1000L
+        }
+        if (proof.expectedAction != null && proof.expectedAction != req.action) {
+            return SessionExitPolicy.STRICT_EXIT_DELAY_MS / 1000L
+        }
+        if (proof.nonce.isNotBlank() && proof.nonce in req.consumedProofNonces) {
+            return SessionExitPolicy.STRICT_EXIT_DELAY_MS / 1000L
+        }
+        if (proof.bootCount >= 0 && req.nowBootCount >= 0 && proof.bootCount != req.nowBootCount) {
+            return SessionExitPolicy.STRICT_EXIT_DELAY_MS / 1000L
+        }
+        val rem = if (proof.unlockAtElapsedMs != null && req.nowElapsedMs != null) {
+            ((proof.unlockAtElapsedMs - req.nowElapsedMs).coerceAtLeast(0L) + 999L) / 1000L
+        } else {
+            ((proof.unlockAtWallMs - req.nowWallMs).coerceAtLeast(0L) + 999L) / 1000L
+        }
+        return rem.coerceIn(1L, SessionExitPolicy.STRICT_EXIT_DELAY_MS / 1000L)
     }
 }

@@ -150,7 +150,7 @@
     <string name="block_apps_empty">No matching apps found.</string>
     <string name="block_apps_loading">Loading installed apps…</string>
     <string name="selective_title">Selective content · experimental</string>
-    <string name="selective_desc">Active only during advanced focus sessions. Keep YouTube/Instagram unselected in Apps if you want normal study videos allowed. Heuristic detection depends on app versions.</string>
+    <string name="selective_desc">Enforces enabled Shorts/Reels and domain rules locally whenever Focus Shield Accessibility is active. Keep YouTube/Instagram unselected in Apps if you want normal study videos allowed. Heuristic detection depends on app versions.</string>
     <string name="selective_shorts">Block Reels &amp; Shorts</string>
     <string name="selective_domains_hint">Blocked domains (e.g. reddit.com, x.com)</string>
     <string name="selective_save">Save domains</string>
@@ -876,12 +876,12 @@
     <string name="study_fav_toggle">Toggle favorite</string>
     <string name="study_opened_label">Opened recently</string>
 
-    <string name="kids_activities_title">Offline learning activities</string>
-    <string name="kids_activity_breathing">Calm Breathing</string>
-    <string name="kids_activity_reading">Quiet Reading Time</string>
-    <string name="kids_activity_math">Number Practice</string>
-    <string name="kids_activity_creative">Sketch &amp; Create</string>
-    <string name="kids_activity_mins_fmt">%1$d min activity</string>
+    <string name="kids_activities_title">Offline guided activity timers</string>
+    <string name="kids_activity_breathing">Calm Breathing (Guided)</string>
+    <string name="kids_activity_reading">Quiet Reading Timer</string>
+    <string name="kids_activity_math">Number Practice Timer</string>
+    <string name="kids_activity_creative">Sketch &amp; Create Timer</string>
+    <string name="kids_activity_mins_fmt">%1$d min activity timer</string>
     <string name="kids_breathing_in">Breathe in slowly…</string>
     <string name="kids_breathing_hold">Hold gently…</string>
     <string name="kids_breathing_out">Breathe out softly…</string>
@@ -914,4 +914,8 @@
     <string name="compat_verified">Verified</string>
     <string name="compat_limited">Layout heuristic</string>
     <string name="compat_unsupported">Full app only</string>
+    <string name="study_id_verified">Verified @handle / channel ID</string>
+    <string name="study_id_title_hint">Title-hint matched offline</string>
+    <string name="study_id_unverified_warn">Native YouTube hides video/playlist IDs from Accessibility — add exact title hint or approve the @channel</string>
+    <string name="study_lesson_blocked_notice">YouTube Study access is currently paused because Kids Mode, schedules, or an active mode blocks YouTube.</string>
 </resources>

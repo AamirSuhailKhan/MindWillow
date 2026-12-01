@@ -797,10 +797,12 @@ class MainActivity : ComponentActivity() {
                                 snap = snap,
                                 onNotice = { notice = it },
                                 onStartTimetableFocus = { subj, mins ->
-                                    selectedSubject = subj
-                                    selectedMinutes = mins.coerceIn(5, 720)
-                                    stopwatchMode = false
-                                    tab = 1
+                                    if (!snap.parentConfig.kidsModeActive) {
+                                        selectedSubject = subj
+                                        selectedMinutes = mins.coerceIn(5, 720)
+                                        stopwatchMode = false
+                                        tab = 1
+                                    }
                                 }
                             )
 

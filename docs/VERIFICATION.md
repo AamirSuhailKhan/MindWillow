@@ -9,15 +9,15 @@
 
 | Check | Exact Command / Scope | Observed Result |
 |---|---|---|
-| **Full Gradle Verification** | `.\gradlew.bat :core:test :app:testAdfreeDebugUnitTest :app:testMonetizedDebugUnitTest :app:lintAdfreeDebug :app:lintMonetizedDebug assembleAdfreeDebug assembleMonetizedDebug assembleAdfreeRelease --no-daemon --console=plain` | **`BUILD SUCCESSFUL` in `10m 34s`** (`162` actionable tasks: `74` executed, `88` up-to-date, exit `0`) |
+| **Full Gradle Verification** | `.\gradlew.bat :core:test :app:testAdfreeDebugUnitTest :app:testMonetizedDebugUnitTest :app:lintAdfreeDebug :app:lintMonetizedDebug assembleAdfreeDebug assembleMonetizedDebug assembleAdfreeRelease --no-daemon --console=plain` | **`BUILD SUCCESSFUL` in `11m 20s`** (`162` actionable tasks: `62` executed, `100` up-to-date, exit `0`) |
 | **Kotlin Compiler Warnings / Errors** | Full `:core` + `adfreeDebug` + `monetizedDebug` + `adfreeRelease` build log | **`0` warnings · `0` errors** |
-| **`:core:test` (`10` suites)** | `:core:test` | **`42 / 42` PASSED** (`0` failures, `0` errors, `0` skipped) |
+| **`:core:test` (`11` suites)** | `:core:test` (incl. `V30ChallengeRegressionTest`) | **`46 / 46` PASSED** (`0` failures, `0` errors, `0` skipped) |
 | **`:app:testAdfreeDebugUnitTest`** | `AppLogicTest`, `Milestone7AppTest`, `StageEVerificationTest` | **`18 / 18` PASSED** (`0` failures, `0` errors, `0` skipped) |
 | **`:app:testMonetizedDebugUnitTest`** | `AppLogicTest`, `Milestone7AppTest`, `StageEVerificationTest` | **`18 / 18` PASSED** (`0` failures, `0` errors, `0` skipped) |
-| **Android Lint (`adfree` & `monetized`)** | `:app:lintAdfreeDebug` & `:app:lintMonetizedDebug` | **`0` Errors · `10` Warnings** (`8` Gradle/dependency advisories + `2` intentional physical-edge `Gravity.LEFT/RIGHT` `RtlHardcoded` notices in `FocusAccessibility.kt`) |
-| **Cloudflare Worker Suite** | `node --test backend\test\*.test.mjs` | **`10 / 10` PASSED** (`295.3256 ms`, `0` failed, `0` skipped) |
-| **EN / HI String Parity** | `values/strings.xml` vs `values-hi/strings.xml` | **`736` strings + `29` plurals** matched in EN & HI |
-| **Output APKs (`versionCode = 4`, `2.3.0`)** | `assemble*` outputs + `zipalign` + `apksigner` | `adfreeDebug`: **`22,210,505` B** (SHA-256 `6431f63af615f457ee70853fb6b3ea4e8239cb466d8f1d7db42990b78e22c66f`, `zipalign=0`, Signer SHA-256 `e0dd00cccaee4e9f88722721100b5efab1d46f2cd7fb6e4f35be49aeaf59fabc`); `monetizedDebug`: **`26,202,366` B** (SHA-256 `2ceeb256f4f902c82eb857558b3cb5299720630d76c60d9999282f658b8b8980`); `adfreeRelease` (unsigned R8): **`3,144,542` B** (SHA-256 `16cf6f4b73ca3ec7633c4f5e59fa526f2c567afcb6314ac6e32815e78dae6ac6`) |
+| **Android Lint (`adfree` & `monetized`)** | `:app:lintAdfreeDebug` & `:app:lintMonetizedDebug` | **`0` Errors · `10` Warnings** (`8` Gradle/dependency advisories + `2` physical-edge `Gravity.LEFT/RIGHT` `RtlHardcoded` notices in `FocusAccessibility.kt`) |
+| **Cloudflare Worker Suite** | `node --test backend\test\*.test.mjs` | **`10 / 10` PASSED** (`363.0862 ms`, `0` failed, `0` skipped) |
+| **EN / HI String Parity** | `values/strings.xml` vs `values-hi/strings.xml` | **`740` strings + `29` plurals** matched in EN & HI |
+| **Output APKs (`versionCode = 4`, `2.3.0`)** | `assemble*` outputs + `zipalign` + `apksigner` | `adfreeDebug`: **`22,213,369` B** (SHA-256 `6ff9f9f583ace1f19ccadd74da6373aecff9878afc34f405824c3cfa3fd84adf`, `zipalign=0`, Signer SHA-256 `e0dd00cccaee4e9f88722721100b5efab1d46f2cd7fb6e4f35be49aeaf59fabc`); `monetizedDebug`: **`26,205,230` B** (SHA-256 `8b06551a3eef444c069112fd43d99378997cfc74dceed08272cc1771a9bd5be4`); `adfreeRelease` (unsigned R8): **`3,163,790` B** (SHA-256 `5f20aec6a04e2db850be5b6fc6c0c5e7ece34a5656b5c8bc177b1c354a580716`) |
 | **Variant Isolation (`adfree` vs `monetized`)** | `apkanalyzer.bat dex packages` (`gms.ads\|adservices\|androidx.work`) & `manifest print` (`AD_ID\|AdActivity\|WorkManagerInitializer`) | `adfreeDebug`: **`0` DEX / `0` manifest**; `adfreeRelease`: **`0` DEX / `0` manifest**; `monetizedDebug`: **`10,855` DEX / `4` manifest** |
 
 *(Prior Stage E `ec51501` automated gate also passed cleanly: `37/37` core, `18/18` per flavor, `10/10` backend, SQLite `v5->v6->v7` integrity verified.)*
