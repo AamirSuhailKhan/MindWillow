@@ -136,7 +136,7 @@
     <string name="block_service_off">Blocking service off</string>
     <string name="block_usage_cta">Manage usage access</string>
     <string name="disclosure_title">Accessibility disclosure</string>
-    <string name="disclosure_body">FocusUp uses Android accessibility events on your device to identify foreground apps and, only during advanced sessions, supported short-video screen IDs or browser address fields. Screen content is never uploaded or used for ads. You can decline, revoke permission, or uninstall anytime.</string>
+    <string name="disclosure_body">FocusUp uses Android accessibility events on your device to identify foreground apps, active focus modes, Kids Mode, and user-enabled short-video or browser rules. Screen content is never uploaded or used for ads. You can decline, revoke permission, or uninstall anytime.</string>
     <string name="disclosure_agree">I agree · open settings</string>
     <string name="disclosure_cancel">Not now</string>
     <string name="block_tab_apps">Apps</string>
@@ -224,7 +224,7 @@
     <string name="plus_cancelled">Cancelled — active until period end</string>
     <string name="plus_pending">Payment pending confirmation</string>
     <string name="plus_offer_fmt">Proposed ₹15/month · Google Play price: %1$s</string>
-    <string name="plus_desc">Unlocks advanced content rules (Shorts, Reels, Websites). Basic focus, app blocking, planner and stats remain free.</string>
+    <string name="plus_desc">Optional adult plan for FocusUp\'s online Plus tier when configured. Core blocking, 24 modes, Shorts/Reels filters, Safe Browsing categories, Study Library, planner, and stats stay free.</string>
     <plurals name="plus_credits_fmt">
         <item quantity="one">%1$d rewarded advanced minute available</item>
         <item quantity="other">%1$d rewarded advanced minutes available</item>
@@ -853,6 +853,7 @@
     <string name="study_mode_strict">Strict Study · feed &amp; comments locked</string>
     <string name="study_api_local_title">Local curated catalogue (Offline)</string>
     <string name="study_api_local_desc">Live YouTube Data API search is currently unconfigured without an API key; searching verified local channels and your imported links works completely offline.</string>
+    <string name="study_match_label_hint">Display &amp; match label (title/channel for YouTube Study)</string>
     <string name="study_cat_all">All subjects</string>
     <string name="study_cat_class_6_10">Class 6–10</string>
     <string name="study_cat_class_11_12">Class 11–12</string>

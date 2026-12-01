@@ -93,10 +93,12 @@ private fun StudyLibraryMainSection(
     val extras = LocalFocusExtras.current
 
     var ytInput by remember { mutableStateOf("") }
+    var ytLabelInput by remember { mutableStateOf("") }
     var libraryQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf<StudyCategory?>(null) }
     var favoritesOnly by remember { mutableStateOf(false) }
     var editingNoteItem by remember { mutableStateOf<YouTubeStudyItem?>(null) }
+    var labelDraft by remember { mutableStateOf("") }
     var noteDraft by remember { mutableStateOf("") }
     var subjectTagDraft by remember { mutableStateOf("General") }
     var showInterestsDialog by remember { mutableStateOf(false) }
@@ -110,7 +112,13 @@ private fun StudyLibraryMainSection(
     val activeCategories = remember(snap.youtubeItems, snap.subjects) {
         StudyCatalog.availableCategories(snap.youtubeItems, snap.subjects.toSet())
     }
-    val preferredLang = snap.studyPreferences.preferredLanguage
+    val preferredCategories = remember(snap.studyPreferences) {
+        snap.studyPreferences.subjects + snap.studyPreferences.examTracks
+    }
+    val preferredLang = remember(snap.studyPreferences.preferredLanguage) {
+        val sysLang = java.util.Locale.getDefault().language.lowercase()
+        if (sysLang == "hi") "hi" else snap.studyPreferences.preferredLanguage
+    }
     val continueItems = remember(snap.youtubeItems, snap.studyItemMetas) {
         snap.youtubeItems
             .filter { (snap.studyItemMetas[it.id]?.lastOpenedAtMs ?: 0L) > 0L }
@@ -206,14 +214,23 @@ private fun StudyLibraryMainSection(
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth()
             )
+            OutlinedTextField(
+                value = ytLabelInput,
+                onValueChange = { if (it.length <= 80) ytLabelInput = it },
+                label = { Text(stringResource(R.string.study_match_label_hint)) },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
             SanctuaryPrimaryButton(
                 text = stringResource(R.string.yt_study_add),
                 enabled = ytInput.isNotBlank() && !editsLocked,
                 onClick = {
-                    val parsed = parseYouTubeTarget(ytInput)
+                    val parsed = parseYouTubeTarget(ytInput, ytLabelInput.trim())
                     if (parsed != null) {
                         store.addYouTubeItemAsync(parsed)
                         ytInput = ""
+                        ytLabelInput = ""
                         onNotice(context.getString(R.string.block_yt_added_fmt, parsed.label))
                     } else {
                         onNotice(context.getString(R.string.block_yt_invalid))
@@ -334,6 +351,7 @@ private fun StudyLibraryMainSection(
                                 OutlinedButton(
                                     onClick = {
                                         editingNoteItem = item
+                                        labelDraft = item.label
                                         noteDraft = meta.note
                                         subjectTagDraft = meta.subjectTag
                                     },
@@ -390,8 +408,8 @@ private fun StudyLibraryMainSection(
                     )
                 }
             }
-            val curated = remember(selectedCategory, libraryQuery, preferredLang) {
-                StudyCatalog.filterCurated(selectedCategory, libraryQuery, preferredLang)
+            val curated = remember(selectedCategory, libraryQuery, preferredLang, preferredCategories) {
+                StudyCatalog.filterCurated(selectedCategory, libraryQuery, preferredLang, preferredCategories)
             }
             curated.forEach { sc ->
                 val candidate = parseYouTubeTarget(sc.handleUrl, sc.title)
@@ -442,6 +460,13 @@ private fun StudyLibraryMainSection(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
+                        value = labelDraft,
+                        onValueChange = { if (it.length <= 80) labelDraft = it },
+                        label = { Text(stringResource(R.string.study_match_label_hint)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
                         value = subjectTagDraft,
                         onValueChange = { if (it.length <= 60) subjectTagDraft = it },
                         label = { Text(stringResource(R.string.focus_subject_label)) },
@@ -460,7 +485,12 @@ private fun StudyLibraryMainSection(
             confirmButton = {
                 Button(
                     onClick = {
-                        store.updateYouTubeItemMetaAsync(item.id, subjectTag = subjectTagDraft, note = noteDraft)
+                        store.updateYouTubeItemMetaAsync(
+                            id = item.id,
+                            subjectTag = subjectTagDraft,
+                            note = noteDraft,
+                            label = labelDraft
+                        )
                         onNotice(context.getString(R.string.study_note_saved))
                         editingNoteItem = null
                     }

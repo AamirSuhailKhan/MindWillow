@@ -16,10 +16,12 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.graphics.toColorInt
+import androidx.core.view.ViewCompat
 
 data class OverlayHandles(
     val root: View,
@@ -34,7 +36,13 @@ data class OverlayHandles(
     val badgeView: TextView? = null,
     val guidanceView: TextView? = null,
     val headlineView: TextView? = null,
-    val quoteView: TextView? = null
+    val quoteView: TextView? = null,
+    val cardContainer: LinearLayout? = null,
+    val iconFrame: FrameLayout? = null,
+    val cardStrokePx: Int = 2,
+    val corner24Px: Int = 24,
+    val corner28Px: Int = 28,
+    val corner16Px: Int = 16
 )
 
 data class FloatingPillHandles(
@@ -279,8 +287,9 @@ object BlockingOverlay {
         } else {
             null to null
         }
+        var iconFrame: FrameLayout? = null
         if (appIcon != null) {
-            val iconFrame = android.widget.FrameLayout(context).apply {
+            iconFrame = FrameLayout(context).apply {
                 setPadding(px(12), px(12), px(12), px(12))
                 background = GradientDrawable().apply {
                     setColor(style.accentBg.toColorInt())
@@ -293,7 +302,7 @@ object BlockingOverlay {
                         setImageDrawable(appIcon)
                         scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
                         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                        layoutParams = android.widget.FrameLayout.LayoutParams(-1, -1)
+                        layoutParams = FrameLayout.LayoutParams(-1, -1)
                     }
                 )
             }
@@ -393,6 +402,7 @@ object BlockingOverlay {
 
         scroll.addView(card)
         root.addView(scroll)
+        ViewCompat.setAccessibilityPaneTitle(root, "${style.badgeText}: $reasonText")
         return OverlayHandles(
             root = root,
             remainingView = remainingView,
@@ -405,7 +415,13 @@ object BlockingOverlay {
             badgeView = badgeView,
             guidanceView = guidanceView,
             headlineView = headlineView,
-            quoteView = quoteView
+            quoteView = quoteView,
+            cardContainer = card,
+            iconFrame = iconFrame,
+            cardStrokePx = px(1).coerceAtLeast(1),
+            corner24Px = px(24),
+            corner28Px = px(28),
+            corner16Px = px(16)
         )
     }
 
@@ -420,16 +436,44 @@ object BlockingOverlay {
         reasonCode: String = "focus_block",
         strict: Boolean = false,
         darkTheme: Boolean = false,
-        customQuote: String = ""
+        customQuote: String = "",
+        appName: String = ""
     ) {
         val style = resolveShieldStyle(context, reasonCode, strict, darkTheme)
-        handles.badgeView?.text = style.badgeText
+        handles.cardContainer?.background = GradientDrawable().apply {
+            setColor(style.cardBg.toColorInt())
+            cornerRadius = handles.corner28Px.toFloat()
+            setStroke(handles.cardStrokePx, style.cardStroke.toColorInt())
+        }
+        handles.iconFrame?.background = GradientDrawable().apply {
+            setColor(style.accentBg.toColorInt())
+            cornerRadius = handles.corner24Px.toFloat()
+            setStroke(handles.cardStrokePx, style.cardStroke.toColorInt())
+        }
+        handles.badgeView?.apply {
+            text = style.badgeText
+            setTextColor(style.accentInk.toColorInt())
+            background = GradientDrawable().apply {
+                setColor(style.accentBg.toColorInt())
+                cornerRadius = 999f * resources.displayMetrics.density
+            }
+        }
+        if (appName.isNotBlank()) {
+            handles.headlineView?.text = context.getString(R.string.overlay_app_restricted_fmt, appName)
+        }
         handles.guidanceView?.text = style.guidanceText
         handles.studyButton?.visibility = if (showStudyLibrary) View.VISIBLE else View.GONE
         handles.modeView?.apply { text = modeName.orEmpty(); visibility = if (modeName.isNullOrBlank()) View.GONE else View.VISIBLE }
         handles.appReasonView?.text = reasonText
-        handles.remainingView.text = remainingText.orEmpty()
-        handles.remainingView.visibility = if (remainingText.isNullOrBlank()) View.GONE else View.VISIBLE
+        handles.remainingView.apply {
+            text = remainingText.orEmpty()
+            visibility = if (remainingText.isNullOrBlank()) View.GONE else View.VISIBLE
+            setTextColor(style.accentInk.toColorInt())
+            background = GradientDrawable().apply {
+                setColor(style.accentBg.toColorInt())
+                cornerRadius = handles.corner16Px.toFloat()
+            }
+        }
         handles.quoteView?.text = if (!reasonCode.startsWith("kids_") && customQuote.isNotBlank()) {
             customQuote
         } else {
@@ -441,6 +485,7 @@ object BlockingOverlay {
             context.getString(R.string.overlay_open_parent_area)
         }
         handles.emergencyButton?.visibility = if (showEmergency) View.VISIBLE else View.GONE
+        ViewCompat.setAccessibilityPaneTitle(handles.root, "${style.badgeText}: $reasonText")
     }
 
     fun buildKidsYouTubeRedirect(
@@ -679,8 +724,8 @@ object BlockingOverlay {
             textSize = 12f
             setTextColor("#F8F7F2".toColorInt())
             setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setPadding(px(4), px(8), px(8), px(8))
-            minimumHeight = px(40)
+            setPadding(px(8), px(10), px(8), px(10))
+            minimumHeight = px(48)
             gravity = Gravity.CENTER_VERTICAL
             contentDescription = labelText
             this.onDragDelta = onDragDelta
@@ -689,13 +734,19 @@ object BlockingOverlay {
         }
         val hideButton = TextView(context).apply {
             text = "\u2715"
-            textSize = 13f
+            textSize = 14f
             setTextColor("#DDE6DA".toColorInt())
             gravity = Gravity.CENTER
-            minimumWidth = px(40)
-            minimumHeight = px(40)
-            setPadding(px(6), px(6), px(6), px(6))
+            minimumWidth = px(48)
+            minimumHeight = px(48)
+            setPadding(px(8), px(8), px(8), px(8))
             contentDescription = context.getString(R.string.pill_hide_cd)
+            accessibilityDelegate = object : View.AccessibilityDelegate() {
+                override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    info.className = Button::class.java.name
+                }
+            }
             setOnClickListener { onHide() }
         }
         container.addView(labelView)
@@ -704,21 +755,23 @@ object BlockingOverlay {
     }
 
     private fun createRootContainer(context: Context, px: (Int) -> Int, darkTheme: Boolean, onBack: () -> Unit): LinearLayout =
-        LinearLayout(context).apply {
+        object : LinearLayout(context) {
+            override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP && !event.isCanceled) {
+                    onBack()
+                    return true
+                }
+                return super.dispatchKeyEvent(event)
+            }
+        }.apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(px(20), px(28), px(20), px(28))
             setBackgroundColor((if (darkTheme) "#102019" else "#F8F7F2").toColorInt())
+            isClickable = true
+            isFocusable = true
             isFocusableInTouchMode = true
             requestFocus()
-            setOnKeyListener { _, keyCode, event ->
-                if (keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
-                    onBack()
-                    true
-                } else {
-                    false
-                }
-            }
         }
 
     private fun createScrollContainer(context: Context): ScrollView =
@@ -767,6 +820,7 @@ object BlockingOverlay {
             }
         }
         val halo = View(context).apply {
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(fillHex.toColorInt())

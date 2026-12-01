@@ -2,6 +2,7 @@ package com.stillfocus.app
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.SystemClock
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -55,6 +56,10 @@ class SecureVault(context: Context, private val legacyPrefs: SharedPreferences) 
         val existing = readEncryptedOrMigrateLegacy(KEY_ENC_TOKEN, KEY_FALLBACK_TOKEN)
         if (existing != null && HEX_64.matches(existing)) {
             return existing
+        }
+        // Preserve ciphertext instead of destroying a recoverable key when Keystore is temporarily locked/unavailable.
+        if (vaultPrefs.contains(KEY_ENC_TOKEN) && healthState == VaultHealthState.KEYSTORE_UNAVAILABLE) {
+            return ""
         }
         val legacy = legacyPrefs.getString("install_token", null)
         if (legacy != null && HEX_64.matches(legacy)) {
@@ -123,16 +128,26 @@ class SecureVault(context: Context, private val legacyPrefs: SharedPreferences) 
         vaultPrefs.edit {
             putInt(KEY_PIN_FAILS, 0)
             putLong(KEY_PIN_LOCK_UNTIL, 0L)
+            putLong(KEY_PIN_LOCK_UNTIL_ELAPSED, 0L)
+            putInt(KEY_PIN_LOCK_BOOT, -1)
         }
         return recoveryCode
     }
 
     @Synchronized
     fun currentPinLockoutRemainingSeconds(nowWallMs: Long = System.currentTimeMillis()): Long {
-        val until = vaultPrefs.getLong(KEY_PIN_LOCK_UNTIL, 0L)
-        if (until <= nowWallMs) return 0L
-        val diff = (until - nowWallMs).coerceAtMost(35 * 60_000L)
-        return (diff + 999L) / 1000L
+        val storedBoot = vaultPrefs.getInt(KEY_PIN_LOCK_BOOT, -1)
+        val untilElapsed = vaultPrefs.getLong(KEY_PIN_LOCK_UNTIL_ELAPSED, 0L)
+        val curBoot = bootCount(appContext)
+        val diff = if (storedBoot >= 0 && storedBoot == curBoot && untilElapsed > 0L) {
+            untilElapsed - SystemClock.elapsedRealtime()
+        } else {
+            val until = vaultPrefs.getLong(KEY_PIN_LOCK_UNTIL, 0L)
+            until - nowWallMs
+        }
+        if (diff <= 0L) return 0L
+        val clamped = diff.coerceAtMost(35 * 60_000L)
+        return (clamped + 999L) / 1000L
     }
 
     @Synchronized
@@ -156,6 +171,8 @@ class SecureVault(context: Context, private val legacyPrefs: SharedPreferences) 
             vaultPrefs.edit {
                 putInt(KEY_PIN_FAILS, 0)
                 putLong(KEY_PIN_LOCK_UNTIL, 0L)
+                putLong(KEY_PIN_LOCK_UNTIL_ELAPSED, 0L)
+                putInt(KEY_PIN_LOCK_BOOT, -1)
             }
             return PinVerifyResult.Success
         }
@@ -192,6 +209,8 @@ class SecureVault(context: Context, private val legacyPrefs: SharedPreferences) 
             remove(KEY_FALLBACK_PIN_REC)
             putInt(KEY_PIN_FAILS, 0)
             putLong(KEY_PIN_LOCK_UNTIL, 0L)
+            putLong(KEY_PIN_LOCK_UNTIL_ELAPSED, 0L)
+            putInt(KEY_PIN_LOCK_BOOT, -1)
         }
     }
 
@@ -228,6 +247,8 @@ class SecureVault(context: Context, private val legacyPrefs: SharedPreferences) 
         vaultPrefs.edit {
             putInt(KEY_PIN_FAILS, fails)
             putLong(KEY_PIN_LOCK_UNTIL, if (lockMs > 0L) nowWallMs + lockMs else 0L)
+            putLong(KEY_PIN_LOCK_UNTIL_ELAPSED, if (lockMs > 0L) SystemClock.elapsedRealtime() + lockMs else 0L)
+            putInt(KEY_PIN_LOCK_BOOT, if (lockMs > 0L) bootCount(appContext) else -1)
         }
         return if (lockMs > 0L) {
             PinVerifyResult.LockedOut(lockMs / 1000L)
@@ -247,7 +268,12 @@ class SecureVault(context: Context, private val legacyPrefs: SharedPreferences) 
 
     private fun pbkdf2(chars: CharArray, salt: ByteArray): ByteArray {
         val spec = PBEKeySpec(chars, salt, 65_536, 256)
-        return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+        return try {
+            SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+        } finally {
+            spec.clearPassword()
+            chars.fill('\u0000')
+        }
     }
 
     private fun generateParentRecoveryCode(): String {
@@ -370,6 +396,8 @@ class SecureVault(context: Context, private val legacyPrefs: SharedPreferences) 
         private const val KEY_ENC_PENDING_DELETE = "enc_pending_delete_v1"
         private const val KEY_PIN_FAILS = "parent_pin_fails"
         private const val KEY_PIN_LOCK_UNTIL = "parent_pin_lock_until"
+        private const val KEY_PIN_LOCK_UNTIL_ELAPSED = "parent_pin_lock_until_elapsed"
+        private const val KEY_PIN_LOCK_BOOT = "parent_pin_lock_boot"
         private val HEX_64 = Regex("^[a-f0-9]{64}$")
         private val PIN_REGEX = Regex("^[0-9]{4,8}$")
     }

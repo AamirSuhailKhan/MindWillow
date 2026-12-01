@@ -19,7 +19,16 @@ import java.time.ZoneId
 
 class FocusWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        updateAll(context)
+        val pending = goAsync()
+        Thread {
+            try {
+                val appCtx = context.applicationContext
+                Store.get(appCtx).reconcileBackgroundLifecycleLocked(appCtx)
+                updateAll(appCtx)
+            } finally {
+                pending.finish()
+            }
+        }.start()
     }
 
     companion object {
@@ -102,9 +111,9 @@ class FocusWidgetProvider : AppWidgetProvider() {
                     setOnClickPendingIntent(R.id.widget_action, pendingIntent)
 
                     val running = snap.isSessionActive() && !snap.isPaused() && !snap.parentConfig.kidsModeActive
-                    if (running) {
-                        val ms = snap.effectiveRemainingMs(context, nowWall, nowElapsed)
-                        val isStopwatch = snap.isStopwatch()
+                    val ms = if (running) snap.effectiveRemainingMs(context, nowWall, nowElapsed) else 0L
+                    val isStopwatch = running && snap.isStopwatch()
+                    if (running && (isStopwatch || ms > 0L)) {
                         val base = if (isStopwatch) nowElapsed - ms else nowElapsed + ms
                         setViewVisibility(R.id.widget_chronometer, View.VISIBLE)
                         setChronometer(R.id.widget_chronometer, base, null, true)

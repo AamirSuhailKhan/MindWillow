@@ -125,9 +125,14 @@ data class ActiveModeClock(
     val paused: Boolean = false,
     val pausedAtElapsed: Long = 0L,
     val accumulatedPauseMs: Long = 0L,
-    val stopwatchMode: Boolean = false
+    val stopwatchMode: Boolean = false,
+    val elapsedAtPauseMs: Long = -1L
 ) {
     fun elapsed(nowWall: Long, nowElapsed: Long, currentBoot: Int): Long {
+        if (paused && elapsedAtPauseMs >= 0L) {
+            return if (stopwatchMode) elapsedAtPauseMs.coerceAtLeast(0L)
+            else elapsedAtPauseMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
+        }
         val raw = if (bootCount >= 0 && bootCount == currentBoot && nowElapsed >= startElapsed) {
             val effectiveNow = if (paused && pausedAtElapsed >= startElapsed) pausedAtElapsed else nowElapsed
             (effectiveNow - startElapsed - accumulatedPauseMs).coerceAtLeast(0L)
@@ -142,13 +147,38 @@ data class ActiveModeClock(
         return (durationMs - elapsed(nowWall, nowElapsed, currentBoot)).coerceIn(0L, durationMs.coerceAtLeast(0L))
     }
 
-    fun pause(nowElapsed: Long): ActiveModeClock =
-        if (paused) this else copy(paused = true, pausedAtElapsed = nowElapsed)
+    fun pause(nowElapsed: Long, nowWall: Long = 0L, currentBoot: Int = bootCount): ActiveModeClock {
+        if (paused) return this
+        val capturedElapsed = elapsed(
+            nowWall = if (nowWall > 0L) nowWall else startWall,
+            nowElapsed = nowElapsed,
+            currentBoot = currentBoot
+        )
+        return copy(paused = true, pausedAtElapsed = nowElapsed, elapsedAtPauseMs = capturedElapsed)
+    }
 
-    fun resume(nowElapsed: Long): ActiveModeClock {
+    fun resume(nowElapsed: Long, nowWall: Long = 0L, currentBoot: Int = bootCount): ActiveModeClock {
         if (!paused) return this
-        val extraPause = (nowElapsed - pausedAtElapsed).coerceAtLeast(0L)
-        return copy(paused = false, pausedAtElapsed = 0L, accumulatedPauseMs = accumulatedPauseMs + extraPause)
+        if (bootCount >= 0 && bootCount == currentBoot && pausedAtElapsed >= startElapsed && nowElapsed >= pausedAtElapsed) {
+            val extraPause = (nowElapsed - pausedAtElapsed).coerceAtLeast(0L)
+            return copy(
+                paused = false,
+                pausedAtElapsed = 0L,
+                accumulatedPauseMs = accumulatedPauseMs + extraPause,
+                elapsedAtPauseMs = -1L
+            )
+        }
+        val preserved = if (elapsedAtPauseMs >= 0L) elapsedAtPauseMs else 0L
+        val wallAnchor = if (nowWall > 0L) nowWall - preserved else startWall
+        return copy(
+            startWall = wallAnchor,
+            startElapsed = nowElapsed - preserved,
+            bootCount = currentBoot,
+            paused = false,
+            pausedAtElapsed = 0L,
+            accumulatedPauseMs = 0L,
+            elapsedAtPauseMs = -1L
+        )
     }
 }
 
@@ -868,12 +898,9 @@ object ModePolicyEngine {
         }
 
         // 5. Content-level filters (YouTube Study / Shorts / Reels / Safe Browsing / Browser Study)
-        val selectiveFeatureAuthorized = ctx.adultPremiumAuthorized ||
-            ctx.entitlementSubscribedAdult ||
-            effectiveEnforcement
-        val shortsRequested = (ctx.legacyShortsEnabled && selectiveFeatureAuthorized) ||
+        val shortsRequested = ctx.legacyShortsEnabled ||
             activeModes.any { it.blockShorts || it.youtubeStudyOnly }
-        val reelsRequested = (ctx.legacyShortsEnabled && selectiveFeatureAuthorized) ||
+        val reelsRequested = ctx.legacyShortsEnabled ||
             activeModes.any { it.blockReels }
         val youtubeStudyMode = activeModes.firstOrNull { it.youtubeStudyOnly }
 
@@ -920,8 +947,7 @@ object ModePolicyEngine {
         // Browser Study + Safe Browsing
         val safeBrowsingMode = activeModes.firstOrNull { it.blockUnsafeDomains }
         val browserAllowMode = activeModes.firstOrNull { it.browserAllowlistMode }
-        val legacyDomainsActive = ctx.legacyDomains.isNotEmpty() &&
-            (ctx.adultPremiumAuthorized || ctx.entitlementSubscribedAdult || effectiveEnforcement)
+        val legacyDomainsActive = ctx.legacyDomains.isNotEmpty()
         val hasDomainPolicy = safeBrowsingMode != null ||
             browserAllowMode != null ||
             activeModes.any { it.domains.isNotEmpty() } ||

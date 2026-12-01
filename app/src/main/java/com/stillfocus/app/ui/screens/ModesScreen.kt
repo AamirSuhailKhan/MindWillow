@@ -124,6 +124,7 @@ import com.stillfocus.app.ui.theme.LocalFocusExtras
 import com.stillfocus.app.ui.theme.modeCardTint
 import com.stillfocus.core.AllowlistValidationReport
 import com.stillfocus.core.MINUTE_MS
+import com.stillfocus.core.ModeCatalog
 import com.stillfocus.core.ModeCategory
 import com.stillfocus.core.ModeConfig
 import com.stillfocus.core.ModeRecommendationEngine
@@ -150,7 +151,15 @@ private data class StrictSwitchPrompt(
     val targetMode: ModeConfig,
     val sessionId: Long,
     val issuedAtWallMs: Long,
-    val unlockAtWallMs: Long
+    val unlockAtWallMs: Long,
+    val issuedAtElapsedMs: Long,
+    val unlockAtElapsedMs: Long,
+    val templateOverride: com.stillfocus.core.SessionTemplate? = null
+)
+
+private data class ReplaceModePrompt(
+    val targetMode: ModeConfig,
+    val templateOverride: com.stillfocus.core.SessionTemplate? = null
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -160,7 +169,7 @@ fun ModesScreen(
     snap: StoreSnapshot,
     apps: List<InstalledAppInfo>,
     nowTickMs: Long,
-    onActivateMode: (ModeConfig, Boolean, StrictExitProof?) -> Unit,
+    onActivateMode: (ModeConfig, Boolean, StrictExitProof?, com.stillfocus.core.SessionTemplate?) -> Unit,
     onOpenKidsParent: () -> Unit,
     onNotice: (String) -> Unit,
     goalMinutes: Int = snap.dailyGoalMin,
@@ -181,14 +190,19 @@ fun ModesScreen(
     var stopIssuedAt by remember { mutableLongStateOf(0L) }
     var stopSessionId by remember { mutableLongStateOf(0L) }
     var unlockAt by remember { mutableLongStateOf(0L) }
+    var stopIssuedElapsed by remember { mutableLongStateOf(0L) }
+    var unlockElapsed by remember { mutableLongStateOf(0L) }
     var pendingStrictSwitch by remember { mutableStateOf<StrictSwitchPrompt?>(null) }
-    var pendingReplaceMode by remember { mutableStateOf<ModeConfig?>(null) }
+    var pendingReplaceMode by remember { mutableStateOf<ReplaceModePrompt?>(null) }
     var pendingAllowlistReview by remember { mutableStateOf<Pair<ModeConfig, AllowlistValidationReport>?>(null) }
     var showPresetUpdatesDialog by remember { mutableStateOf(false) }
 
     val installedPkgSet = remember(apps) {
         apps.map { it.pkg }.toSet().takeIf { it.isNotEmpty() }
     }
+    val defaultHexById = remember { ModeCatalog.defaultModes().associate { it.id to it.colorHex } }
+    fun customColorOverride(m: ModeConfig): String? =
+        if (m.id.startsWith("custom_") || !m.colorHex.equals(defaultHexById[m.id], ignoreCase = true)) m.colorHex else null
 
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now(zone)
@@ -241,7 +255,10 @@ fun ModesScreen(
         if (isStandaloneSessionId(st.modeId)) null else snap.modes.firstOrNull { it.id == st.modeId }
     }
 
-    fun proceedTransitionAfterAllowlist(mode: ModeConfig) {
+    fun proceedTransitionAfterAllowlist(
+        mode: ModeConfig,
+        tplOverride: com.stillfocus.core.SessionTemplate? = null
+    ) {
         when {
             snap.parentConfig.kidsModeActive -> {
                 onNotice(context.getString(R.string.modes_kids_locked_notice))
@@ -249,17 +266,21 @@ fun ModesScreen(
             }
             snap.isSessionActive() && snap.isStrictActive() -> {
                 val now = System.currentTimeMillis()
+                val nowEl = android.os.SystemClock.elapsedRealtime()
                 pendingStrictSwitch = StrictSwitchPrompt(
                     targetMode = mode,
                     sessionId = snap.resolvedSessionId() ?: 0L,
                     issuedAtWallMs = now,
-                    unlockAtWallMs = now + SessionExitPolicy.STRICT_EXIT_DELAY_MS
+                    unlockAtWallMs = now + SessionExitPolicy.STRICT_EXIT_DELAY_MS,
+                    issuedAtElapsedMs = nowEl,
+                    unlockAtElapsedMs = nowEl + SessionExitPolicy.STRICT_EXIT_DELAY_MS,
+                    templateOverride = tplOverride
                 )
             }
             snap.isSessionActive() -> {
-                pendingReplaceMode = mode
+                pendingReplaceMode = ReplaceModePrompt(mode, tplOverride)
             }
-            else -> onActivateMode(mode, false, null)
+            else -> onActivateMode(mode, false, null, tplOverride)
         }
     }
 
@@ -420,9 +441,12 @@ fun ModesScreen(
                                     store.finishActiveModeAsync(complete = false)
                                 } else {
                                     val now = System.currentTimeMillis()
+                                    val nowEl = android.os.SystemClock.elapsedRealtime()
                                     stopIssuedAt = now
                                     stopSessionId = snap.resolvedSessionId() ?: 0L
                                     unlockAt = now + SessionExitPolicy.STRICT_EXIT_DELAY_MS
+                                    stopIssuedElapsed = nowEl
+                                    unlockElapsed = nowEl + SessionExitPolicy.STRICT_EXIT_DELAY_MS
                                     confirmStop = true
                                 }
                             },
@@ -534,7 +558,7 @@ fun ModesScreen(
                     1 -> {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             favouriteModes.forEach { mode ->
-                                val (bg, fg) = modeCardTint(mode.category, mode.templateKey)
+                                val (bg, fg) = modeCardTint(mode.category, mode.templateKey, customColorOverride(mode))
                                 val isActive = activeState?.modeId == mode.id || (mode.id == "kids" && snap.parentConfig.kidsModeActive)
                                 ModeAccentTile(
                                     title = localizedModeName(mode),
@@ -557,7 +581,7 @@ fun ModesScreen(
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             favouriteModes.forEach { mode ->
-                                val (bg, fg) = modeCardTint(mode.category, mode.templateKey)
+                                val (bg, fg) = modeCardTint(mode.category, mode.templateKey, customColorOverride(mode))
                                 val isActive = activeState?.modeId == mode.id || (mode.id == "kids" && snap.parentConfig.kidsModeActive)
                                 ModeAccentTile(
                                     title = localizedModeName(mode),
@@ -578,7 +602,7 @@ fun ModesScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             favouriteModes.forEach { mode ->
-                                val (bg, fg) = modeCardTint(mode.category, mode.templateKey)
+                                val (bg, fg) = modeCardTint(mode.category, mode.templateKey, customColorOverride(mode))
                                 val isActive = activeState?.modeId == mode.id || (mode.id == "kids" && snap.parentConfig.kidsModeActive)
                                 ModeAccentTile(
                                     title = localizedModeName(mode),
@@ -605,19 +629,20 @@ fun ModesScreen(
                     runCatching { ChronoUnit.DAYS.between(today, LocalDate.parse(ex.examDate)) in 0..7 }.getOrDefault(false)
                 }
             }
-            val rec = remember(nowLocal.hour, nowLocal.dayOfWeek, urgentExam, snap.tasks.size, snap.youtubeItems.size) {
+            val rec = remember(nowLocal.hour, nowLocal.dayOfWeek, urgentExam, snap.tasks.size, snap.youtubeItems.size, snap.studyPreferences) {
                 ModeRecommendationEngine.recommend(
                     nowLocal = nowLocal,
                     hasUrgentExam = urgentExam,
                     pendingTasksCount = snap.tasks.count { !it.done },
-                    approvedYouTubeCount = snap.youtubeItems.size
+                    approvedYouTubeCount = snap.youtubeItems.size,
+                    studyPreferences = snap.studyPreferences
                 )
             }
             val recMode = snap.modes.firstOrNull { it.id == rec.modeId && !it.futureScoped }
             val bedtimeHint = snap.gentleBedtimeReminder && (nowLocal.hour > 21 || (nowLocal.hour == 21 && nowLocal.minute >= 30))
             val targetMode = if (bedtimeHint) snap.modes.firstOrNull { it.id == "sleep" } ?: recMode else recMode
             if (targetMode != null) {
-                val (bg, fg) = modeCardTint(targetMode.category, targetMode.templateKey)
+                val (bg, fg) = modeCardTint(targetMode.category, targetMode.templateKey, customColorOverride(targetMode))
                 val reasonStr = when (if (bedtimeHint) "rec_reason_night" else rec.reasonKey) {
                     "rec_reason_night" -> stringResource(R.string.rec_reason_night)
                     "rec_reason_morning" -> stringResource(R.string.rec_reason_morning)
@@ -671,7 +696,7 @@ fun ModesScreen(
                     ) {
                         items(snap.sessionTemplates, key = { it.id }) { tpl: SessionTemplate ->
                             val modeRef = snap.modes.firstOrNull { it.id == tpl.modeId } ?: quickStudyMode
-                            val (tBg, tFg) = modeCardTint(modeRef.category, modeRef.templateKey)
+                            val (tBg, tFg) = modeCardTint(modeRef.category, modeRef.templateKey, customColorOverride(modeRef))
                             Surface(
                                 shape = RoundedCornerShape(20.dp),
                                 color = tBg,
@@ -714,17 +739,15 @@ fun ModesScreen(
                                                 if (snap.parentConfig.kidsModeActive) {
                                                     onNotice(context.getString(R.string.modes_kids_locked_notice))
                                                     onOpenKidsParent()
-                                                } else if (snap.isSessionActive()) {
-                                                    pendingReplaceMode = modeRef.copy(durationMin = tpl.durationMin, strictMode = tpl.strict)
+                                                } else if (modeRef.allowlistMode) {
+                                                    val report = modeRef.validateAllowlist(installedPkgSet)
+                                                    if (!report.safeToActivate) {
+                                                        pendingAllowlistReview = modeRef to report
+                                                    } else {
+                                                        proceedTransitionAfterAllowlist(modeRef, tpl)
+                                                    }
                                                 } else {
-                                                    store.startModeAsync(
-                                                        modeId = modeRef.id,
-                                                        subject = tpl.subject,
-                                                        durationMinOverride = tpl.durationMin,
-                                                        strictOverride = tpl.strict,
-                                                        intention = tpl.intention
-                                                    )
-                                                    onNotice(context.getString(R.string.modes_notice_activated_fmt, tpl.name, tpl.durationMin))
+                                                    proceedTransitionAfterAllowlist(modeRef, tpl)
                                                 }
                                             },
                                             shape = RoundedCornerShape(20.dp),
@@ -979,7 +1002,8 @@ fun ModesScreen(
     }
 
     if (confirmStop && activeState != null) {
-        val waitSecs = (((unlockAt - nowTickMs) + 999L) / 1000L).coerceAtLeast(0L)
+        val nowEl = remember(nowTickMs) { android.os.SystemClock.elapsedRealtime() }
+        val waitSecs = (((unlockElapsed - nowEl) + 999L) / 1000L).coerceAtLeast(0L)
         AlertDialog(
             onDismissRequest = { confirmStop = false },
             title = { Text(stringResource(R.string.strict_exit_dialog_title)) },
@@ -996,7 +1020,9 @@ fun ModesScreen(
                         val proof = StrictExitProof(
                             sessionId = stopSessionId,
                             issuedAtWallMs = stopIssuedAt,
-                            unlockAtWallMs = unlockAt
+                            unlockAtWallMs = unlockAt,
+                            issuedAtElapsedMs = stopIssuedElapsed,
+                            unlockAtElapsedMs = unlockElapsed
                         )
                         confirmStop = false
                         store.finishActiveModeAsync(complete = false, strictExitProof = proof)
@@ -1012,8 +1038,10 @@ fun ModesScreen(
     }
 
     pendingStrictSwitch?.let { prompt ->
-        val waitSecs = (((prompt.unlockAtWallMs - nowTickMs) + 999L) / 1000L).coerceAtLeast(0L)
-        val targetName = localizedModeName(prompt.targetMode)
+        val nowEl = remember(nowTickMs) { android.os.SystemClock.elapsedRealtime() }
+        val waitSecs = (((prompt.unlockAtElapsedMs - nowEl) + 999L) / 1000L).coerceAtLeast(0L)
+        val targetName = prompt.templateOverride?.name ?: localizedModeName(prompt.targetMode)
+        val targetMins = prompt.templateOverride?.durationMin ?: prompt.targetMode.durationMin
         AlertDialog(
             onDismissRequest = { pendingStrictSwitch = null },
             title = { Text(stringResource(R.string.strict_exit_dialog_title)) },
@@ -1023,7 +1051,7 @@ fun ModesScreen(
                         stringResource(
                             R.string.modes_strict_switch_desc_fmt,
                             targetName,
-                            prompt.targetMode.durationMin
+                            targetMins
                         )
                     )
                     Text(
@@ -1041,10 +1069,12 @@ fun ModesScreen(
                         val proof = StrictExitProof(
                             sessionId = prompt.sessionId,
                             issuedAtWallMs = prompt.issuedAtWallMs,
-                            unlockAtWallMs = prompt.unlockAtWallMs
+                            unlockAtWallMs = prompt.unlockAtWallMs,
+                            issuedAtElapsedMs = prompt.issuedAtElapsedMs,
+                            unlockAtElapsedMs = prompt.unlockAtElapsedMs
                         )
                         pendingStrictSwitch = null
-                        onActivateMode(prompt.targetMode, true, proof)
+                        onActivateMode(prompt.targetMode, true, proof, prompt.templateOverride)
                     }
                 ) { Text(stringResource(R.string.modes_switch_confirm)) }
             },
@@ -1056,19 +1086,21 @@ fun ModesScreen(
         )
     }
 
-    pendingReplaceMode?.let { target ->
-        val targetName = localizedModeName(target)
+    pendingReplaceMode?.let { prompt ->
+        val target = prompt.targetMode
+        val targetName = prompt.templateOverride?.name ?: localizedModeName(target)
+        val targetMins = prompt.templateOverride?.durationMin ?: target.durationMin
         AlertDialog(
             onDismissRequest = { pendingReplaceMode = null },
             title = { Text(stringResource(R.string.modes_switch_title)) },
             text = {
-                Text(stringResource(R.string.modes_switch_desc_fmt, targetName, target.durationMin))
+                Text(stringResource(R.string.modes_switch_desc_fmt, targetName, targetMins))
             },
             confirmButton = {
                 TextButton(
                     onClick = {
                         pendingReplaceMode = null
-                        onActivateMode(target, true, null)
+                        onActivateMode(target, true, null, prompt.templateOverride)
                     }
                 ) { Text(stringResource(R.string.modes_switch_confirm)) }
             },
@@ -1181,7 +1213,9 @@ private fun ModeCardRow(
     onCustomize: () -> Unit,
     onToggleFavorite: () -> Unit
 ) {
-    val (tintBg, tintFg) = modeCardTint(mode.category, mode.templateKey)
+    val isCustomTint = mode.id.startsWith("custom_") ||
+        ModeCatalog.defaultModes().firstOrNull { it.id == mode.id }?.colorHex?.equals(mode.colorHex, ignoreCase = true) != true
+    val (tintBg, tintFg) = modeCardTint(mode.category, mode.templateKey, if (isCustomTint) mode.colorHex else null)
 
     Surface(
         modifier = Modifier.fillMaxWidth(),

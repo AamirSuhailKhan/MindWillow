@@ -18,13 +18,17 @@ class FocusQuickTileService : TileService() {
 
     override fun onStartListening() {
         super.onStartListening()
-        syncTileState()
+        worker.execute {
+            runCatching { Store.get(applicationContext).activeModeState() }
+            mainHandler.post { syncTileState() }
+        }
     }
 
     override fun onClick() {
         super.onClick()
         val store = Store.get(applicationContext)
         worker.execute {
+            store.activeModeState()
             val snap = store.snapshot.value
             val activeDesc = store.currentActiveSessionDescriptor()
             if (snap.parentConfig.kidsModeActive || activeDesc?.kidsLocked == true || activeDesc?.strict == true) {
@@ -33,21 +37,11 @@ class FocusQuickTileService : TileService() {
             }
 
             val result: TransitionResult = when {
-                activeDesc != null -> {
-                    val res = store.tryFinishActiveLocked(complete = false)
-                    if (res == TransitionResult.Allowed && snap.autoDndEnabled) {
-                        DndHelper.applyFocusDnd(applicationContext, store, enable = false)
-                    }
-                    res
-                }
+                activeDesc != null -> store.tryFinishActiveLocked(complete = false)
                 else -> {
                     val defaultMode = snap.modes.firstOrNull { it.id == "study" }
                         ?: snap.modes.first { !it.futureScoped }
-                    val res = store.tryStartModeLocked(defaultMode.id, subject = "General")
-                    if (res == TransitionResult.Allowed && defaultMode.dndSuggested && snap.autoDndEnabled) {
-                        DndHelper.applyFocusDnd(applicationContext, store, enable = true)
-                    }
-                    res
+                    store.tryStartModeLocked(defaultMode.id, subject = "General")
                 }
             }
 

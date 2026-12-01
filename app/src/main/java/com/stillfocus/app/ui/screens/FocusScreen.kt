@@ -140,6 +140,8 @@ fun FocusScreen(
     var confirmStop by remember { mutableStateOf(false) }
     var strictIssuedAt by remember { mutableLongStateOf(0L) }
     var unlockAt by remember { mutableLongStateOf(0L) }
+    var strictIssuedElapsed by remember { mutableLongStateOf(0L) }
+    var unlockElapsed by remember { mutableLongStateOf(0L) }
     var stopTargetSessionId by remember { mutableLongStateOf(0L) }
     var showSubjectDialog by remember { mutableStateOf(false) }
     var showSoundDialog by remember { mutableStateOf(false) }
@@ -377,9 +379,13 @@ fun FocusScreen(
                             onPauseResume = onPauseResume,
                             onRequestEnd = {
                                 val now = System.currentTimeMillis()
+                                val nowEl = android.os.SystemClock.elapsedRealtime()
+                                val delayMs = if (snap.isStrictActive()) SessionExitPolicy.STRICT_EXIT_DELAY_MS else 0L
                                 strictIssuedAt = now
+                                strictIssuedElapsed = nowEl
                                 stopTargetSessionId = snap.resolvedSessionId() ?: 0L
-                                unlockAt = now + if (snap.isStrictActive()) SessionExitPolicy.STRICT_EXIT_DELAY_MS else 0L
+                                unlockAt = now + delayMs
+                                unlockElapsed = nowEl + delayMs
                                 confirmStop = true
                             },
                             onOpenMore = onOpenMore
@@ -552,7 +558,8 @@ fun FocusScreen(
     }
 
     if (confirmStop && isRunningSession) {
-        val waitSecs = (((unlockAt - nowTickMs) + 999L) / 1000L).coerceAtLeast(0L)
+        val nowEl = remember(nowTickMs) { android.os.SystemClock.elapsedRealtime() }
+        val waitSecs = (((unlockElapsed - nowEl) + 999L) / 1000L).coerceAtLeast(0L)
         AlertDialog(
             onDismissRequest = { confirmStop = false },
             title = { Text(stringResource(R.string.focus_end_dialog_title)) },
@@ -570,7 +577,9 @@ fun FocusScreen(
                             StrictExitProof(
                                 sessionId = stopTargetSessionId,
                                 issuedAtWallMs = strictIssuedAt,
-                                unlockAtWallMs = unlockAt
+                                unlockAtWallMs = unlockAt,
+                                issuedAtElapsedMs = strictIssuedElapsed,
+                                unlockAtElapsedMs = unlockElapsed
                             )
                         } else null
                         confirmStop = false
@@ -846,7 +855,10 @@ private fun FocusControlsSection(
                 ) {
                     Text(stringResource(R.string.focus_save_template))
                 }
-                if (snap.parentConfig.ageContext == UserAgeContext.ADULT_18_PLUS && !snap.parentConfig.kidsModeActive) {
+                if (snap.parentConfig.ageContext == UserAgeContext.ADULT_18_PLUS &&
+                    !snap.parentConfig.kidsModeActive &&
+                    (com.stillfocus.app.BuildConfig.ADS_ENABLED || com.stillfocus.app.BuildConfig.API_URL.isNotBlank() || money.premium)
+                ) {
                     AccessibleSwitchRow(
                         label = stringResource(R.string.focus_advanced_label),
                         checked = advancedMode,

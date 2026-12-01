@@ -150,7 +150,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        if (::store.isInitialized && !store.snapshot.value.isSessionActive()) {
+        if (!isChangingConfigurations && ::store.isInitialized && !store.snapshot.value.isSessionActive()) {
             AmbientAudioBus.stop(this)
         }
         if (::money.isInitialized) money.close()
@@ -585,17 +585,21 @@ class MainActivity : ComponentActivity() {
                                 snap = snap,
                                 apps = apps,
                                 nowTickMs = tick,
-                                onActivateMode = { mode: ModeConfig, replaceConfirmed: Boolean, proof: StrictExitProof? ->
-                                    val modeLabel = LocaleHelper.localizedModeName(this@MainActivity, mode)
-                                    val activatedMsg = getString(R.string.modes_notice_activated_fmt, modeLabel, mode.durationMin)
+                                onActivateMode = { mode: ModeConfig, replaceConfirmed: Boolean, proof: StrictExitProof?, tplOverride: com.stillfocus.core.SessionTemplate? ->
+                                    val modeLabel = tplOverride?.name ?: LocaleHelper.localizedModeName(this@MainActivity, mode)
+                                    val mins = tplOverride?.durationMin ?: mode.durationMin
+                                    val activatedMsg = getString(R.string.modes_notice_activated_fmt, modeLabel, mins)
                                     val kidsNotice = getString(R.string.modes_kids_locked_notice)
                                     val emptyAllowNotice = getString(R.string.modes_notice_empty_allowlist)
                                     val failedMsg = getString(R.string.notice_session_failed)
                                     store.startModeAsync(
                                         modeId = mode.id,
-                                        subject = selectedSubject,
+                                        subject = tplOverride?.subject?.ifBlank { selectedSubject } ?: selectedSubject,
+                                        durationMinOverride = tplOverride?.durationMin,
+                                        strictOverride = tplOverride?.strict,
                                         replaceActiveConfirmed = replaceConfirmed,
-                                        strictExitProof = proof
+                                        strictExitProof = proof,
+                                        intention = tplOverride?.intention.orEmpty()
                                     ) { result ->
                                         if (result == TransitionResult.Allowed) {
                                             runOnUiThread { requestNotificationsIfNeededContextually() }
@@ -693,11 +697,17 @@ class MainActivity : ComponentActivity() {
                                                         intention = focusIntention
                                                     ) == TransitionResult.Allowed
                                                 }
-                                                else -> money.authorizeAndStart(selectedMinutes, selectedSubject, strictMode)
+                                                else -> money.authorizeAndStart(
+                                                    minutes = if (stopwatchMode) 180 else selectedMinutes,
+                                                    subject = selectedSubject,
+                                                    strict = strictMode,
+                                                    intention = focusIntention,
+                                                    stopwatchMode = stopwatchMode
+                                                )
                                             }
                                             notice = when {
                                                 ok -> startedMsg
-                                                advancedMode -> creditsMsg
+                                                advancedMode -> money.message.ifBlank { creditsMsg }
                                                 else -> failedMsg
                                             }
                                             starting = false

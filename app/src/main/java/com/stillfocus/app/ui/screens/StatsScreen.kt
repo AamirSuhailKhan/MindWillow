@@ -160,11 +160,19 @@ fun StatsScreen(
     }
     val chartMax = remember(chartMinutes) { chartMinutes.maxOrNull()?.coerceAtLeast(1L) ?: 1L }
 
-    val deviceUsage = remember(rangeIdx, todayUsage, snap.revision) {
-        if (rangeIdx == 0) {
+    val rangeCutoffMs = remember(today, daysInRange, zone) {
+        today.minusDays((daysInRange - 1).toLong()).atStartOfDay(zone).toInstant().toEpochMilli()
+    }
+    val rangedBlockEvents = remember(snap.blockEvents, rangeCutoffMs) {
+        snap.blockEvents.filter { it.ts >= rangeCutoffMs }
+    }
+    val deviceUsage by produceState(initialValue = todayUsage, rangeIdx, daysInRange, todayUsage, snap.revision) {
+        value = if (rangeIdx == 0) {
             todayUsage
         } else {
-            store.usageHistoryForDays(daysInRange).entries.map { AppUsageInfo(it.key, it.value) }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                store.usageHistoryForDays(daysInRange).entries.map { AppUsageInfo(it.key, it.value) }
+            }
         }
     }
     val totalScreenMins = remember(deviceUsage) {
@@ -380,7 +388,7 @@ fun StatsScreen(
         item {
             BotanicalCard {
                 Text(stringResource(R.string.stats_interceptions_title), style = MaterialTheme.typography.titleLarge)
-                if (snap.blockEvents.isEmpty()) {
+                if (rangedBlockEvents.isEmpty()) {
                     Text(
                         text = stringResource(R.string.stats_interceptions_none),
                         style = MaterialTheme.typography.bodySmall,
@@ -388,12 +396,12 @@ fun StatsScreen(
                     )
                 } else {
                     Text(
-                        text = pluralStringResource(R.plurals.stats_interceptions_count, snap.blockEvents.size, snap.blockEvents.size),
+                        text = pluralStringResource(R.plurals.stats_interceptions_count, rangedBlockEvents.size, rangedBlockEvents.size),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
-                    val byPkg = remember(snap.blockEvents) {
-                        snap.blockEvents.groupBy { it.pkg }.entries.sortedByDescending { it.value.size }.take(3)
+                    val byPkg = remember(rangedBlockEvents) {
+                        rangedBlockEvents.groupBy { it.pkg }.entries.sortedByDescending { it.value.size }.take(3)
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         byPkg.forEach { (bPkg, events) ->

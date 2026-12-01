@@ -43,7 +43,28 @@ object AmbientAudioBus {
             putExtra(AmbientAudioService.EXTRA_MODE, mode.id)
         }
         runCatching { ContextCompat.startForegroundService(appCtx, intent) }
-            .onFailure { appCtx.startService(intent) }
+            .onFailure {
+                runCatching { appCtx.startService(intent) }
+            }
+    }
+
+    fun pauseForSession(context: Context) {
+        if (_selectedMode.value == SoundMode.OFF || !_isPlaying.value) return
+        val appCtx = context.applicationContext
+        runCatching {
+            appCtx.startService(Intent(appCtx, AmbientAudioService::class.java).apply { action = AmbientAudioService.ACTION_PAUSE })
+        }
+    }
+
+    fun resumeForSession(context: Context) {
+        if (_selectedMode.value == SoundMode.OFF || _isPlaying.value) return
+        val appCtx = context.applicationContext
+        runCatching {
+            ContextCompat.startForegroundService(
+                appCtx,
+                Intent(appCtx, AmbientAudioService::class.java).apply { action = AmbientAudioService.ACTION_RESUME }
+            )
+        }
     }
 
     fun stop(context: Context) {

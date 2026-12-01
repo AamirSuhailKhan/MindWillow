@@ -68,6 +68,12 @@ class StageEVerificationTest {
         ).forEach { expected ->
             assertTrue("Missing manifest component $expected", expected in componentNames)
         }
+        assertTrue(
+            "BootReceiver must handle MY_PACKAGE_REPLACED for alarm re-sync",
+            xml.contains("android.intent.action.MY_PACKAGE_REPLACED")
+        )
+        val storeText = resolveAppFile("src/main/java/com/stillfocus/app/Store.kt").readText(Charsets.UTF_8)
+        assertTrue("previewLocalBackupJson must accept schema 6", storeText.contains("if (schema !in 1..6) return@runCatching null"))
     }
 
     @Test

@@ -136,7 +136,7 @@
     <string name="block_service_off">ब्लॉकिंग सेवा बंद है</string>
     <string name="block_usage_cta">उपयोग पहुँच प्रबंधित करें</string>
     <string name="disclosure_title">एक्सेसिबिलिटी प्रकटीकरण</string>
-    <string name="disclosure_body">FocusUp आपके डिवाइस पर खुले ऐप्स की पहचान करने और केवल उन्नत सत्रों के दौरान चुने गए शॉर्ट-वीडियो या ब्राउज़र पता बार की पहचान करने के लिए Android एक्सेसिबिलिटी का उपयोग करता है। स्क्रीन डेटा कभी अपलोड नहीं होता। आप इसे कभी भी बंद कर सकते हैं।</string>
+    <string name="disclosure_body">FocusUp आपके डिवाइस पर खुले ऐप्स, सक्रिय फ़ोकस मोड, किड्स मोड और आपके चालू किए गए शॉर्ट-वीडियो या ब्राउज़र नियमों की पहचान के लिए Android एक्सेसिबिलिटी का उपयोग करता है। स्क्रीन डेटा कभी अपलोड या विज्ञापनों के लिए उपयोग नहीं होता। आप इसे कभी भी बंद कर सकते हैं।</string>
     <string name="disclosure_agree">सहमत · सेटिंग्स खोलें</string>
     <string name="disclosure_cancel">अभी नहीं</string>
     <string name="block_tab_apps">ऐप्स</string>
@@ -224,7 +224,7 @@
     <string name="plus_cancelled">रद्द — अवधि समाप्त होने तक सक्रिय</string>
     <string name="plus_pending">भुगतान पुष्टि लंबित है</string>
     <string name="plus_offer_fmt">प्रस्तावित ₹15/माह · Google Play मूल्य: %1$s</string>
-    <string name="plus_desc">उन्नत सामग्री नियम (Shorts, Reels, वेबसाइट) अनलॉक करता है। बुनियादी फ़ोकस और ब्लॉकिंग हमेशा मुफ़्त रहेंगे।</string>
+    <string name="plus_desc">कॉन्फ़िगर होने पर वयस्कों के लिए वैकल्पिक ऑनलाइन Plus योजना। बुनियादी फ़ोकस, 24 मोड, Shorts/Reels फ़िल्टर, सुरक्षित ब्राउज़िंग, अध्ययन लाइब्रेरी, योजना और आँकड़े हमेशा मुफ़्त रहेंगे।</string>
     <plurals name="plus_credits_fmt">
         <item quantity="one">%1$d इनाम उन्नत मिनट उपलब्ध</item>
         <item quantity="other">%1$d इनाम उन्नत मिनट उपलब्ध</item>
@@ -848,6 +848,7 @@
     <string name="study_mode_strict">सख्त अध्ययन · फ़ीड व टिप्पणियाँ लॉक</string>
     <string name="study_api_local_title">स्थानीय सत्यापित सूची (ऑफ़लाइन)</string>
     <string name="study_api_local_desc">लाइव YouTube Data API खोज अभी API कुंजी के बिना निष्क्रिय है; स्थानीय चैनल और आपके सहेजे गए लिंक पूरी तरह ऑफ़लाइन चलते हैं।</string>
+    <string name="study_match_label_hint">नाम और मिलान लेबल (YouTube Study शीर्षक/चैनल)</string>
     <string name="study_cat_all">सभी विषय</string>
     <string name="study_cat_class_6_10">कक्षा 6–10</string>
     <string name="study_cat_class_11_12">कक्षा 11–12</string>

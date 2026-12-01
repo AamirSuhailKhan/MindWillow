@@ -339,7 +339,14 @@ class Monetization(private val activity: MainActivity, private val store: Store)
         }
     }
 
-    suspend fun authorizeAndStart(minutes: Int, subject: String, strict: Boolean): Boolean {
+    suspend fun authorizeAndStart(
+        minutes: Int,
+        subject: String,
+        strict: Boolean,
+        intention: String = "",
+        stopwatchMode: Boolean = false
+    ): Boolean {
+        message = ""
         val requestId = UUID.randomUUID().toString()
         withContext(Dispatchers.IO) {
             store.createPendingSpend(requestId, minutes, subject, strict, "focus")
@@ -347,6 +354,7 @@ class Monetization(private val activity: MainActivity, private val store: Store)
 
         if (debugLocal) {
             if (credits < minutes) {
+                message = lstr(R.string.notice_insufficient_credits)
                 withContext(Dispatchers.IO) {
                     store.updatePendingSpendState(requestId, PendingSpend.STATE_CANCELLED, "Insufficient debug credits")
                 }
@@ -358,7 +366,15 @@ class Monetization(private val activity: MainActivity, private val store: Store)
                 store.updatePendingSpendState(requestId, PendingSpend.STATE_DEBITED)
             }
             val started = withContext(Dispatchers.IO) {
-                store.start(minutes, subject, strict, premium = true, kind = "focus")
+                store.tryStartStandaloneTimerLocked(
+                    minutes = minutes,
+                    subject = subject,
+                    strict = strict,
+                    premium = true,
+                    kind = "focus",
+                    stopwatchMode = stopwatchMode,
+                    intention = intention
+                ) == com.stillfocus.core.TransitionResult.Allowed
             }
             if (started) {
                 withContext(Dispatchers.IO) {
@@ -368,6 +384,7 @@ class Monetization(private val activity: MainActivity, private val store: Store)
             }
             credits += minutes
             store.prefs.edit { putInt("debug_credits", credits) }
+            message = lstr(R.string.notice_session_failed)
             withContext(Dispatchers.IO) {
                 store.updatePendingSpendState(requestId, PendingSpend.STATE_CANCELLED, lstr(R.string.billing_spend_no_session))
             }
@@ -375,6 +392,7 @@ class Monetization(private val activity: MainActivity, private val store: Store)
         }
 
         if (BuildConfig.API_URL.isBlank()) {
+            message = lstr(R.string.billing_spend_no_backend)
             withContext(Dispatchers.IO) {
                 store.updatePendingSpendState(requestId, PendingSpend.STATE_CANCELLED, lstr(R.string.billing_spend_no_backend))
             }
@@ -397,6 +415,7 @@ class Monetization(private val activity: MainActivity, private val store: Store)
         }
 
         if (!allowed) {
+            message = lstr(R.string.notice_insufficient_credits)
             withContext(Dispatchers.IO) {
                 store.updatePendingSpendState(requestId, PendingSpend.STATE_CANCELLED, lstr(R.string.billing_spend_insufficient))
             }
@@ -407,7 +426,15 @@ class Monetization(private val activity: MainActivity, private val store: Store)
             store.updatePendingSpendState(requestId, PendingSpend.STATE_DEBITED)
         }
         val started = withContext(Dispatchers.IO) {
-            store.start(minutes, subject, strict, premium = true, kind = "focus")
+            store.tryStartStandaloneTimerLocked(
+                minutes = minutes,
+                subject = subject,
+                strict = strict,
+                premium = true,
+                kind = "focus",
+                stopwatchMode = stopwatchMode,
+                intention = intention
+            ) == com.stillfocus.core.TransitionResult.Allowed
         }
         if (started) {
             withContext(Dispatchers.IO) {
@@ -417,6 +444,7 @@ class Monetization(private val activity: MainActivity, private val store: Store)
             return true
         }
 
+        message = lstr(R.string.notice_session_failed)
         // Local session failed to start after server debit -> attempt immediate refund
         refundSpend(requestId)
         return false

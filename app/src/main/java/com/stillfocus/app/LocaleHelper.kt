@@ -55,7 +55,7 @@ object LocaleHelper {
             "meeting" -> R.string.mode_title_meeting
             "meditation" -> R.string.mode_title_meditation
             "mindful" -> R.string.mode_title_mindful
-            "screen_time_reduction" -> R.string.mode_title_screen_time_reduction
+            "screen_reduction", "screen_time_reduction" -> R.string.mode_title_screen_time_reduction
             "group_study" -> R.string.mode_title_group_study
             else -> 0
         }

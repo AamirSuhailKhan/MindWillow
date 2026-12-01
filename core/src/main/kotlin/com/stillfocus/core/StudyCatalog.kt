@@ -236,7 +236,8 @@ object StudyCatalog {
     fun filterCurated(
         category: StudyCategory?,
         query: String,
-        preferredLanguage: String = ""
+        preferredLanguage: String = "",
+        preferredCategories: Set<StudyCategory> = emptySet()
     ): List<CuratedStudyChannel> {
         val q = query.trim().lowercase()
         val langNorm = preferredLanguage.trim().lowercase()
@@ -249,7 +250,9 @@ object StudyCatalog {
                 ch.categories.any { it.name.lowercase().contains(q) }
             catOk && qOk
         }.sortedByDescending { ch ->
-            if (langNorm.isNotEmpty() && langNorm in ch.language.lowercase()) 1 else 0
+            val prefMatch = if (preferredCategories.isNotEmpty() && ch.categories.any { it in preferredCategories }) 2 else 0
+            val langMatch = if (langNorm.isNotEmpty() && langNorm in ch.language.lowercase()) 1 else 0
+            prefMatch + langMatch
         }
     }
 }
@@ -300,17 +303,22 @@ object ModeRecommendationEngine {
         nowLocal: LocalDateTime,
         hasUrgentExam: Boolean,
         pendingTasksCount: Int,
-        approvedYouTubeCount: Int
+        approvedYouTubeCount: Int,
+        studyPreferences: StudyPreferences = StudyPreferences()
     ): ModeRecommendation {
         val hour = nowLocal.hour
         val isWeekend = nowLocal.dayOfWeek == DayOfWeek.SATURDAY || nowLocal.dayOfWeek == DayOfWeek.SUNDAY
+        val examFocusPreferred = studyPreferences.examTracks.any {
+            it == StudyCategory.JEE || it == StudyCategory.NEET || it == StudyCategory.UPSC ||
+                it == StudyCategory.SSC || it == StudyCategory.BANKING || it == StudyCategory.CLASS_11_12
+        }
         return when {
             hour >= 22 || hour < 6 -> ModeRecommendation("sleep", "rec_reason_night", 480)
             hour in 6..7 -> ModeRecommendation("morning_routine", "rec_reason_morning", 45)
             hasUrgentExam -> ModeRecommendation("exam", "rec_reason_exam", 120)
             approvedYouTubeCount > 0 && pendingTasksCount > 0 -> ModeRecommendation("youtube_study", "rec_reason_yt_study", 45)
             isWeekend && hour in 9..17 -> ModeRecommendation("weekend", "rec_reason_weekend", 120)
-            pendingTasksCount >= 3 -> ModeRecommendation("deep_focus", "rec_reason_tasks", 90)
+            pendingTasksCount >= 3 || (examFocusPreferred && pendingTasksCount >= 1) -> ModeRecommendation("deep_focus", "rec_reason_tasks", 90)
             else -> ModeRecommendation("pomodoro", "rec_reason_steady", 25)
         }
     }

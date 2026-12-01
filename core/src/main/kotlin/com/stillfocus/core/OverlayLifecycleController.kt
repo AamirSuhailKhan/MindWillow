@@ -67,6 +67,8 @@ class OverlayLifecycleController {
 
     private var mindfulPausePkg: String = ""
     private var mindfulPauseDeadlineElapsedMs: Long = 0L
+    private var homeTransitionPkg: String = ""
+    private var homeTransitionUntilElapsedMs: Long = 0L
 
     fun onOverlayAttached(key: OverlayRestrictionKey, remainingLabel: String?) {
         attachedKey = key
@@ -78,6 +80,40 @@ class OverlayLifecycleController {
         attachedKey = null
         lastRemainingLabel = null
         transientUnknownTicks = 0
+    }
+
+    fun markHomeTransition(pkg: String, nowElapsedMs: Long, holdMs: Long = 380L) {
+        if (pkg.isBlank()) return
+        homeTransitionPkg = pkg
+        homeTransitionUntilElapsedMs = nowElapsedMs + holdMs
+    }
+
+    fun clearHomeTransition() {
+        homeTransitionPkg = ""
+        homeTransitionUntilElapsedMs = 0L
+    }
+
+    fun shouldHoldDuringHomeTransition(candidatePkg: String, nowElapsedMs: Long): Boolean {
+        val current = attachedKey ?: return false
+        if (homeTransitionPkg.isBlank() || current.pkg != homeTransitionPkg) return false
+        if (nowElapsedMs >= homeTransitionUntilElapsedMs) {
+            clearHomeTransition()
+            return false
+        }
+        return candidatePkg != homeTransitionPkg
+    }
+
+    fun shouldHoldObscuredContentBlock(
+        decisionAction: BlockAction,
+        evaluatedPkg: String,
+        ownOverlayActive: Boolean
+    ): Boolean {
+        if (!ownOverlayActive || decisionAction != BlockAction.ALLOW) return false
+        val current = attachedKey ?: return false
+        if (current.pkg != evaluatedPkg) return false
+        return current.action == BlockAction.BLOCK_SHORTS ||
+            current.action == BlockAction.BLOCK_REELS ||
+            current.action == BlockAction.BLOCK_YOUTUBE_NON_STUDY
     }
 
     fun clearMindfulCountdown() {

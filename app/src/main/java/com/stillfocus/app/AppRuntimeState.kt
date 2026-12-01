@@ -30,6 +30,12 @@ object AppRuntimeState {
 
     fun registerActivityTracker(app: Application) {
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityStarted(activity: Activity) {
+                if (activity is MainActivity) {
+                    isMainActivityForeground = true
+                }
+            }
+
             override fun onActivityResumed(activity: Activity) {
                 if (activity is MainActivity) {
                     isMainActivityForeground = true
@@ -37,9 +43,7 @@ object AppRuntimeState {
             }
 
             override fun onActivityPaused(activity: Activity) {
-                if (activity is MainActivity) {
-                    isMainActivityForeground = false
-                }
+                // Do not clear foreground on transient permission dialogs or rotation pause.
             }
 
             override fun onActivityStopped(activity: Activity) {
@@ -55,7 +59,6 @@ object AppRuntimeState {
             }
 
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
-            override fun onActivityStarted(activity: Activity) {}
             override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
         })
     }

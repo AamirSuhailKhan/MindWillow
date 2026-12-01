@@ -1,6 +1,7 @@
 package com.stillfocus.app.ui.screens
 
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -9,6 +10,7 @@ import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
 import android.os.Build
 import android.os.CancellationSignal
+import android.os.PersistableBundle
 import android.os.SystemClock
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -64,8 +66,10 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -118,6 +122,7 @@ fun KidsModeScreen(
     onNotice: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val parentConfig = snap.parentConfig
     val usageMap = remember(usageList) { usageList.associateBy { it.pkg } }
     val appMap = remember(apps) { apps.associateBy { it.pkg } }
@@ -214,7 +219,18 @@ fun KidsModeScreen(
             items(approvedPackages.size, key = { approvedPackages[it] }) { idx ->
                 val pkg = approvedPackages[idx]
                 val info = appMap[pkg]
-                val installedAi = runCatching { context.packageManager.getApplicationInfo(pkg, 0) }.getOrNull()
+                val resolvedMeta by produceState<Pair<String, Boolean>?>(initialValue = null, pkg, info) {
+                    value = if (info != null) {
+                        info.label to true
+                    } else {
+                        withContext(Dispatchers.IO) {
+                            runCatching {
+                                val ai = context.packageManager.getApplicationInfo(pkg, 0)
+                                context.packageManager.getApplicationLabel(ai).toString() to true
+                            }.getOrNull()
+                        }
+                    }
+                }
                 val ytKidsName = stringResource(R.string.kids_yt_kids_title)
                 val familyLinkName = stringResource(R.string.kids_family_link_title)
                 val friendlyFallback = when (pkg) {
@@ -222,10 +238,8 @@ fun KidsModeScreen(
                     "com.google.android.apps.kids.familylink" -> familyLinkName
                     else -> pkg.substringAfterLast('.').replaceFirstChar { it.uppercase() }
                 }
-                val label = info?.label ?: installedAi?.let {
-                    context.packageManager.getApplicationLabel(it).toString()
-                } ?: friendlyFallback
-                val canLaunch = info != null || installedAi != null
+                val label = info?.label ?: resolvedMeta?.first ?: friendlyFallback
+                val canLaunch = info != null || resolvedMeta?.second == true
                 val limitMin = parentConfig.appLimitsMin[pkg] ?: 0
                 val usedMin = ((usageMap[pkg]?.ms ?: 0L) / 60_000L).toInt()
                 val iconBitmap by produceState<Bitmap?>(initialValue = null, pkg) {
@@ -372,6 +386,7 @@ fun ParentAreaContent(
     onNotice: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val parentConfig = snap.parentConfig
     var authTick by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     val unlocked = parentAuth.isUnlocked(snap.parentPinSet, parentConfig.kidsModeActive, authTick)
@@ -741,15 +756,17 @@ fun ParentAreaContent(
                                     label = { Text(l) }
                                 )
                             }
-                            FilterChip(
-                                selected = false,
-                                onClick = {
-                                    touchUnlock()
-                                    store.grantParentExceptionAsync(pkg, 15)
-                                    onNotice(context.getString(R.string.parent_exception_granted_fmt, label))
-                                },
-                                label = { Text(stringResource(R.string.parent_plus_15m_pass)) }
-                            )
+                            if (pkg != YOUTUBE_KIDS_PKG) {
+                                FilterChip(
+                                    selected = false,
+                                    onClick = {
+                                        touchUnlock()
+                                        store.grantParentExceptionAsync(pkg, 15)
+                                        onNotice(context.getString(R.string.parent_exception_granted_fmt, label))
+                                    },
+                                    label = { Text(stringResource(R.string.parent_plus_15m_pass)) }
+                                )
+                            }
                         }
                     }
                 }
@@ -839,20 +856,22 @@ fun ParentAreaContent(
             },
             onConfirmPin = { pin ->
                 val wasChangingPin = pinChangeRequested
-                val recovery = store.vault.setParentPin(pin)
-                if (recovery != null) {
-                    newRecoveryDisplay = recovery
-                    showSetupPin = false
-                    pinChangeRequested = false
-                    if (wasChangingPin) {
-                        parentAuth.lock()
+                scope.launch {
+                    val recovery = withContext(Dispatchers.Default) { store.vault.setParentPin(pin) }
+                    if (recovery != null) {
+                        newRecoveryDisplay = recovery
+                        showSetupPin = false
+                        pinChangeRequested = false
+                        if (wasChangingPin) {
+                            parentAuth.lock()
+                        } else {
+                            parentAuth.markUnlocked()
+                        }
+                        authTick = SystemClock.elapsedRealtime()
+                        store.refreshSnapshotAsync()
                     } else {
-                        parentAuth.markUnlocked()
+                        onNotice(context.getString(R.string.parent_pin_invalid_digits))
                     }
-                    authTick = SystemClock.elapsedRealtime()
-                    store.refreshSnapshotAsync()
-                } else {
-                    onNotice(context.getString(R.string.parent_pin_invalid_digits))
                 }
             }
         )
@@ -888,8 +907,7 @@ fun ParentAreaContent(
             strongBiometricAvailable = strongBioAvailable,
             showBiometricOptIn = !parentConfig.biometricEnabled && strongBioAvailable,
             onCopyCode = {
-                val cm = context.getSystemService(ClipboardManager::class.java)
-                cm?.setPrimaryClip(ClipData.newPlainText("FocusUp Parent Recovery", rec))
+                copySensitiveClip(context, "FocusUp Parent Recovery", rec)
                 onNotice(context.getString(R.string.parent_recovery_copied))
             },
             onConfirmSaved = { enableBiometric ->
@@ -946,11 +964,13 @@ fun ParentPinDialog(
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
     var pinInput by remember { mutableStateOf("") }
     var recoveryMode by remember { mutableStateOf(false) }
     var recoveryCodeInput by remember { mutableStateOf("") }
     var newPinInput by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf("") }
+    var checking by remember { mutableStateOf(false) }
     var lockoutSecs by remember { mutableLongStateOf(store.vault.currentPinLockoutRemainingSeconds()) }
     var rotatedRecoveryToConfirm by remember { mutableStateOf<String?>(null) }
 
@@ -961,8 +981,7 @@ fun ParentPinDialog(
             strongBiometricAvailable = false,
             showBiometricOptIn = false,
             onCopyCode = {
-                val cm = context.getSystemService(ClipboardManager::class.java)
-                cm?.setPrimaryClip(ClipData.newPlainText("FocusUp Parent Recovery", rotatedCode))
+                copySensitiveClip(context, "FocusUp Parent Recovery", rotatedCode)
             },
             onConfirmSaved = {
                 rotatedRecoveryToConfirm = null
@@ -1080,49 +1099,61 @@ fun ParentPinDialog(
         },
         confirmButton = {
             Button(
+                enabled = !checking,
                 onClick = {
-                    if (!recoveryMode) {
-                        when (val res = store.vault.verifyParentPin(pinInput)) {
-                            PinVerifyResult.Success, PinVerifyResult.NotConfigured -> onAuthenticated()
-                            is PinVerifyResult.Wrong -> {
-                                lockoutSecs = store.vault.currentPinLockoutRemainingSeconds()
-                                errorMsg = resources.getQuantityString(
-                                    R.plurals.parent_pin_wrong_fmt,
-                                    res.attemptsRemaining,
-                                    res.attemptsRemaining
-                                )
-                            }
-                            is PinVerifyResult.LockedOut -> {
-                                lockoutSecs = res.remainingSeconds
-                                errorMsg = context.getString(R.string.parent_pin_locked_fmt, res.remainingSeconds)
-                            }
-                            PinVerifyResult.VaultError -> {
-                                errorMsg = context.getString(R.string.parent_pin_vault_error)
-                            }
-                        }
-                    } else {
-                        val (res, rotatedCode) = store.vault.resetPinWithRecovery(recoveryCodeInput, newPinInput)
-                        when (res) {
-                            PinVerifyResult.Success -> {
-                                pinInput = ""
-                                recoveryCodeInput = ""
-                                newPinInput = ""
-                                errorMsg = ""
-                                onResetSessionInvalidate()
-                                if (rotatedCode != null) {
-                                    rotatedRecoveryToConfirm = rotatedCode
-                                } else {
-                                    onAuthenticated()
+                    if (checking) return@Button
+                    checking = true
+                    scope.launch {
+                        try {
+                            if (!recoveryMode) {
+                                val res = withContext(Dispatchers.Default) { store.vault.verifyParentPin(pinInput) }
+                                when (res) {
+                                    PinVerifyResult.Success, PinVerifyResult.NotConfigured -> onAuthenticated()
+                                    is PinVerifyResult.Wrong -> {
+                                        lockoutSecs = store.vault.currentPinLockoutRemainingSeconds()
+                                        errorMsg = resources.getQuantityString(
+                                            R.plurals.parent_pin_wrong_fmt,
+                                            res.attemptsRemaining,
+                                            res.attemptsRemaining
+                                        )
+                                    }
+                                    is PinVerifyResult.LockedOut -> {
+                                        lockoutSecs = res.remainingSeconds
+                                        errorMsg = context.getString(R.string.parent_pin_locked_fmt, res.remainingSeconds)
+                                    }
+                                    PinVerifyResult.VaultError -> {
+                                        errorMsg = context.getString(R.string.parent_pin_vault_error)
+                                    }
+                                }
+                            } else {
+                                val (res, rotatedCode) = withContext(Dispatchers.Default) {
+                                    store.vault.resetPinWithRecovery(recoveryCodeInput, newPinInput)
+                                }
+                                when (res) {
+                                    PinVerifyResult.Success -> {
+                                        pinInput = ""
+                                        recoveryCodeInput = ""
+                                        newPinInput = ""
+                                        errorMsg = ""
+                                        onResetSessionInvalidate()
+                                        if (rotatedCode != null) {
+                                            rotatedRecoveryToConfirm = rotatedCode
+                                        } else {
+                                            onAuthenticated()
+                                        }
+                                    }
+                                    is PinVerifyResult.LockedOut -> {
+                                        lockoutSecs = res.remainingSeconds
+                                        errorMsg = context.getString(R.string.parent_pin_locked_fmt, res.remainingSeconds)
+                                    }
+                                    PinVerifyResult.VaultError -> {
+                                        errorMsg = context.getString(R.string.parent_pin_vault_error)
+                                    }
+                                    else -> errorMsg = context.getString(R.string.parent_recovery_invalid)
                                 }
                             }
-                            is PinVerifyResult.LockedOut -> {
-                                lockoutSecs = res.remainingSeconds
-                                errorMsg = context.getString(R.string.parent_pin_locked_fmt, res.remainingSeconds)
-                            }
-                            PinVerifyResult.VaultError -> {
-                                errorMsg = context.getString(R.string.parent_pin_vault_error)
-                            }
-                            else -> errorMsg = context.getString(R.string.parent_recovery_invalid)
+                        } finally {
+                            checking = false
                         }
                     }
                 }
@@ -1410,4 +1441,16 @@ private fun SimpleRangeDialog(
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
         }
     )
+}
+
+internal fun copySensitiveClip(context: Context, label: String, secret: String) {
+    val cm = context.getSystemService(ClipboardManager::class.java) ?: return
+    val clip = ClipData.newPlainText(label, secret).apply {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            description.extras = PersistableBundle().apply {
+                putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+            }
+        }
+    }
+    cm.setPrimaryClip(clip)
 }

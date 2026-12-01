@@ -277,9 +277,23 @@ private val StillTypography = Typography(
 )
 
 @Composable
-fun modeCardTint(category: ModeCategory, templateKey: String): Pair<Color, Color> {
+fun modeCardTint(
+    category: ModeCategory,
+    templateKey: String,
+    customColorHex: String? = null
+): Pair<Color, Color> {
     val extras = LocalFocusExtras.current
     val cs = MaterialTheme.colorScheme
+    if (!customColorHex.isNullOrBlank()) {
+        when (customColorHex.uppercase()) {
+            "#204A39", "#3A6351", "#456D59" -> return extras.matchaSoft to cs.onPrimaryContainer
+            "#1D4E89" -> return extras.skyTint to extras.skyInk
+            "#5A4D7C" -> return extras.lavenderTint to extras.lavenderInk
+            "#946421" -> return extras.honeyTint to extras.honeyInk
+            "#BA433D" -> return extras.roseTint to extras.roseInk
+            "#2F4858" -> return extras.peachTint to extras.peachInk
+        }
+    }
     return when {
         templateKey == "kids" || templateKey == "morning_routine" || templateKey == "exam" ->
             extras.honeyTint to extras.honeyInk

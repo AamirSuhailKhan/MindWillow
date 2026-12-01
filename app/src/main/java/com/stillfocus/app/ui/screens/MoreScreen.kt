@@ -245,6 +245,15 @@ fun MoreScreen(
                         onClick = onOpenParentArea
                     )
                 }
+            } else if (!BuildConfig.ADS_ENABLED && BuildConfig.API_URL.isBlank() && !money.premium) {
+                BotanicalCard(containerColor = extras.matchaSoft) {
+                    Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall)
+                    Text(
+                        text = stringResource(R.string.plus_adfree_edition_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant
+                    )
+                }
             } else {
                 val statusLine = when {
                     money.subscriptionStatus == "PENDING" -> stringResource(R.string.plus_pending)
@@ -732,8 +741,7 @@ fun MoreScreen(
                     }
                     OutlinedButton(
                         onClick = {
-                            val cm = context.getSystemService(ClipboardManager::class.java)
-                            cm?.setPrimaryClip(ClipData.newPlainText("FocusUp Access Code", money.recoveryCode()))
+                            copySensitiveClip(context, "FocusUp Access Code", money.recoveryCode())
                             onNotice(copiedMessage)
                         }
                     ) {
