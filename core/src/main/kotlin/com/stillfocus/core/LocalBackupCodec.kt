@@ -329,10 +329,10 @@ object LocalBackupCodec {
             StudyPreferences(
                 schoolLevel = sp.strVal("schoolLevel", "").trim().take(60),
                 examTracks = sp.arrayVal("examTracks").orEmpty().mapNotNull { e ->
-                    runCatching { StudyCategory.valueOf((e as? String)?.trim().orEmpty()) }.getOrNull()
+                    parseStudyCategoryToken((e as? String).orEmpty())
                 }.toSet(),
                 subjects = sp.arrayVal("subjects").orEmpty().mapNotNull { e ->
-                    runCatching { StudyCategory.valueOf((e as? String)?.trim().orEmpty()) }.getOrNull()
+                    parseStudyCategoryToken((e as? String).orEmpty())
                 }.toSet(),
                 preferredLanguage = sp.strVal("preferredLanguage", "en").trim().ifBlank { "en" }.take(10),
                 learningGoal = sp.strVal("learningGoal", "").trim().take(120),

@@ -1895,7 +1895,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
             if (!c.moveToFirst()) StudyPreferences()
             else {
                 fun parseCats(csv: String?): Set<StudyCategory> =
-                    csv.orEmpty().split(',').mapNotNull { runCatching { StudyCategory.valueOf(it.trim()) }.getOrNull() }.toSet()
+                    csv.orEmpty().split(',').mapNotNull { com.stillfocus.core.parseStudyCategoryToken(it) }.toSet()
                 StudyPreferences(
                     schoolLevel = c.getString(0).orEmpty(),
                     examTracks = parseCats(c.getString(1)),

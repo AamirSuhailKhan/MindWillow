@@ -111,6 +111,7 @@ fun StatsScreen(
     var selectedBarIndex by remember { mutableIntStateOf(-1) }
     var showGoalDialog by remember { mutableStateOf(false) }
     var showHistoryDialog by remember { mutableStateOf(false) }
+    var showClearHistoryConfirm by remember { mutableStateOf(false) }
 
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now(zone)
@@ -300,10 +301,15 @@ fun StatsScreen(
             }
         }
 
-        // Weekly Bar Chart Card
+        // Period Bar Chart Card
         item {
+            val chartTitleRes = when (rangeIdx) {
+                0 -> R.string.insights_today_chart
+                1 -> R.string.insights_weekly_chart
+                else -> R.string.insights_month_chart
+            }
             BotanicalCard {
-                Text(stringResource(R.string.insights_weekly_chart), style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(chartTitleRes), style = MaterialTheme.typography.titleLarge)
                 if (chartMinutes.all { it == 0L }) {
                     CalmHorizonArt(height = 86.dp)
                     Text(
@@ -334,9 +340,10 @@ fun StatsScreen(
                                     .semantics(mergeDescendants = true) {
                                         contentDescription = "$date: $mins"
                                     },
+                                verticalArrangement = Arrangement.Bottom,
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                if (!compactLabels && daysInRange <= 7) {
+                                if (!compactLabels && (daysInRange <= 7 || mins > 0L)) {
                                     Text(
                                         text = "$mins",
                                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
@@ -394,7 +401,7 @@ fun StatsScreen(
                 ) {
                     Text(stringResource(R.string.stats_interceptions_title), style = MaterialTheme.typography.titleLarge)
                     if (rangedBlockEvents.isNotEmpty()) {
-                        TextButton(onClick = { store.clearBlockEventsAsync() }) {
+                        TextButton(onClick = { showClearHistoryConfirm = true }) {
                             Text(stringResource(R.string.stats_clear_history))
                         }
                     }
@@ -804,6 +811,29 @@ fun StatsScreen(
             },
             confirmButton = {
                 Button(onClick = { showHistoryDialog = false }) { Text(stringResource(R.string.ok)) }
+            }
+        )
+    }
+
+    if (showClearHistoryConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearHistoryConfirm = false },
+            title = { Text(stringResource(R.string.stats_clear_history_confirm_title)) },
+            text = { Text(stringResource(R.string.stats_clear_history_confirm_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showClearHistoryConfirm = false
+                        store.clearBlockEventsAsync()
+                    }
+                ) {
+                    Text(stringResource(R.string.clear), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearHistoryConfirm = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
             }
         )
     }

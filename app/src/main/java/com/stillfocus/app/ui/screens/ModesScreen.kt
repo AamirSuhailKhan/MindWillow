@@ -700,7 +700,7 @@ fun ModesScreen(
                             Surface(
                                 shape = RoundedCornerShape(20.dp),
                                 color = tBg,
-                                modifier = Modifier.width(210.dp)
+                                modifier = Modifier.width(220.dp)
                             ) {
                                 Column(
                                     modifier = Modifier.padding(14.dp),
@@ -725,7 +725,7 @@ fun ModesScreen(
                                             text = tpl.intention,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = tFg.copy(alpha = 0.78f),
-                                            maxLines = 1,
+                                            maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }

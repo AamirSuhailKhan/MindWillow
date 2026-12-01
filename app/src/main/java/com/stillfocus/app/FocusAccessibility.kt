@@ -7,9 +7,11 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -110,6 +112,11 @@ class FocusAccessibility : AccessibilityService() {
     private var safePackages: Set<String> = emptySet()
 
     private val appLabelCache = LruCache<String, String>(64)
+    private val appIconCache = LruCache<String, Drawable>(48)
+
+    @Volatile
+    private var lastWarmedRevision: Int = -1
+    private var ytWatchGraceStartedElapsed = 0L
 
     @Volatile
     private var cachedInstalledUserPkgs: Set<String>? = null
@@ -195,6 +202,7 @@ class FocusAccessibility : AccessibilityService() {
         stateCollector = serviceScope.launch {
             store.snapshot.collect { snap ->
                 syncDnd(snap)
+                prewarmBlockedAppCachesAsync(snap)
                 runCatching { evaluate() }.onFailure { android.util.Log.w("FocusShield", "Evaluation failed; retrying (${it.javaClass.simpleName})") }
                 scheduleNextTick()
             }
@@ -261,7 +269,6 @@ class FocusAccessibility : AccessibilityService() {
         if (snap.modes.any { it.isScheduledActive(nowLocal) }) return true
         if (Store.isScheduleActive(snap.plans, nowLocal)) return true
         return snap.rules.any { it.blocked || it.limit > 0 || it.pause } ||
-            snap.modes.any { !it.futureScoped && it.enabled && (it.appLimitsMin.isNotEmpty() || it.appLaunchLimits.isNotEmpty() || it.mindfulPauseApps.isNotEmpty()) } ||
             snap.enabledBrowserCategories.isNotEmpty() ||
             snap.legacyDomains.isNotEmpty() ||
             snap.legacyShortsEnabled
@@ -374,8 +381,17 @@ class FocusAccessibility : AccessibilityService() {
                 }
             }
             if (type == AccessibilityWindowInfo.TYPE_SYSTEM) {
-                val isFocusedOrActive = runCatching { win.isFocused || win.isActive }.getOrDefault(false)
-                if (isFocusedOrActive && (winPkg == "com.android.systemui" || winPkg == "android")) {
+                val winTitle = runCatching { win.title?.toString().orEmpty() }.getOrDefault("")
+                val looksLikeShadeOrKeyguard = winPkg == "com.android.systemui" ||
+                    winPkg == "android" ||
+                    winPkg == null ||
+                    winTitle.contains("notification", ignoreCase = true) ||
+                    winTitle.contains("shade", ignoreCase = true) ||
+                    winTitle.contains("statusbar", ignoreCase = true) ||
+                    winTitle.contains("keyguard", ignoreCase = true) ||
+                    winTitle.contains("bouncer", ignoreCase = true) ||
+                    winTitle.contains("quicksettings", ignoreCase = true)
+                if (looksLikeShadeOrKeyguard) {
                     runCatching { win.getBoundsInScreen(winRect) }
                     if (winRect.height() >= (screenHeightPx * 0.35f).toInt()) {
                         systemShadeExpanded = true
@@ -694,11 +710,28 @@ class FocusAccessibility : AccessibilityService() {
             lastContentScanMs = nowElapsed
             val collectYtText = activeModeObj?.youtubeStudyOnly == true ||
                 activeScheduleModes.any { it.youtubeStudyOnly }
-            scanNodes(contentRoot, maxNodes = 180) { node ->
+            var sawCommentsTitle = false
+            var sawCommentsControls = false
+            scanNodes(contentRoot, maxNodes = 200) { node ->
                 val fullId = node.viewIdResourceName
                 val simpleId = fullId?.substringAfterLast('/')
                 if (fullId != null) {
                     ids.add(fullId)
+                }
+                val txt = node.text?.toString()?.trim().orEmpty()
+                val desc = node.contentDescription?.toString()?.trim().orEmpty()
+                if (pkg == YOUTUBE_PKG) {
+                    if ((simpleId == "horizontal_title_row" && desc.equals("Comments", ignoreCase = true)) ||
+                        (simpleId == "modern_title" && (txt.equals("Comments", ignoreCase = true) || txt.equals("टिप्पणियाँ", ignoreCase = true)))
+                    ) {
+                        sawCommentsTitle = true
+                    }
+                    if ((simpleId == "information_button" && desc.contains("comments", ignoreCase = true)) ||
+                        simpleId == "close_button" ||
+                        (node.isEditable && (txt.contains("comment", ignoreCase = true) || txt.contains("टिप्पणी", ignoreCase = true)))
+                    ) {
+                        sawCommentsControls = true
+                    }
                 }
                 if (collectYtText &&
                     pkg == YOUTUBE_PKG &&
@@ -706,8 +739,6 @@ class FocusAccessibility : AccessibilityService() {
                     simpleId in YouTubeAccessibilityRegistry.STRUCTURED_META_IDS &&
                     ytSnippet.length < 420
                 ) {
-                    val txt = node.text?.toString()?.trim().orEmpty()
-                    val desc = node.contentDescription?.toString()?.trim().orEmpty()
                     if (txt.length in 2..120) ytSnippet.append(' ').append(txt)
                     if (desc.length in 2..120) ytSnippet.append(' ').append(desc)
                     val targetBuilder = when (simpleId) {
@@ -719,8 +750,11 @@ class FocusAccessibility : AccessibilityService() {
                 }
                 false
             }
+            if (sawCommentsTitle && sawCommentsControls) {
+                ids.add("yt_comments_sheet_open")
+            }
             if (collectYtText && pkg == YOUTUBE_PKG && ytSnippet.length < 420) {
-                collectYouTubeStudyMetadata(contentRoot, ytSnippet, ytChannelMeta, ytTitleMeta)
+                collectYouTubeStudyMetadata(contentRoot, ids, ytSnippet, ytChannelMeta, ytTitleMeta)
             }
         } else if (isBrowser && needsContentScanForPkg(pkg, snap)) {
             lastContentScanMs = nowElapsed
@@ -791,7 +825,26 @@ class FocusAccessibility : AccessibilityService() {
             blockYouTubeComments = snap.ytBlockComments,
             installedUserPackages = cachedInstalledUserPkgs
         )
-        return ModePolicyEngine.evaluate(policyCtx)
+        val decision = ModePolicyEngine.evaluate(policyCtx)
+        val ytScreen = if (pkg == YOUTUBE_PKG) YouTubeAccessibilityRegistry.classifyYouTubeScreen(ids) else null
+        val ytMetaEmpty = ytSnippet.isBlank() && ytChannelMeta.isBlank() && ytTitleMeta.isBlank()
+        if (decision.action == BlockAction.BLOCK_YOUTUBE_NON_STUDY &&
+            decision.reasonCode == "youtube_unapproved_video" &&
+            ytScreen == com.stillfocus.core.YouTubeScreenState.WATCH_VIDEO &&
+            ytMetaEmpty
+        ) {
+            if (ytWatchGraceStartedElapsed == 0L) {
+                ytWatchGraceStartedElapsed = nowElapsed
+            }
+            if (nowElapsed - ytWatchGraceStartedElapsed < 1200L) {
+                handler.removeCallbacks(windowEvalCoalescer)
+                handler.postDelayed(windowEvalCoalescer, 300L)
+                return PolicyDecision(BlockAction.ALLOW, "yt_loading_grace", decision.modeName, decision.remainingMs)
+            }
+        } else {
+            ytWatchGraceStartedElapsed = 0L
+        }
+        return decision
     }
 
     private fun isDarkOverlayTheme(ctx: Context): Boolean {
@@ -846,6 +899,33 @@ class FocusAccessibility : AccessibilityService() {
         }.getOrDefault("")
         if (resolved.isNotBlank()) appLabelCache.put(pkg, resolved)
         return resolved
+    }
+
+    private fun resolveAppIcon(pkg: String): Drawable? {
+        appIconCache.get(pkg)?.let { return it }
+        val icon = runCatching { packageManager.getApplicationIcon(pkg) }.getOrNull() ?: return null
+        appIconCache.put(pkg, icon)
+        return icon
+    }
+
+    private fun prewarmBlockedAppCachesAsync(snap: StoreSnapshot) {
+        if (lastWarmedRevision == snap.revision) return
+        lastWarmedRevision = snap.revision
+        val targetPkgs = buildSet {
+            snap.rules.forEach { if (it.blocked || it.limit > 0 || it.pause) add(it.pkg) }
+            snap.activeMode?.let { am ->
+                snap.modes.firstOrNull { it.id == am.modeId }?.apps?.let { addAll(it) }
+            }
+            snap.modes.filter { it.favorite && !it.futureScoped }.forEach { addAll(it.apps) }
+            add(YOUTUBE_PKG)
+            add("com.instagram.android")
+        }.take(24)
+        serviceScope.launch(Dispatchers.IO) {
+            for (pkg in targetPkgs) {
+                if (appLabelCache.get(pkg) == null) resolveAppLabel(pkg)
+                if (appIconCache.get(pkg) == null) resolveAppIcon(pkg)
+            }
+        }
     }
 
     private fun formatPillDuration(ms: Long): String {
@@ -1079,7 +1159,7 @@ class FocusAccessibility : AccessibilityService() {
                     }
                 )
             },
-            appIcon = runCatching { packageManager.getApplicationIcon(pkg) }.getOrNull(),
+            appIcon = resolveAppIcon(pkg),
             modeName = localizedOverlayMode(uiCtx, decision),
             showStudyLibrary = canOpenStudyLibrary(pkg, decision.action),
             onOpenStudyLibrary = {
@@ -1090,7 +1170,9 @@ class FocusAccessibility : AccessibilityService() {
             },
             reasonCode = decision.reasonCode,
             strict = decision.strict,
-            customQuote = customQuote
+            customQuote = customQuote,
+            paneWidthPx = paneBounds?.width() ?: 0,
+            paneHeightPx = paneBounds?.height() ?: 0
         )
         attachOverlay(handles, key, remainingLabel, darkTheme, paneBounds)
     }
@@ -1125,7 +1207,9 @@ class FocusAccessibility : AccessibilityService() {
             },
             onReturnHome = {
                 navigateHomeFromBlockedApp()
-            }
+            },
+            paneWidthPx = paneBounds?.width() ?: 0,
+            paneHeightPx = paneBounds?.height() ?: 0
         )
         attachOverlay(handles, key, null, darkTheme, paneBounds)
     }
@@ -1154,7 +1238,9 @@ class FocusAccessibility : AccessibilityService() {
                 pausePassUntilByPkg[pkg] = SystemClock.elapsedRealtime() + PAUSE_PASS_MS
                 overlayController.clearMindfulCountdown()
                 removeOverlayOnly()
-            }
+            },
+            paneWidthPx = paneBounds?.width() ?: 0,
+            paneHeightPx = paneBounds?.height() ?: 0
         )
         attachOverlay(handles, key, null, darkTheme, paneBounds)
     }
@@ -1328,14 +1414,37 @@ class FocusAccessibility : AccessibilityService() {
 
     /**
      * Collects bounded title/channel metadata for YouTube Study without reading home/related feeds.
-     * Watch metadata stops before related-video chip rails; channel metadata stays inside headers/toolbars.
+     * Supports both legacy resource IDs and YouTube 21.47+ Litho nodes where channel owner labels
+     * appear in accessibility descriptions without view resource IDs.
      */
     private fun collectYouTubeStudyMetadata(
         root: AccessibilityNodeInfo,
+        ids: Set<String>,
         out: StringBuilder,
         channelOut: StringBuilder,
         titleOut: StringBuilder
     ) {
+        fun extractLithoOwner(raw: String): String? {
+            val clean = raw.trim()
+            if (clean.length < 3) return null
+            val lower = clean.lowercase()
+            if (lower.startsWith("subscribe to ")) {
+                return clean.substring("subscribe to ".length).trimEnd('.').trim().takeIf { it.length >= 2 }
+            }
+            if (lower.endsWith(", verified")) {
+                return clean.substringBeforeLast(", verified").substringBeforeLast(", Verified").trim().takeIf { it.length >= 2 }
+            }
+            val subIdx = lower.indexOf(" subscribers")
+            if (subIdx > 0) {
+                val beforeSub = clean.substring(0, subIdx)
+                val strippedCount = beforeSub.replace(Regex("\\s+[\\d.,]+[KMBkmb]?$"), "").trim()
+                if (strippedCount.length >= 2 && !strippedCount[0].isDigit()) {
+                    return strippedCount
+                }
+            }
+            return null
+        }
+
         fun appendFiltered(raw: String?, dest: StringBuilder, maxLen: Int) {
             val clean = raw?.trim().orEmpty()
             if (clean.length !in 2..120 || dest.length >= maxLen) return
@@ -1344,21 +1453,40 @@ class FocusAccessibility : AccessibilityService() {
             dest.append(' ').append(clean)
         }
 
-        fun walkWatchHeader(node: AccessibilityNodeInfo, budget: IntArray): Boolean {
-            if (budget[0]++ > 90 || out.length >= 420) return true
-            val sid = node.viewIdResourceName?.substringAfterLast('/')
+        fun isRecommendationStopNode(sid: String?, txt: String?, desc: String?): Boolean {
             if (sid in YouTubeAccessibilityRegistry.WATCH_STOP_CONTAINER_IDS) return true
+            val dLow = desc?.trim()?.lowercase().orEmpty()
+            val tLow = txt?.trim()?.lowercase().orEmpty()
+            return dLow.endsWith(" - play video") || dLow.endsWith(" - play short") ||
+                tLow == "action menu" || dLow == "action menu"
+        }
+
+        fun isAdSectionNode(txt: String?, desc: String?): Boolean {
+            val combined = "${txt.orEmpty()} ${desc.orEmpty()}".lowercase()
+            return "collapse ad" in combined || combined.startsWith("sponsored") || " · ad " in combined
+        }
+
+        fun walkWatchHeader(node: AccessibilityNodeInfo, budget: IntArray): Boolean {
+            if (budget[0]++ > 180 || out.length >= 420) return true
+            val sid = node.viewIdResourceName?.substringAfterLast('/')
+            val txt = node.text?.toString()
+            val desc = node.contentDescription?.toString()
+            if (isRecommendationStopNode(sid, txt, desc)) return true
+            if (isAdSectionNode(txt, desc)) return false
             if (sid == null || sid !in YT_TIME_BAR_IDS) {
-                val txt = node.text?.toString()
-                val desc = node.contentDescription?.toString()
                 appendFiltered(txt, out, 420)
                 appendFiltered(desc, out, 420)
-                val dest = when (sid) {
-                    "owner_text", "channel_name", "channel_title" -> channelOut
-                    else -> titleOut
+                val lithoOwner = extractLithoOwner(desc.orEmpty()) ?: extractLithoOwner(txt.orEmpty())
+                if (lithoOwner != null) {
+                    appendFiltered(lithoOwner, channelOut, 300)
+                } else {
+                    val dest = when (sid) {
+                        "owner_text", "channel_name", "channel_title" -> channelOut
+                        else -> titleOut
+                    }
+                    appendFiltered(txt, dest, 300)
+                    appendFiltered(desc, dest, 300)
                 }
-                appendFiltered(txt, dest, 300)
-                appendFiltered(desc, dest, 300)
             }
             val cc = minOf(node.childCount, 24)
             for (i in 0 until cc) {
@@ -1368,34 +1496,56 @@ class FocusAccessibility : AccessibilityService() {
             return false
         }
 
-        fun walkChannelHeader(node: AccessibilityNodeInfo, budget: IntArray) {
-            if (budget[0]++ > 70 || out.length >= 420) return
-            val txt = node.text?.toString()
-            val desc = node.contentDescription?.toString()
-            appendFiltered(txt, out, 420)
-            appendFiltered(desc, out, 420)
-            appendFiltered(txt, channelOut, 300)
-            appendFiltered(desc, channelOut, 300)
-            val cc = minOf(node.childCount, 24)
-            for (i in 0 until cc) {
-                node.getChild(i)?.let { walkChannelHeader(it, budget) }
+        fun walkChannelHeader(startNode: AccessibilityNodeInfo) {
+            val queue = ArrayDeque<AccessibilityNodeInfo>()
+            queue.add(startNode)
+            var visited = 0
+            while (queue.isNotEmpty() && visited++ < 140 && out.length < 420) {
+                val node = queue.removeFirst()
+                val sid = node.viewIdResourceName?.substringAfterLast('/')
+                val txt = node.text?.toString()
+                val desc = node.contentDescription?.toString()
+                if (isRecommendationStopNode(sid, txt, desc)) break
+                if (isAdSectionNode(txt, desc)) continue
+                val lithoOwner = extractLithoOwner(desc.orEmpty()) ?: extractLithoOwner(txt.orEmpty())
+                if (lithoOwner != null) {
+                    appendFiltered(lithoOwner, out, 420)
+                    appendFiltered(lithoOwner, channelOut, 300)
+                } else {
+                    appendFiltered(txt, out, 420)
+                    appendFiltered(desc, out, 420)
+                    appendFiltered(txt, channelOut, 300)
+                    appendFiltered(desc, channelOut, 300)
+                }
+                val cc = minOf(node.childCount, 30)
+                for (i in 0 until cc) {
+                    node.getChild(i)?.let { queue.add(it) }
+                }
             }
         }
 
+        val detectedState = YouTubeAccessibilityRegistry.classifyYouTubeScreen(ids)
+        var collectedFromContainer = false
         scanNodes(root, maxNodes = 160) { node ->
             if (out.length >= 420) return@scanNodes true
             val sid = node.viewIdResourceName?.substringAfterLast('/')
             when {
                 sid in YouTubeAccessibilityRegistry.WATCH_CONTAINER_IDS -> {
+                    collectedFromContainer = true
                     walkWatchHeader(node, intArrayOf(0))
                     true
                 }
                 sid in YouTubeAccessibilityRegistry.CHANNEL_HEADER_CONTAINER_IDS -> {
-                    walkChannelHeader(node, intArrayOf(0))
+                    collectedFromContainer = true
+                    walkChannelHeader(node)
                     false
                 }
                 else -> false
             }
+        }
+        // YouTube 21.47 Litho channel pages omit collapsing_header_container; scan header region BFS cleanly before video feed items.
+        if (!collectedFromContainer && detectedState == com.stillfocus.core.YouTubeScreenState.CHANNEL_OR_PLAYLIST) {
+            walkChannelHeader(root)
         }
     }
 
@@ -1507,6 +1657,7 @@ class FocusAccessibility : AccessibilityService() {
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.OPAQUE
             ).apply {
+                screenOrientation = ActivityInfo.SCREEN_ORIENTATION_BEHIND
                 windowAnimations = 0
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                     layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
@@ -1589,13 +1740,15 @@ class FocusAccessibility : AccessibilityService() {
                         }
                     )
                 },
-                appIcon = runCatching { packageManager.getApplicationIcon(pkg) }.getOrNull(),
+                appIcon = resolveAppIcon(pkg),
                 modeName = localizedOverlayMode(uiCtx, decision),
                 showStudyLibrary = false,
                 onOpenStudyLibrary = {},
                 reasonCode = decision.reasonCode,
                 strict = decision.strict,
-                customQuote = if (showCustom) snap.customOverlayMessage else ""
+                customQuote = if (showCustom) snap.customOverlayMessage else "",
+                paneWidthPx = paneRect.width(),
+                paneHeightPx = paneRect.height()
             )
             val host = object : android.widget.FrameLayout(this) {
                 override fun dispatchKeyEvent(event: KeyEvent): Boolean {

@@ -42,7 +42,8 @@ data class OverlayHandles(
     val cardStrokePx: Int = 2,
     val corner24Px: Int = 24,
     val corner28Px: Int = 28,
-    val corner16Px: Int = 16
+    val corner16Px: Int = 16,
+    val compactMode: Int = 0
 )
 
 data class FloatingPillHandles(
@@ -209,6 +210,28 @@ private fun resolveShieldStyle(
     }
 }
 
+private enum class OverlaySizeTier {
+    FULL,
+    COMPACT_SPLIT,
+    MICRO
+}
+
+private fun resolveOverlaySizeTier(
+    context: Context,
+    px: (Int) -> Int,
+    paneWidthPx: Int,
+    paneHeightPx: Int
+): OverlaySizeTier {
+    val dm = context.resources.displayMetrics
+    val w = if (paneWidthPx > 0) paneWidthPx else dm.widthPixels
+    val h = if (paneHeightPx > 0) paneHeightPx else dm.heightPixels
+    return when {
+        w < px(240) || h < px(240) -> OverlaySizeTier.MICRO
+        h < px(540) -> OverlaySizeTier.COMPACT_SPLIT
+        else -> OverlaySizeTier.FULL
+    }
+}
+
 object BlockingOverlay {
     fun build(
         context: Context,
@@ -227,10 +250,15 @@ object BlockingOverlay {
         onOpenStudyLibrary: () -> Unit = {},
         reasonCode: String = "focus_block",
         strict: Boolean = false,
-        customQuote: String = ""
+        customQuote: String = "",
+        paneWidthPx: Int = 0,
+        paneHeightPx: Int = 0
     ): OverlayHandles {
         val dp = context.resources.displayMetrics.density
         fun px(v: Int): Int = (v * dp).toInt()
+        val sizeTier = resolveOverlaySizeTier(context, ::px, paneWidthPx, paneHeightPx)
+        val isMicro = sizeTier == OverlaySizeTier.MICRO
+        val isCompact = sizeTier == OverlaySizeTier.COMPACT_SPLIT
 
         val style = resolveShieldStyle(context, reasonCode, strict, darkTheme)
         val brandInk = style.accentInk
@@ -243,21 +271,37 @@ object BlockingOverlay {
         val secondaryStroke = if (darkTheme) "#2B3E33" else "#D6DACD"
         val emergencyStroke = if (darkTheme) "#3D5547" else "#C8D0C2"
 
-        val root = createRootContainer(context, ::px, darkTheme, onReturnHome)
+        val root = createRootContainer(
+            context, ::px, darkTheme, onReturnHome,
+            hPadDp = if (isMicro) 6 else if (isCompact) 12 else 20,
+            vPadDp = if (isMicro) 6 else if (isCompact) 10 else 28
+        )
         val scroll = createScrollContainer(context)
-        val card = createCard(context, ::px, bgHex = style.cardBg, strokeHex = style.cardStroke)
+        val card = createCard(
+            context, ::px, bgHex = style.cardBg, strokeHex = style.cardStroke,
+            hPadDp = if (isMicro) 10 else if (isCompact) 16 else 24,
+            topPadDp = if (isMicro) 10 else if (isCompact) 14 else 28,
+            bottomPadDp = if (isMicro) 10 else if (isCompact) 14 else 24,
+            cornerDp = if (isMicro) 16 else if (isCompact) 22 else 28
+        )
 
         val headerRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             )
         }
-        val brandPill = createLabel(context, ::px, context.getString(R.string.overlay_brand), 11f, brandInk, bold = true).apply {
+        val brandPill = createLabel(
+            context, ::px,
+            if (isMicro) context.getString(R.string.app_name) else context.getString(R.string.overlay_brand),
+            if (isMicro) 11f else 11f,
+            brandInk, bold = true
+        ).apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-            setPadding(px(8), px(4), px(8), px(4))
+            setPadding(px(if (isMicro) 4 else 8), px(2), px(if (isMicro) 4 else 8), px(2))
+            maxLines = 1
         }
         val badgeView = createLabel(context, ::px, style.badgeText, 12f, style.accentInk, bold = true).apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
@@ -268,16 +312,19 @@ object BlockingOverlay {
                 setColor(style.accentBg.toColorInt())
                 cornerRadius = px(999).toFloat()
             }
+            visibility = if (isMicro) View.GONE else View.VISIBLE
         }
         headerRow.addView(brandPill)
         headerRow.addView(badgeView)
         card.addView(headerRow)
 
-        val (halo, haloAnimator) = if (appIcon == null) {
+        val iconDp = if (isCompact) 48 else 88
+        val haloDp = if (isCompact) 44 else 64
+        val (halo, haloAnimator) = if (!isMicro && appIcon == null) {
             createBreathingHalo(
                 context = context,
                 px = ::px,
-                sizeDp = 64,
+                sizeDp = haloDp,
                 durationMs = 2400L,
                 reduceMotion = reduceMotion,
                 fillHex = haloFill,
@@ -288,15 +335,18 @@ object BlockingOverlay {
             null to null
         }
         var iconFrame: FrameLayout? = null
-        if (appIcon != null) {
+        if (!isMicro && appIcon != null) {
             iconFrame = FrameLayout(context).apply {
-                setPadding(px(12), px(12), px(12), px(12))
+                setPadding(px(if (isCompact) 8 else 12), px(if (isCompact) 8 else 12), px(if (isCompact) 8 else 12), px(if (isCompact) 8 else 12))
                 background = GradientDrawable().apply {
                     setColor(style.accentBg.toColorInt())
-                    cornerRadius = px(24).toFloat()
+                    cornerRadius = px(if (isCompact) 14 else 24).toFloat()
                     setStroke(px(1), style.cardStroke.toColorInt())
                 }
-                layoutParams = LinearLayout.LayoutParams(px(88), px(88)).apply { topMargin = px(18); bottomMargin = px(8) }
+                layoutParams = LinearLayout.LayoutParams(px(iconDp), px(iconDp)).apply {
+                    topMargin = px(if (isCompact) 8 else 18)
+                    bottomMargin = px(if (isCompact) 4 else 8)
+                }
                 addView(
                     android.widget.ImageView(context).apply {
                         setImageDrawable(appIcon)
@@ -308,36 +358,69 @@ object BlockingOverlay {
             }
             card.addView(iconFrame)
         } else if (halo != null) {
-            (halo.layoutParams as? LinearLayout.LayoutParams)?.topMargin = px(16)
+            (halo.layoutParams as? LinearLayout.LayoutParams)?.apply {
+                topMargin = px(if (isCompact) 8 else 16)
+                bottomMargin = px(if (isCompact) 6 else 16)
+            }
             card.addView(halo)
         }
 
-        val modeView = createLabel(context, ::px, modeName.orEmpty(), 13f, brandInk, topMarginDp = 4, bold = true).apply {
-            visibility = if (modeName.isNullOrBlank()) View.GONE else View.VISIBLE
+        val modeView = createLabel(context, ::px, modeName.orEmpty(), if (isCompact) 12f else 13f, brandInk, topMarginDp = 2, bold = true).apply {
+            visibility = if (isMicro || modeName.isNullOrBlank()) View.GONE else View.VISIBLE
         }
         card.addView(modeView)
 
         val headlineView = createLabel(
             context,
             ::px,
-            if (appName.isNotBlank()) context.getString(R.string.overlay_app_restricted_fmt, appName) else context.getString(R.string.overlay_headline),
-            24f,
+            if (isMicro) {
+                appName.ifBlank { context.getString(R.string.overlay_compact_blocked) }
+            } else if (appName.isNotBlank()) {
+                context.getString(R.string.overlay_app_restricted_fmt, appName)
+            } else {
+                context.getString(R.string.overlay_headline)
+            },
+            if (isMicro) 12f else if (isCompact) 18f else 24f,
             titleInk,
-            topMarginDp = 8,
+            topMarginDp = if (isMicro) 4 else if (isCompact) 4 else 8,
             bold = true
-        )
+        ).apply {
+            if (isMicro) {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }
+        }
         card.addView(headlineView)
 
-        val appReasonView = createLabel(context, ::px, reasonText, 15f, brandInk, topMarginDp = 8, bold = true)
+        val appReasonView = createLabel(
+            context, ::px,
+            if (isMicro) context.getString(R.string.overlay_compact_blocked) else reasonText,
+            if (isMicro) 11f else if (isCompact) 13f else 15f,
+            brandInk,
+            topMarginDp = if (isMicro) 2 else if (isCompact) 4 else 8,
+            bold = !isMicro
+        ).apply {
+            if (isMicro) {
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }
+        }
         card.addView(appReasonView)
 
-        val guidanceView = createLabel(context, ::px, style.guidanceText, 13f, bodyInk, topMarginDp = 6)
+        val guidanceView = createLabel(context, ::px, style.guidanceText, 12f, bodyInk, topMarginDp = 4).apply {
+            if (isMicro) visibility = View.GONE
+            else if (isCompact) maxLines = 2
+        }
         card.addView(guidanceView)
 
-        val remainingView = createLabel(context, ::px, remainingText.orEmpty(), 14f, style.accentInk, topMarginDp = 12, bold = true).apply {
-            visibility = if (remainingText.isNullOrBlank()) View.GONE else View.VISIBLE
+        val remainingView = createLabel(
+            context, ::px, remainingText.orEmpty(),
+            if (isCompact) 12f else 14f, style.accentInk,
+            topMarginDp = if (isCompact) 6 else 12, bold = true
+        ).apply {
+            visibility = if (isMicro || remainingText.isNullOrBlank()) View.GONE else View.VISIBLE
         }
-        remainingView.setPadding(px(14), px(10), px(14), px(10))
+        remainingView.setPadding(px(12), px(if (isCompact) 6 else 10), px(12), px(if (isCompact) 6 else 10))
         remainingView.background = GradientDrawable().apply {
             setColor(style.accentBg.toColorInt())
             cornerRadius = px(16).toFloat()
@@ -349,9 +432,13 @@ object BlockingOverlay {
         } else {
             context.getString(R.string.overlay_sanctuary_quote)
         }
-        val quoteView = createLabel(context, ::px, quoteText, 14f, titleInk, topMarginDp = 12, bold = true)
+        val quoteView = createLabel(context, ::px, quoteText, 14f, titleInk, topMarginDp = 12, bold = true).apply {
+            if (isMicro || isCompact) visibility = View.GONE
+        }
         card.addView(quoteView)
-        card.addView(createLabel(context, ::px, context.getString(R.string.overlay_subhead), 12f, bodyInk, topMarginDp = 2))
+        card.addView(createLabel(context, ::px, context.getString(R.string.overlay_subhead), 12f, bodyInk, topMarginDp = 2).apply {
+            if (isMicro || isCompact) visibility = View.GONE
+        })
 
         card.addView(
             styledButton(
@@ -361,15 +448,22 @@ object BlockingOverlay {
                 bgHex = primaryBg,
                 textColor = primaryFg,
                 cornerDp = 28,
-                topDp = 20,
+                topDp = if (isMicro) 6 else if (isCompact) 10 else 20,
+                minHeightDp = if (isMicro) 36 else if (isCompact) 44 else 50,
+                vPadDp = if (isMicro) 6 else if (isCompact) 8 else 12,
+                textSp = if (isMicro) 12f else if (isCompact) 14f else 15f,
                 onClick = onReturnHome
             )
         )
         val studyButton = styledButton(
             context = context, px = ::px, label = context.getString(R.string.study_library_title),
             bgHex = secondaryBg, textColor = titleInk.toColorInt(), strokeHex = secondaryStroke,
-            topDp = 10, onClick = onOpenStudyLibrary
-        ).apply { visibility = if (showStudyLibrary) View.VISIBLE else View.GONE }
+            topDp = if (isCompact) 8 else 10,
+            minHeightDp = if (isCompact) 42 else 50,
+            vPadDp = if (isCompact) 8 else 12,
+            textSp = if (isCompact) 14f else 15f,
+            onClick = onOpenStudyLibrary
+        ).apply { visibility = if (!isMicro && showStudyLibrary) View.VISIBLE else View.GONE }
         card.addView(studyButton)
         val settingsButton = styledButton(
             context = context,
@@ -380,9 +474,14 @@ object BlockingOverlay {
             textColor = titleInk.toColorInt(),
             strokeHex = secondaryStroke,
             cornerDp = 18,
-            topDp = 10,
+            topDp = if (isCompact) 8 else 10,
+            minHeightDp = if (isCompact) 42 else 50,
+            vPadDp = if (isCompact) 8 else 12,
+            textSp = if (isCompact) 14f else 15f,
             onClick = onOpenSettings
-        )
+        ).apply {
+            if (isMicro) visibility = View.GONE
+        }
         card.addView(settingsButton)
 
         val emergencyButton = styledButton(
@@ -393,10 +492,13 @@ object BlockingOverlay {
             textColor = bodyInk.toColorInt(),
             strokeHex = emergencyStroke,
             cornerDp = 18,
-            topDp = 10,
+            topDp = if (isCompact) 8 else 10,
+            minHeightDp = if (isCompact) 42 else 50,
+            vPadDp = if (isCompact) 8 else 12,
+            textSp = if (isCompact) 14f else 15f,
             onClick = onEmergency
         ).apply {
-            visibility = if (showEmergency) View.VISIBLE else View.GONE
+            visibility = if (!isMicro && showEmergency) View.VISIBLE else View.GONE
         }
         card.addView(emergencyButton)
 
@@ -421,7 +523,12 @@ object BlockingOverlay {
             cardStrokePx = px(1).coerceAtLeast(1),
             corner24Px = px(24),
             corner28Px = px(28),
-            corner16Px = px(16)
+            corner16Px = px(16),
+            compactMode = when (sizeTier) {
+                OverlaySizeTier.MICRO -> 2
+                OverlaySizeTier.COMPACT_SPLIT -> 1
+                OverlaySizeTier.FULL -> 0
+            }
         )
     }
 
@@ -439,6 +546,7 @@ object BlockingOverlay {
         customQuote: String = "",
         appName: String = ""
     ) {
+        val isMicro = handles.compactMode == 2
         val style = resolveShieldStyle(context, reasonCode, strict, darkTheme)
         handles.cardContainer?.background = GradientDrawable().apply {
             setColor(style.cardBg.toColorInt())
@@ -457,34 +565,52 @@ object BlockingOverlay {
                 setColor(style.accentBg.toColorInt())
                 cornerRadius = 999f * resources.displayMetrics.density
             }
+            visibility = if (isMicro) View.GONE else View.VISIBLE
         }
-        if (appName.isNotBlank()) {
-            handles.headlineView?.text = context.getString(R.string.overlay_app_restricted_fmt, appName)
+        if (isMicro) {
+            handles.headlineView?.text = appName.ifBlank { context.getString(R.string.overlay_compact_blocked) }
+            handles.appReasonView?.text = context.getString(R.string.overlay_compact_blocked)
+        } else {
+            if (appName.isNotBlank()) {
+                handles.headlineView?.text = context.getString(R.string.overlay_app_restricted_fmt, appName)
+            }
+            handles.appReasonView?.text = reasonText
         }
-        handles.guidanceView?.text = style.guidanceText
-        handles.studyButton?.visibility = if (showStudyLibrary) View.VISIBLE else View.GONE
-        handles.modeView?.apply { text = modeName.orEmpty(); visibility = if (modeName.isNullOrBlank()) View.GONE else View.VISIBLE }
-        handles.appReasonView?.text = reasonText
+        handles.guidanceView?.apply {
+            text = style.guidanceText
+            visibility = if (isMicro) View.GONE else View.VISIBLE
+        }
+        handles.studyButton?.visibility = if (!isMicro && showStudyLibrary) View.VISIBLE else View.GONE
+        handles.modeView?.apply {
+            text = modeName.orEmpty()
+            visibility = if (isMicro || modeName.isNullOrBlank()) View.GONE else View.VISIBLE
+        }
         handles.remainingView.apply {
             text = remainingText.orEmpty()
-            visibility = if (remainingText.isNullOrBlank()) View.GONE else View.VISIBLE
+            visibility = if (isMicro || remainingText.isNullOrBlank()) View.GONE else View.VISIBLE
             setTextColor(style.accentInk.toColorInt())
             background = GradientDrawable().apply {
                 setColor(style.accentBg.toColorInt())
                 cornerRadius = handles.corner16Px.toFloat()
             }
         }
-        handles.quoteView?.text = if (!reasonCode.startsWith("kids_") && customQuote.isNotBlank()) {
-            customQuote
-        } else {
-            context.getString(R.string.overlay_sanctuary_quote)
+        handles.quoteView?.apply {
+            text = if (!reasonCode.startsWith("kids_") && customQuote.isNotBlank()) {
+                customQuote
+            } else {
+                context.getString(R.string.overlay_sanctuary_quote)
+            }
+            visibility = if (handles.compactMode != 0) View.GONE else View.VISIBLE
         }
-        handles.settingsButton?.text = if (showEmergency) {
-            context.getString(R.string.overlay_open_settings)
-        } else {
-            context.getString(R.string.overlay_open_parent_area)
+        handles.settingsButton?.apply {
+            text = if (showEmergency) {
+                context.getString(R.string.overlay_open_settings)
+            } else {
+                context.getString(R.string.overlay_open_parent_area)
+            }
+            visibility = if (isMicro) View.GONE else View.VISIBLE
         }
-        handles.emergencyButton?.visibility = if (showEmergency) View.VISIBLE else View.GONE
+        handles.emergencyButton?.visibility = if (!isMicro && showEmergency) View.VISIBLE else View.GONE
         ViewCompat.setAccessibilityPaneTitle(handles.root, "${style.badgeText}: $reasonText")
     }
 
@@ -495,10 +621,15 @@ object BlockingOverlay {
         darkTheme: Boolean = false,
         onOpenYouTubeKids: () -> Unit,
         onOpenParentArea: () -> Unit,
-        onReturnHome: () -> Unit
+        onReturnHome: () -> Unit,
+        paneWidthPx: Int = 0,
+        paneHeightPx: Int = 0
     ): OverlayHandles {
         val dp = context.resources.displayMetrics.density
         fun px(v: Int): Int = (v * dp).toInt()
+        val sizeTier = resolveOverlaySizeTier(context, ::px, paneWidthPx, paneHeightPx)
+        val isMicro = sizeTier == OverlaySizeTier.MICRO
+        val isCompact = sizeTier != OverlaySizeTier.FULL
 
         val cardBg = if (darkTheme) "#16241D" else "#F8F7F2"
         val cardStroke = if (darkTheme) "#2D4E5A" else "#BFD7DF"
@@ -510,26 +641,42 @@ object BlockingOverlay {
         val primaryFg = if (darkTheme) "#0B2A1C".toColorInt() else Color.WHITE
         val secBg = if (darkTheme) "#18323B" else "#D2E5EB"
 
-        val root = createRootContainer(context, ::px, darkTheme, onReturnHome)
-        val scroll = createScrollContainer(context)
-        val card = createCard(context, ::px, bgHex = cardBg, strokeHex = cardStroke)
-
-        val (halo, haloAnimator) = createBreathingHalo(
-            context = context,
-            px = ::px,
-            sizeDp = 68,
-            durationMs = 2600L,
-            reduceMotion = reduceMotion,
-            fillHex = haloFill,
-            strokeHex = skyInk,
-            iconTintHex = skyInk
+        val root = createRootContainer(
+            context, ::px, darkTheme, onReturnHome,
+            hPadDp = if (isCompact) 12 else 20,
+            vPadDp = if (isCompact) 10 else 28
         )
-        card.addView(halo)
+        val scroll = createScrollContainer(context)
+        val card = createCard(
+            context, ::px, bgHex = cardBg, strokeHex = cardStroke,
+            hPadDp = if (isCompact) 14 else 24,
+            topPadDp = if (isCompact) 12 else 28,
+            bottomPadDp = if (isCompact) 12 else 24,
+            cornerDp = if (isCompact) 20 else 28
+        )
 
-        card.addView(createLabel(context, ::px, context.getString(R.string.overlay_brand), 12f, skyInk, bold = true))
-        card.addView(createLabel(context, ::px, context.getString(R.string.kids_yt_redirect_title), 24f, skyInk, topMarginDp = 8, bold = true))
-        card.addView(createLabel(context, ::px, context.getString(R.string.kids_yt_redirect_desc), 15f, subInk, topMarginDp = 10))
-        val noteView = createLabel(context, ::px, context.getString(R.string.kids_yt_disclaimer_short), 12f, noteInk, topMarginDp = 8)
+        val (halo, haloAnimator) = if (!isMicro) {
+            createBreathingHalo(
+                context = context,
+                px = ::px,
+                sizeDp = if (isCompact) 44 else 68,
+                durationMs = 2600L,
+                reduceMotion = reduceMotion,
+                fillHex = haloFill,
+                strokeHex = skyInk,
+                iconTintHex = skyInk
+            )
+        } else null to null
+        halo?.let { card.addView(it) }
+
+        card.addView(createLabel(context, ::px, context.getString(R.string.overlay_brand), 11f, skyInk, bold = true))
+        card.addView(createLabel(context, ::px, context.getString(R.string.kids_yt_redirect_title), if (isCompact) 17f else 24f, skyInk, topMarginDp = if (isCompact) 4 else 8, bold = true))
+        card.addView(createLabel(context, ::px, context.getString(R.string.kids_yt_redirect_desc), if (isCompact) 12f else 15f, subInk, topMarginDp = if (isCompact) 4 else 10).apply {
+            if (isMicro) visibility = View.GONE
+        })
+        val noteView = createLabel(context, ::px, context.getString(R.string.kids_yt_disclaimer_short), 11f, noteInk, topMarginDp = 4).apply {
+            if (isCompact) visibility = View.GONE
+        }
         card.addView(noteView)
 
         card.addView(
@@ -540,9 +687,13 @@ object BlockingOverlay {
                 bgHex = primaryBg,
                 textColor = primaryFg,
                 cornerDp = 28,
-                topDp = 22,
+                topDp = if (isCompact) 10 else 22,
+                minHeightDp = if (isCompact) 42 else 50,
+                vPadDp = if (isCompact) 8 else 12,
                 onClick = onOpenYouTubeKids
-            )
+            ).apply {
+                if (isMicro) visibility = View.GONE
+            }
         )
         card.addView(
             styledButton(
@@ -553,7 +704,9 @@ object BlockingOverlay {
                 textColor = skyInk.toColorInt(),
                 strokeHex = cardStroke,
                 cornerDp = 18,
-                topDp = 10,
+                topDp = if (isCompact) 8 else 10,
+                minHeightDp = if (isMicro) 36 else if (isCompact) 42 else 50,
+                vPadDp = if (isCompact) 8 else 12,
                 onClick = onReturnHome
             )
         )
@@ -566,9 +719,13 @@ object BlockingOverlay {
                 textColor = skyInk.toColorInt(),
                 strokeHex = cardStroke,
                 cornerDp = 18,
-                topDp = 10,
+                topDp = 8,
+                minHeightDp = if (isCompact) 40 else 50,
+                vPadDp = if (isCompact) 8 else 12,
                 onClick = onOpenParentArea
-            )
+            ).apply {
+                if (isMicro) visibility = View.GONE
+            }
         )
 
         scroll.addView(card)
@@ -583,10 +740,13 @@ object BlockingOverlay {
         reduceMotion: Boolean = false,
         darkTheme: Boolean = false,
         onReturnHome: () -> Unit,
-        onContinue: () -> Unit
+        onContinue: () -> Unit,
+        paneWidthPx: Int = 0,
+        paneHeightPx: Int = 0
     ): OverlayHandles {
         val dp = context.resources.displayMetrics.density
         fun px(v: Int): Int = (v * dp).toInt()
+        val isCompact = resolveOverlaySizeTier(context, ::px, paneWidthPx, paneHeightPx) != OverlaySizeTier.FULL
 
         val cardBg = if (darkTheme) "#16241D" else "#F8F7F2"
         val cardStroke = if (darkTheme) "#524129" else "#E4D3B5"
@@ -600,14 +760,24 @@ object BlockingOverlay {
         val secDisabledInk = if (darkTheme) "#85968B" else "#7B877E"
         val secStroke = if (darkTheme) "#2B3E33" else "#D6DACD"
 
-        val root = createRootContainer(context, ::px, darkTheme, onReturnHome)
+        val root = createRootContainer(
+            context, ::px, darkTheme, onReturnHome,
+            hPadDp = if (isCompact) 12 else 20,
+            vPadDp = if (isCompact) 10 else 28
+        )
         val scroll = createScrollContainer(context)
-        val card = createCard(context, ::px, bgHex = cardBg, strokeHex = cardStroke)
+        val card = createCard(
+            context, ::px, bgHex = cardBg, strokeHex = cardStroke,
+            hPadDp = if (isCompact) 16 else 24,
+            topPadDp = if (isCompact) 14 else 28,
+            bottomPadDp = if (isCompact) 14 else 24,
+            cornerDp = if (isCompact) 20 else 28
+        )
 
         val (halo, haloAnimator) = createBreathingHalo(
             context = context,
             px = ::px,
-            sizeDp = 84,
+            sizeDp = if (isCompact) 46 else 84,
             durationMs = 2500L,
             reduceMotion = reduceMotion,
             fillHex = haloFill,
@@ -617,9 +787,9 @@ object BlockingOverlay {
         card.addView(halo)
 
         val displayApp = appName.ifBlank { context.getString(R.string.app_name) }
-        card.addView(createLabel(context, ::px, context.getString(R.string.overlay_brand), 12f, amberInk, bold = true))
-        card.addView(createLabel(context, ::px, context.getString(R.string.pause_headline), 25f, titleInk, topMarginDp = 8, bold = true))
-        card.addView(createLabel(context, ::px, context.getString(R.string.pause_subhead_fmt, displayApp), 15f, bodyInk, topMarginDp = 8))
+        card.addView(createLabel(context, ::px, context.getString(R.string.overlay_brand), 11f, amberInk, bold = true))
+        card.addView(createLabel(context, ::px, context.getString(R.string.pause_headline), if (isCompact) 18f else 25f, titleInk, topMarginDp = if (isCompact) 4 else 8, bold = true))
+        card.addView(createLabel(context, ::px, context.getString(R.string.pause_subhead_fmt, displayApp), if (isCompact) 13f else 15f, bodyInk, topMarginDp = if (isCompact) 4 else 8))
 
         fun initialSecs(): Int = ((deadlineElapsedMs - SystemClock.elapsedRealtime() + 999L) / 1000L).toInt().coerceIn(0, 5)
         val countdownView = createLabel(
@@ -754,7 +924,14 @@ object BlockingOverlay {
         return FloatingPillHandles(container, labelView, hideButton)
     }
 
-    private fun createRootContainer(context: Context, px: (Int) -> Int, darkTheme: Boolean, onBack: () -> Unit): LinearLayout =
+    private fun createRootContainer(
+        context: Context,
+        px: (Int) -> Int,
+        darkTheme: Boolean,
+        onBack: () -> Unit,
+        hPadDp: Int = 20,
+        vPadDp: Int = 28
+    ): LinearLayout =
         object : LinearLayout(context) {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
                 if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP && !event.isCanceled) {
@@ -766,7 +943,7 @@ object BlockingOverlay {
         }.apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(px(20), px(28), px(20), px(28))
+            setPadding(px(hPadDp), px(vPadDp), px(hPadDp), px(vPadDp))
             setBackgroundColor((if (darkTheme) "#102019" else "#F8F7F2").toColorInt())
             isClickable = true
             isFocusable = true
@@ -787,15 +964,19 @@ object BlockingOverlay {
         context: Context,
         px: (Int) -> Int,
         bgHex: String = "#F8F7F2",
-        strokeHex: String = "#DDE0D5"
+        strokeHex: String = "#DDE0D5",
+        hPadDp: Int = 24,
+        topPadDp: Int = 28,
+        bottomPadDp: Int = 24,
+        cornerDp: Int = 28
     ): LinearLayout =
         LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(px(24), px(28), px(24), px(24))
+            setPadding(px(hPadDp), px(topPadDp), px(hPadDp), px(bottomPadDp))
             background = GradientDrawable().apply {
                 setColor(bgHex.toColorInt())
-                cornerRadius = px(28).toFloat()
+                cornerRadius = px(cornerDp).toFloat()
                 setStroke(px(1), strokeHex.toColorInt())
             }
             layoutParams = LinearLayout.LayoutParams(
@@ -885,14 +1066,17 @@ object BlockingOverlay {
         strokeHex: String? = null,
         cornerDp: Int = 18,
         topDp: Int,
+        minHeightDp: Int = 50,
+        vPadDp: Int = 12,
+        textSp: Float = 15f,
         onClick: () -> Unit
     ): Button = Button(context).apply {
         text = label
         isAllCaps = false
-        textSize = 15f
+        textSize = textSp
         setTextColor(textColor)
-        setPadding(px(16), px(12), px(16), px(12))
-        minimumHeight = px(50)
+        setPadding(px(14), px(vPadDp), px(14), px(vPadDp))
+        minimumHeight = px(minHeightDp)
         background = GradientDrawable().apply {
             setColor(bgHex.toColorInt())
             cornerRadius = px(cornerDp).toFloat()

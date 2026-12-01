@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.time.LocalDateTime
 
 class V30ChallengeRegressionTest {
 
@@ -319,5 +320,133 @@ class V30ChallengeRegressionTest {
                 classifyYouTubeItemIdentity(item) == YouTubeIdentityConfidence.VERIFIED_HANDLE_OR_CHANNEL_ID
             }
         )
+    }
+
+    @Test
+    fun backupCodecImportsDisplayAndKeyStudyCategoriesAndShieldStatusStaysArmedWhenIdle() {
+        val backupWithDisplayCategories = """
+            {
+              "schema": 6,
+              "exportedAt": 1700000123000,
+              "studyPreferences": {
+                "schoolLevel": "Class 12",
+                "examTracks": ["Class 11-12", "jee"],
+                "subjects": ["Physics", "computer science"],
+                "preferredLanguage": "en",
+                "learningGoal": "Revise optics",
+                "setupDone": true
+              }
+            }
+        """.trimIndent()
+        val parsed = LocalBackupCodec.parse(backupWithDisplayCategories)
+        assertNotNull(parsed)
+        assertEquals(
+            setOf(StudyCategory.PHYSICS, StudyCategory.COMPUTER_SCIENCE),
+            parsed?.studyPreferences?.subjects
+        )
+        assertEquals(
+            setOf(StudyCategory.CLASS_11_12, StudyCategory.JEE),
+            parsed?.studyPreferences?.examTracks
+        )
+
+        val idleHealth = ShieldHealthSnapshot(
+            accessibilitySettingEnabled = true,
+            serviceBound = true,
+            serviceInterrupted = false,
+            usageStatsGranted = true,
+            notificationsGranted = true,
+            exactAlarmsGranted = true,
+            batteryOptimizationIgnored = true,
+            likelySideloadRestricted = false
+        )
+        val idleSummary = ShieldStatusEvaluator.evaluate(
+            health = idleHealth,
+            nowLocal = LocalDateTime.of(2026, 12, 1, 18, 0),
+            configuredBlockedApps = 0,
+            configuredLimitsCount = 0,
+            configuredPauseCount = 0,
+            configuredShortsEnabled = false,
+            configuredAllowlistMode = false,
+            hasAnyModeDailyLimits = false
+        )
+        assertEquals(ShieldProtectionStage.READY_ARMED, idleSummary.stage)
+    }
+
+    @Test
+    fun youtube21_47ShapesMatchCuratedChannelsAliasesAndCommentsSheet() {
+        val approved = listOf(
+            YouTubeStudyItem(1L, YouTubeRuleKind.CHANNEL, "@khanacademy", "Khan Academy"),
+            YouTubeStudyItem(2L, YouTubeRuleKind.CHANNEL, "@iit", "NPTEL / IIT Open Courses")
+        )
+        // YouTube 21.47 channel layout uses tabs_bar_text_tab_view (Home / Shorts labels inside channel tabs)
+        val channelIds = setOf("com.google.android.youtube:id/tabs_bar_text_tab_view")
+        assertNull(
+            YouTubeAccessibilityRegistry.evaluateYouTubeScreenStructured(
+                ids = channelIds,
+                rawScreenText = "Khan Academy Verified Home Videos Shorts",
+                channelMetaText = "Khan Academy",
+                titleMetaText = "",
+                approvedItems = approved,
+                blockHomeAndRecs = true,
+                blockComments = true
+            )
+        )
+        // Official @iit handle resolves to @nptelhrd in YouTube client UI
+        assertNull(
+            YouTubeAccessibilityRegistry.evaluateYouTubeScreenStructured(
+                ids = channelIds,
+                rawScreenText = "nptelhrd Verified 2.25M subscribers",
+                channelMetaText = "nptelhrd",
+                titleMetaText = "",
+                approvedItems = approved,
+                blockHomeAndRecs = true,
+                blockComments = true
+            )
+        )
+        // Watch page blocks unapproved 3Blue1Brown channel until approved, allows once approved, still blocks comments
+        val watchIds = setOf("com.google.android.youtube:id/watch_player", "com.google.android.youtube:id/watch_list")
+        assertEquals(
+            "youtube_unapproved_video",
+            YouTubeAccessibilityRegistry.evaluateYouTubeScreenStructured(
+                ids = watchIds,
+                rawScreenText = "3Blue1Brown Vectors Chapter 1",
+                channelMetaText = "3Blue1Brown",
+                titleMetaText = "Vectors",
+                approvedItems = approved,
+                blockHomeAndRecs = true,
+                blockComments = true
+            )
+        )
+        val approved3b1b = approved + YouTubeStudyItem(3L, YouTubeRuleKind.CHANNEL, "@3blue1brown", "3Blue1Brown Visual Math")
+        assertNull(
+            YouTubeAccessibilityRegistry.evaluateYouTubeScreenStructured(
+                ids = watchIds,
+                rawScreenText = "3Blue1Brown Vectors Chapter 1",
+                channelMetaText = "3Blue1Brown",
+                titleMetaText = "Vectors",
+                approvedItems = approved3b1b,
+                blockHomeAndRecs = true,
+                blockComments = true
+            )
+        )
+        assertEquals(
+            "youtube_comments_blocked",
+            YouTubeAccessibilityRegistry.evaluateYouTubeScreenStructured(
+                ids = watchIds + "yt_comments_sheet_open",
+                rawScreenText = "3Blue1Brown Comments About comments",
+                channelMetaText = "3Blue1Brown",
+                titleMetaText = "Vectors",
+                approvedItems = approved3b1b,
+                blockHomeAndRecs = true,
+                blockComments = true
+            )
+        )
+        // Transient BLOCK_YOUTUBE_NON_STUDY overlay lifts cleanly when verified channel/video resolves to ALLOW
+        val ctrl = OverlayLifecycleController()
+        ctrl.onOverlayAttached(
+            OverlayRestrictionKey(YOUTUBE_PKG, BlockAction.BLOCK_YOUTUBE_NON_STUDY, "youtube_home_blocked", "YouTube Study Mode", false, false, "en"),
+            null
+        )
+        assertFalse(ctrl.shouldHoldObscuredContentBlock(BlockAction.ALLOW, YOUTUBE_PKG, ownOverlayActive = true))
     }
 }

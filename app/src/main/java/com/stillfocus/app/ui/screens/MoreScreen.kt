@@ -113,6 +113,7 @@ fun MoreScreen(
     onOpenParentArea: () -> Unit,
     onNotice: (String) -> Unit,
     onRestartActivity: () -> Unit,
+    backLabel: String? = null,
     onBackToInsights: (() -> Unit)? = null,
     onReplayOnboarding: () -> Unit = {}
 ) {
@@ -204,7 +205,7 @@ fun MoreScreen(
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.insights_back_overview))
+                        Text(backLabel ?: stringResource(R.string.insights_back_overview))
                     }
                 }
             }
@@ -517,10 +518,13 @@ fun MoreScreen(
                     showDividerAfter = true,
                     onClick = onReplayOnboarding
                 )
+                val showPlaySubs = snap.parentConfig.ageContext == UserAgeContext.ADULT_18_PLUS &&
+                    (BuildConfig.ADS_ENABLED || BuildConfig.API_URL.isNotBlank() || money.premium)
+
                 SanctuarySettingsRow(
                     title = stringResource(R.string.pref_battery_help),
                     leadingIcon = Icons.Default.BatterySaver,
-                    showDividerAfter = true,
+                    showDividerAfter = showPlaySubs,
                     onClick = {
                         val batteryIntent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
                         val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
@@ -530,16 +534,18 @@ fun MoreScreen(
                             .onFailure { runCatching { context.startActivity(fallback) } }
                     }
                 )
-                SanctuarySettingsRow(
-                    title = stringResource(R.string.pref_manage_subs),
-                    leadingIcon = Icons.Default.Subscriptions,
-                    showDividerAfter = false,
-                    onClick = {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, "https://play.google.com/store/account/subscriptions".toUri())
-                        )
-                    }
-                )
+                if (showPlaySubs) {
+                    SanctuarySettingsRow(
+                        title = stringResource(R.string.pref_manage_subs),
+                        leadingIcon = Icons.Default.Subscriptions,
+                        showDividerAfter = false,
+                        onClick = {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, "https://play.google.com/store/account/subscriptions".toUri())
+                            )
+                        }
+                    )
+                }
             }
         }
 
@@ -574,9 +580,10 @@ fun MoreScreen(
         }
 
         item {
+            val offlinePrivacyOnly = !BuildConfig.ADS_ENABLED && BuildConfig.API_URL.isBlank()
             BotanicalCard(containerColor = cs.surfaceVariant) {
                 Text(
-                    text = stringResource(R.string.pref_privacy_note),
+                    text = stringResource(if (offlinePrivacyOnly) R.string.pref_privacy_note_offline else R.string.pref_privacy_note),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant
                 )
@@ -802,19 +809,23 @@ fun MoreScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.delete_dialog_body))
-                    TextButton(
-                        onClick = {
-                            runCatching {
-                                context.startActivity(
-                                    Intent(
-                                        Intent.ACTION_VIEW,
-                                        "https://play.google.com/store/account/subscriptions".toUri()
-                                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                )
-                            }
-                        }
+                    if (snap.parentConfig.ageContext == UserAgeContext.ADULT_18_PLUS &&
+                        (BuildConfig.ADS_ENABLED || BuildConfig.API_URL.isNotBlank() || money.premium)
                     ) {
-                        Text(stringResource(R.string.delete_manage_play_subs))
+                        TextButton(
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(
+                                            Intent.ACTION_VIEW,
+                                            "https://play.google.com/store/account/subscriptions".toUri()
+                                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                }
+                            }
+                        ) {
+                            Text(stringResource(R.string.delete_manage_play_subs))
+                        }
                     }
                 }
             },

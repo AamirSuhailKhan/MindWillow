@@ -242,7 +242,8 @@ object YouTubeAccessibilityRegistry {
         "comment_composer",
         "comments_section",
         "engagement_panel_comments",
-        "comments_panel"
+        "comments_panel",
+        "yt_comments_sheet_open"
     )
 
     private val CHANNEL_PLAYLIST_IDS = setOf(
@@ -251,7 +252,12 @@ object YouTubeAccessibilityRegistry {
         "playlist_list",
         "collapsing_header_container",
         "browse_fragment_layout_coordinator_layout",
-        "tabs_bar_view"
+        "tabs_bar_view",
+        "tabs_bar_text_tab_view"
+    )
+
+    private val CHANNEL_HANDLE_ALIASES = mapOf(
+        "iit" to setOf("nptelhrd", "nptel")
     )
 
     private val MINI_PLAYER_IDS = setOf(
@@ -337,10 +343,12 @@ object YouTubeAccessibilityRegistry {
                                 .removePrefix("channel/")
                                 .removePrefix("c/")
                                 .removePrefix("user/")
+                            val aliasHandles = CHANNEL_HANDLE_ALIASES[cleanHandle].orEmpty()
                             // Handle/ID can match anywhere in structured header; display names & labels ONLY against channel fields
                             val handleHit = (rawVal.startsWith("@") || rawVal.startsWith("channel/")) &&
                                 tokenMatches(rawVal, normCombined)
                             val channelOwnerHit = tokenMatches(cleanHandle, normChannel) ||
+                                aliasHandles.any { tokenMatches(it, normChannel) } ||
                                 (item.label.trim().length >= 3 && tokenMatches(item.label, normChannel))
                             handleHit || channelOwnerHit
                         }

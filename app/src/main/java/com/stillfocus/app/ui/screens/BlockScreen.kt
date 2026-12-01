@@ -166,7 +166,8 @@ fun BlockScreen(
         val scheduledCandidates = snap.modes.filter { !it.futureScoped && it.enabled && it.scheduleEnabled }
         val activeSchedModes = scheduledCandidates.filter { it.isScheduledActive(nowLocal) }
         val shieldSchedules = snap.plans.map { Schedule(it.start, it.end, daysFromMask(it.days)) }
-        val hasModeLimits = snap.modes.any { !it.futureScoped && it.enabled && it.appLimitsMin.isNotEmpty() }
+        val hasModeLimits = (activeModeConfig?.appLimitsMin?.isNotEmpty() == true) ||
+            activeSchedModes.any { it.appLimitsMin.isNotEmpty() }
         ShieldStatusEvaluator.evaluate(
             health = health,
             nowLocal = nowLocal,

@@ -913,4 +913,12 @@
     <string name="study_id_title_hint">ऑफ़लाइन शीर्षक-संकेत मिलान</string>
     <string name="study_id_unverified_warn">YouTube ऐप वीडियो/प्लेलिस्ट ID छिपाता है — सटीक शीर्षक संकेत जोड़ें या @चैनल स्वीकृत करें</string>
     <string name="study_lesson_blocked_notice">किड्स मोड, शेड्यूल या सक्रिय मोड द्वारा YouTube रोके जाने के कारण अभी अध्ययन लिंक नहीं खोला जा सकता।</string>
+    <string name="insights_today_chart">फ़ोकस समय (आज)</string>
+    <string name="insights_month_chart">फ़ोकस समय (पिछले 30 दिन)</string>
+    <string name="stats_clear_history_confirm_title">अवरोध इतिहास मिटाएँ?</string>
+    <string name="stats_clear_history_confirm_body">यह इस डिवाइस से स्थानीय शील्ड अवरोध गिनती हटा देगा। आपका फ़ोकस समय सुरक्षित रहेगा।</string>
+    <string name="clear">मिटाएँ</string>
+    <string name="more_back">वापस</string>
+    <string name="pref_privacy_note_offline">आपका फ़ोकस इतिहास पूरी तरह इस डिवाइस पर रहता है। यह विज्ञापन-मुक्त बिल्ड ऑफ़लाइन काम करता है और कोई विज्ञापन या खरीदारी डेटा नहीं भेजता।</string>
+    <string name="overlay_compact_blocked">Focus Shield द्वारा रोका गया</string>
 </resources>

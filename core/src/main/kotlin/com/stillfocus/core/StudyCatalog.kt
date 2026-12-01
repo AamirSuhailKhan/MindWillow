@@ -24,6 +24,21 @@ enum class StudyCategory(val key: String) {
     CUSTOM("custom")
 }
 
+/**
+ * Parses either an enum constant name ("PHYSICS"), serialized key ("physics"), or human display
+ * string ("Physics", "Computer Science") into a [StudyCategory].
+ */
+fun parseStudyCategoryToken(raw: String): StudyCategory? {
+    val clean = raw.trim()
+    if (clean.isEmpty()) return null
+    val normalizedAlnum = clean.lowercase().filter { it.isLetterOrDigit() }
+    return StudyCategory.entries.firstOrNull { cat ->
+        cat.name.equals(clean, ignoreCase = true) ||
+            cat.key.equals(clean, ignoreCase = true) ||
+            (normalizedAlnum.isNotEmpty() && cat.key.filter { it.isLetterOrDigit() } == normalizedAlnum)
+    }
+}
+
 data class StudyPreferences(
     val schoolLevel: String = "",
     val examTracks: Set<StudyCategory> = emptySet(),

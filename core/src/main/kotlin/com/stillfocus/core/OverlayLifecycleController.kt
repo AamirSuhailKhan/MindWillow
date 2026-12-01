@@ -143,8 +143,7 @@ class OverlayLifecycleController {
         val current = attachedKey ?: return false
         if (current.pkg != evaluatedPkg) return false
         return current.action == BlockAction.BLOCK_SHORTS ||
-            current.action == BlockAction.BLOCK_REELS ||
-            current.action == BlockAction.BLOCK_YOUTUBE_NON_STUDY
+            current.action == BlockAction.BLOCK_REELS
     }
 
     fun clearMindfulCountdown() {

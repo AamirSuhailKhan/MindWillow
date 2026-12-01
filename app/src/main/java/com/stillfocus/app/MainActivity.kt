@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -167,7 +168,7 @@ class MainActivity : ComponentActivity() {
         var goalMinutes by remember { mutableIntStateOf(store.prefs.getInt("goal", 120)) }
         var tab by rememberSaveable { mutableIntStateOf(0) } // 0=Modes, 1=Focus, 2=Shield, 3=Plan, 4=Insights
         var shieldSubTab by rememberSaveable { mutableIntStateOf(0) }
-        var insightsSubTab by rememberSaveable { mutableIntStateOf(0) }
+        var showSettings by rememberSaveable { mutableStateOf(false) }
         var notice by remember { mutableStateOf("") }
 
         // Hoisted focus setup state so tab switches never wipe selections
@@ -350,8 +351,8 @@ class MainActivity : ComponentActivity() {
                                         for (idx in 0..2) {
                                             val (label, icon) = navItems[idx]
                                             NavigationBarItem(
-                                                selected = tab == idx,
-                                                onClick = { tab = idx },
+                                                selected = tab == idx && !showSettings,
+                                                onClick = { showSettings = false; tab = idx },
                                                 icon = { Icon(icon, contentDescription = label) },
                                                 label = {
                                                     Text(
@@ -387,11 +388,9 @@ class MainActivity : ComponentActivity() {
                                     } else {
                                         navItems.forEachIndexed { idx, (label, icon) ->
                                             NavigationBarItem(
-                                                selected = tab == idx,
+                                                selected = tab == idx && !showSettings,
                                                 onClick = {
-                                                    if (idx == 4) {
-                                                        insightsSubTab = 0
-                                                    }
+                                                    showSettings = false
                                                     tab = idx
                                                 },
                                                 icon = { Icon(icon, contentDescription = label) },
@@ -430,7 +429,7 @@ class MainActivity : ComponentActivity() {
                                                 text = { Text(destLabel) },
                                                 onClick = {
                                                     navOverflowExpanded = false
-                                                    if (idx == 4) insightsSubTab = 0
+                                                    showSettings = false
                                                     tab = idx
                                                 }
                                             )
@@ -462,9 +461,9 @@ class MainActivity : ComponentActivity() {
                             Spacer(Modifier.height(8.dp))
                             navItems.forEachIndexed { idx, (label, icon) ->
                                 NavigationRailItem(
-                                    selected = tab == idx,
+                                    selected = tab == idx && !showSettings,
                                     onClick = {
-                                        if (idx == 4) insightsSubTab = 0
+                                        showSettings = false
                                         tab = idx
                                     },
                                     icon = { Icon(icon, contentDescription = label) },
@@ -573,13 +572,54 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
+                    BackHandler(enabled = showSettings) { showSettings = false }
+
                     AnimatedContent(
-                        targetState = tab,
+                        targetState = if (showSettings) -1 else tab,
                         modifier = Modifier.weight(1f),
                         transitionSpec = { fadeIn() togetherWith fadeOut() },
                         label = "mainTabContent"
                     ) { currentTab ->
                         when (currentTab) {
+                            -1 -> MoreScreen(
+                                store = store,
+                                snap = snap,
+                                money = money,
+                                parentAuth = parentAuth,
+                                appearanceMode = appearanceMode,
+                                reduceMotion = reduceMotion,
+                                goalMinutes = goalMinutes,
+                                onAppearanceChange = { mode ->
+                                    appearanceMode = mode
+                                    store.setAppearanceModeAsync(mode)
+                                },
+                                onReduceMotionChange = {
+                                    reduceMotion = it
+                                    store.setPrefBooleanAsync("reduce_motion", it)
+                                },
+                                onGoalChange = {
+                                    goalMinutes = it
+                                    store.setPrefIntAsync("goal", it)
+                                },
+                                onLanguageChange = { langCode ->
+                                    store.prefs.edit { putString("lang", langCode) }
+                                    recreate()
+                                },
+                                onOpenParentArea = {
+                                    showSettings = false
+                                    shieldSubTab = 3
+                                    tab = 2
+                                },
+                                onNotice = { notice = it },
+                                onRestartActivity = { recreate() },
+                                backLabel = stringResource(if (tab == 4) R.string.insights_back_overview else R.string.more_back),
+                                onBackToInsights = { showSettings = false },
+                                onReplayOnboarding = {
+                                    showSettings = false
+                                    store.prefs.edit { putBoolean("intro", false) }
+                                    intro = true
+                                }
+                            )
                             0 -> ModesScreen(
                                 store = store,
                                 snap = snap,
@@ -620,8 +660,7 @@ class MainActivity : ComponentActivity() {
                                 goalMinutes = goalMinutes,
                                 reduceMotion = effectiveReduceMotion,
                                 onOpenSettings = {
-                                    insightsSubTab = 1
-                                    tab = 4
+                                    showSettings = true
                                     if (snap.parentConfig.ageContext == UserAgeContext.ADULT_18_PLUS) {
                                         money.connect()
                                     }
@@ -766,8 +805,7 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onSetupBlocking = { shieldSubTab = 0; tab = 2 },
                                     onOpenMore = {
-                                        insightsSubTab = 1
-                                        tab = 4
+                                        showSettings = true
                                         if (snap.parentConfig.ageContext == UserAgeContext.ADULT_18_PLUS) {
                                             money.connect()
                                         }
@@ -806,62 +844,23 @@ class MainActivity : ComponentActivity() {
                                 }
                             )
 
-                            else -> if (insightsSubTab == 0) {
-                                StatsScreen(
-                                    store = store,
-                                    snap = snap,
-                                    apps = apps,
-                                    todayUsage = usageList,
-                                    usageAllowed = usageAllowed,
-                                    onOpenSettings = {
-                                        insightsSubTab = 1
-                                        if (snap.parentConfig.ageContext == UserAgeContext.ADULT_18_PLUS) {
-                                            money.connect()
-                                        }
-                                    },
-                                    onGoalUpdate = { newGoal ->
-                                        goalMinutes = newGoal
-                                        store.setPrefIntAsync("goal", newGoal)
+                            else -> StatsScreen(
+                                store = store,
+                                snap = snap,
+                                apps = apps,
+                                todayUsage = usageList,
+                                usageAllowed = usageAllowed,
+                                onOpenSettings = {
+                                    showSettings = true
+                                    if (snap.parentConfig.ageContext == UserAgeContext.ADULT_18_PLUS) {
+                                        money.connect()
                                     }
-                                )
-                            } else {
-                                MoreScreen(
-                                    store = store,
-                                    snap = snap,
-                                    money = money,
-                                    parentAuth = parentAuth,
-                                    appearanceMode = appearanceMode,
-                                    reduceMotion = reduceMotion,
-                                    goalMinutes = goalMinutes,
-                                    onAppearanceChange = { mode ->
-                                        appearanceMode = mode
-                                        store.setAppearanceModeAsync(mode)
-                                    },
-                                    onReduceMotionChange = {
-                                        reduceMotion = it
-                                        store.setPrefBooleanAsync("reduce_motion", it)
-                                    },
-                                    onGoalChange = {
-                                        goalMinutes = it
-                                        store.setPrefIntAsync("goal", it)
-                                    },
-                                    onLanguageChange = { langCode ->
-                                        store.prefs.edit { putString("lang", langCode) }
-                                        recreate()
-                                    },
-                                    onOpenParentArea = {
-                                        shieldSubTab = 3
-                                        tab = 2
-                                    },
-                                    onNotice = { notice = it },
-                                    onRestartActivity = { recreate() },
-                                    onBackToInsights = { insightsSubTab = 0 },
-                                    onReplayOnboarding = {
-                                        store.prefs.edit { putBoolean("intro", false) }
-                                        intro = true
-                                    }
-                                )
-                            }
+                                },
+                                onGoalUpdate = { newGoal ->
+                                    goalMinutes = newGoal
+                                    store.setPrefIntAsync("goal", newGoal)
+                                }
+                            )
                         }
                     }
                     }
