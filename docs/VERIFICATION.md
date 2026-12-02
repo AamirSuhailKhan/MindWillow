@@ -1,52 +1,45 @@
-# Verification Evidence — FocusUp (`versionName = 2.3.0`, `versionCode = 4`, SQLite `v8`)
+# Verification Evidence — FocusUp (`versionName = 2.3.0`, `versionCode = 4`, SQLite `v9`, Backup `schema = 6`)
 
-**V3.0 Audit Reports & Tracker:** [docs/v30-audit/README.md](v30-audit/README.md) · [docs/v30-audit/14_MASTER_ISSUE_TRACKER.md](v30-audit/14_MASTER_ISSUE_TRACKER.md) · [docs/v30-audit/40_FINAL_RELEASE_READINESS_VERDICT.md](v30-audit/40_FINAL_RELEASE_READINESS_VERDICT.md)  
-**Physical Evidence Folder:** [artifacts/v30-device-acceptance/](../artifacts/v30-device-acceptance/) · **Stage E Historical Baseline:** [FINAL_RELEASE_CANDIDATE_REPORT.md](../artifacts/stage-e-release-candidate/reports/FINAL_RELEASE_CANDIDATE_REPORT.md)
+> **Verification Honesty Rule:** Automated checks, exact APK checksums, Lint XML counts, and `apkanalyzer.bat` DEX/manifest checks below reflect direct observations on **`2026-12-02`** against the final recovered source in `C:\Users\aamir\FocusUp`. Physical device acceptance on the `2026-12-02` `SQLite v9` / Botanical Living Garden / `TimedAppBlock` APK is explicitly **`DEVICE_UNVERIFIED`** because Wireless ADB was disconnected (`adb devices -l` empty). Owner-referenced local PDFs (`fake updated.pdf`, `app image.pdf`) were absent from the workspace/Desktop/Downloads (`UNAVAILABLE`). Historical `2026-12-01` hardware proof on prior baseline `ec51501` / V3.0 is preserved separately in Section 3.
 
 ---
 
-## 1. Latest Post-Fix Automated Build, Unit, Backend & Lint Results (`2026-12-01`)
+## 1. Latest Post-Recovery Automated Verification (`2026-12-02`)
 
 | Check | Exact Command / Scope | Observed Result |
 |---|---|---|
-| **Core Unit Tests** | `.\gradlew.bat :core:test` | **`48 / 48` PASSED** (`0` failures, `0` skipped; includes `V30ChallengeRegressionTest` YouTube `21.47.483` Litho/Comments/alias + `LocalBackupCodec` category token & Shield ready-state regressions) |
-| **App Flavor Unit Tests** | `.\gradlew.bat :app:testAdfreeDebugUnitTest :app:testMonetizedDebugUnitTest` | **`18 / 18` PASSED** on `adfreeDebug` · **`18 / 18` PASSED** on `monetizedDebug` (`0` failures, `0` skipped) |
-| **Android Lint (`adfree`)** | `.\gradlew.bat :app:lintAdfreeDebug` | **`0` Errors · `10` Warnings** (`8` dependency/AGP advisories + `2` pre-existing physical-edge `Gravity.LEFT/RIGHT` `RtlHardcoded` notices in `FocusAccessibility.kt`) |
-| **Debug Variant Assemblies** | `.\gradlew.bat assembleAdfreeDebug assembleMonetizedDebug` | **`BUILD SUCCESSFUL` in `4m 18s`** (`0` errors; upgraded onto live Infinix via `adb install -r` preserving user data & debug signing identity) |
-| **Cloudflare Worker Suite** | `node --test backend\test\*.test.mjs` | **`10 / 10` PASSED** (`481.85 ms`, `0` failed, `0` skipped) |
+| **Core Unit Tests** | `.\gradlew.bat :core:test --no-daemon --console=plain` | **`52 / 52` PASSED** (`0` failures, `0` errors, `0` skipped across `13` suites; includes `LivingGardenTest` covering `TimedAppBlock`, 30x repeat launches, emergency-bypass precedence, YouTube Home inline preview vs channel tabs, `LivingPlantGrowth` 8-species tag/progress math, and sanitized `BlockingDiagnosticLog`) |
+| **App Flavor Unit Tests (`adfree`)** | `.\gradlew.bat :app:testAdfreeDebugUnitTest --no-daemon --console=plain` | **`23 / 23` PASSED** (`0` failures, `0` errors, `0` skipped across `4` suites; includes `RecoveryRegressionTest`, `Milestone7AppTest` EN/HI parity, `StageEVerificationTest`, `AppLogicTest`) |
+| **App Flavor Unit Tests (`monetized`)** | `.\gradlew.bat :app:testMonetizedDebugUnitTest --no-daemon --console=plain` | **`23 / 23` PASSED** (`0` failures, `0` errors, `0` skipped across `4` suites) |
+| **Android Lint (`adfreeDebug` & `monetizedDebug`)** | `.\gradlew.bat :app:lintAdfreeDebug :app:lintMonetizedDebug` | **`0` Errors · `11` Warnings** (`AndroidGradlePluginVersion=1`, `GradleDependency=7`, `LocalContextResourcesRead=1`, `RtlHardcoded=2`) |
+| **Variant Assemblies & R8 Release** | `.\gradlew.bat :app:assembleAdfreeDebug :app:assembleMonetizedDebug :app:assembleAdfreeRelease` | **`BUILD SUCCESSFUL`** (`0` errors; debug `BUILD_COMMIT` + `BUILD_TIME_UTC` embedded in `BuildConfig` for debug builds) |
+| **Cloudflare Worker Backend Suite** | `node --test backend\test\*.test.mjs` | **`10 / 10` PASSED** (`342.1913 ms`, `0` fail, `0` skipped) |
+| **EN / HI Resource Parity** | `app/src/main/res/values/strings.xml` vs `values-hi/strings.xml` | **`790` strings + `34` plurals** matched 100% (`Milestone7AppTest` enforced) |
 
 ---
 
-## 2. Live Physical Device Verification (`Infinix NOTE 50X 5G` / `Infinix_X6857B`, Android 16 / API 36, `720×1600`, `280 dpi`)
+## 2. Fresh APK Artifacts, SHA-256 Checksums & Zero-Ads Isolation (`2026-12-02`)
 
-All checks below ran live over Wireless ADB on the owner's **Infinix NOTE 50X 5G** (`adb install -r` over existing data, SQLite `stillfocus.db` `user_version = 8`, `PRAGMA integrity_check = ok`, `PRAGMA foreign_key_check = []`):
+| Artifact | Byte Size | SHA-256 | Zero-Ad / WorkManager Check (`apkanalyzer.bat`) |
+|---|---|---|---|
+| `app\build\outputs\apk\adfree\debug\app-adfree-debug.apk` | `22,240,737` bytes | `f72cbcc513ec4916ff0b1bf09197af544b19f8c9b44f46b09030ebc1858f9623` | `ad_work_dex = 0` · `ad_work_manifest = 0` |
+| `app\build\outputs\apk\adfree\release\app-adfree-release-unsigned.apk` | `3,223,302` bytes | `0dd7230ee6b1b6ba6247eb9a38b10a7ab23e068e3f90d17d8f3d9702ac7ef1b1` | `ad_work_dex = 0` · `ad_work_manifest = 0` |
+| `app\build\outputs\apk\monetized\debug\app-monetized-debug.apk` | `26,232,598` bytes | `59a408c55e78efd5805e456ffb79c0a234b9050299e4ba8a9b64bf465856fc35` | Monetized variant (`gms.ads`, UMP & Billing included for adult `18+` gating) |
 
-### Verified Fixed & Working on Device (`2026-12-01`)
-1. **Six-State Shield & Idle Banner Accuracy (`22_shield_idle_fixed.png`, `22b_shield_ready_fixed.png`):** Fixed false `"Protection active"` when only per-mode limits existed; idle Shield cleanly displays `"Protection ready · 2 apps will be restricted during sessions"`.
-2. **Hardened Blocking Overlay Across Orientation, Notification Shade, PiP & Split-Screen:**
-   - **Notification Shade Suspension (`29b_instagram_overlay.png`, `29c_notif_shade_suspended.png`, `29d_notif_shade_reattached.png`):** Pulling down the notification shade cleanly suspends the accessibility overlay without losing episode continuity, and collapsing the shade re-attaches immediately.
-   - **Landscape Containment (`29e_landscape_yt_overlay_fixed.png`, `1600×720`):** `OverlaySizeTier.COMPACT_SPLIT` keeps `Back to focus (Home)`, `Study library`, and `Open focus settings` visible above the fold without clipping.
-   - **Real Android Split-Screen (`29f_split_compact_fixed.png`):** Verified live with `FocusUp` (`Study Mode` active) pinned top `[0,0][720,794]` and blocked `Ludo King` bottom `[0,806][720,1600]`; `CREATE_ACCESSIBILITY_OVERLAY` attaches strictly inside `[0,806][720,1600]` leaving `FocusUp` unobscured above.
-   - **Picture-in-Picture Micro Tier (`29g_pip_micro_fixed.png`):** YouTube PiP `[294,107 - 692,331]` renders compact `"FocusUp · YouTube · Blocked by Focus Shield · Back to focus (Home)"` without text wrap defects.
-   - **20x Launch Stability & Deep Focus / Strict Commitment (`16_strict_exit_dialog.png`):** Repeated blocked-app launches hold opaque overlays; strict 10-second exit countdown verified live (`1h 3m -> 1h 12m` saved focus).
-3. **YouTube `21.47.483` Litho Study Mode (`28a–28e`):**
-   - Verified approved `@khanacademy`, handle-aliased `@iit -> nptelhrd` (`nptel`), and `@3blue1brown` playback allowed (`28a`, `28b`, `28c`).
-   - Verified Comments sheet (`horizontal_title_row`/`modern_title` -> `yt_comments_sheet_open`) blocked immediately (`28d`) and non-study `@MrBeast` entertainment blocked (`28e`).
-   - Note: During earlier idle state (`active_mode = []`), `Ludo King` / `Instagram` in legacy session-only `rules` opened normally until a focus session or active mode began (`Protection ready · 2 apps will be restricted during sessions`).
-4. **SAF Backup & Restore Roundtrip (`schema = 6`, `study_preferences` Merge + Replace):**
-   - Verified real Android SAF Export (`schema = 6` JSON) -> edited `studyPreferences` (`schoolLevel: HIGH_SCHOOL`, `subjects: ["Physics"]`, `learningGoal: "Daily Physics & JEE Practice"`) -> `Restore from local JSON` -> `Merge` -> SQLite confirmed `[(1, 'HIGH_SCHOOL', '', 'PHYSICS', 'en', 'Daily Physics & JEE Practice', 0)]`, then cleanly reset via `Replace`.
-5. **UI/UX Fixes, Dark Canopy, Hindi, 200% Scale & Landscape (`14d–25`, `29a`):**
-   - **Insights (`25_insights_today_fixed.png`, `25_insights_30_days_fixed.png`, `29a_clear_history_confirm.png`):** Fixed dynamic period headers (`Focus time (today)`, `Focus time (this week)`, `Focus time (last 30 days)`), baseline-aligned day labels, and `Clear interception history?` confirmation modal.
-   - **Modes Templates & Settings Navigation (`23_modes_templates_fixed.png`, `24a_settings_from_modes_top.png`, `24b_settings_low_adfree_copy.png`):** Expanded template card width (`220.dp`), fixed `Back` / `Back to Insights` system back handler, and confirmed `adfreeDebug` hides non-functional Play billing CTAs with offline copy.
-   - **Plan, Timetable, Dark Canopy, Hindi (`hi`), 200% Scale & TalkBack:** `Smart Study Timetable -> Focus` (`15g–15h`), `Deep Focus -> Study Library Open` gate (`14f`), Dark Canopy (`18_dark_*.png`), Hindi (`19_hindi_*.png`), `200%` compact nav (`20_font200_modes_real.png`), Landscape `NavigationRail` (`21_landscape_modes.png`), and TalkBack zero empty clickable elements verified live.
-6. **Pre-Fix vs Post-Fix Measured Device Performance:**
-   - **Pre-Fix (`adfreeDebug`):** Cold `961ms / 842ms` (`WaitTime 972 / 848ms`), Warm `103ms`, Hot settled `290ms`; `gfxinfo`: `272` frames, `4` janky (`1.47%`), `p50=11ms`, `p90=17ms`, `p95=34ms`, `p99=77ms`; `meminfo`: `TOTAL PSS=131,516 KB`.
-   - **Post-Fix (`adfreeDebug`):** Cold `1421ms / 1343ms` (`WaitTime 1427 / 1348ms`), Warm `103ms`, Hot `287ms`; `gfxinfo`: **`318` frames, `1` janky (`0.31%`)**, `p50=10ms`, `p90=16ms`, `p95=17ms`, **`p99=32ms`**; `meminfo`: `TOTAL PSS=168,179 KB` (`Java 18,772 KB`, `Native 28,528 KB`, `Graphics 22,546 KB`).
+**Preserved Baseline Backup Archive (`2026-12-01` pre-recovery source snapshot):**
+- `MindWillow-Latest-Broken-Baseline.zip`: `1,146,216` bytes · SHA-256 `cc9418080999611b4d79ede4e80babda6058c9777aedff28559e6c05e8519038`
 
 ---
 
-## 3. Honest Device Limitations & External Blockers Observed
+## 3. Physical Hardware Status & Pending Infinix Acceptance
 
-1. **Caregiver PIN Unlock / Recovery Rotation / Kids Mode Exit (`HARDWARE PARTIAL — BLOCKED ON TEST DEVICE DATA`):** Earlier wrong-PIN lockout escalation (`24s -> 120s`, `11d_pin_lockout.png`, `11e_parent_unlocked.png`) passed live. However, automated Phase 6 setup replaced `enc_parent_pin_hash_v1` / `enc_parent_pin_rec_v1` in `stillfocus_vault.xml` with an unrecoverable test recovery state; per non-bypass / data-preservation policy (`pm clear` NOT run), live PIN unlock, recovery-code rotation, and Kids Mode PIN-exit remain unverified on-device until the owner clears/re-onboards PIN state or completes a fresh setup.
-2. **`YouTube Kids` & Competitor `Regain` APKs Not Installed (`NOT BENCHMARKED LIVE`):** Neither `com.google.android.apps.youtube.kids` nor `ai.regainapp` is installed on the test phone; therefore `YouTube Kids` allowance playback and side-by-side `Regain` hardware latency comparison were **not** executed live (core policy checks verified via JVM tests only).
-3. **Physical Reboot (`BootReceiver`) & Wall-Clock Rollback Anti-Bypass:** Clock-rollback requires root/privileged ADB and full physical power-cycle reboot was not triggered during Wireless ADB testing; covered via unit tests (`PinLockoutPolicy`, `StrictExitProof`, `BootReceiver`).
+- **Current `2026-12-02` Status:** **`DEVICE_UNVERIFIED`** (`adb devices -l` empty — no Wireless ADB phone connected during this build/recovery session).
+- **Pending On-Device Acceptance Checklist (Next Hardware Session):**
+  1. Install in place without wiping user data: `adb install -r app\build\outputs\apk\adfree\debug\app-adfree-debug.apk` and confirm `stillfocus.db` `user_version = 9` migration integrity (`PRAGMA integrity_check = ok`, existing PIN/vault preserved).
+  2. Verify 3-step `Block Apps` (`GardenQuickBlockSection`) blocking `com.JindoBlu.FourPlayers` across `20x+` rapid re-launches, emergency bypass denial during `TimedAppBlock`, and expiry after countdown.
+  3. Verify `NotificationShade >= 35%` suspension/re-attachment and zero WindowManager churn flicker on Infinix XOS.
+  4. Verify YouTube Study inline Home autoplay / Search preview rejection vs approved `@khanacademy` / `@3blue1brown` watch & channel playback.
+  5. Verify editing any of the 24 modes keeps exact `display_order`, launching `"Morning Study"` displays `"Morning Study"`, adding `"Maths"` keeps it selected in Planner, and completing a >=1m session adds the chosen species into **My Living Garden**.
+  6. Capture live Infinix screenshots in Light / Night Canopy / EN / HI / Landscape.
+
+*(Prior `2026-12-01` Infinix NOTE 50X 5G hardware run history remains documented under [docs/v30-audit/14_MASTER_ISSUE_TRACKER.md](v30-audit/14_MASTER_ISSUE_TRACKER.md) and [artifacts/v30-device-acceptance/](../artifacts/v30-device-acceptance/).)*
