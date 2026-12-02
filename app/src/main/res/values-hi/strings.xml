@@ -13,6 +13,7 @@
     <string name="overlay_open_parent_area">अभिभावक अनुमति / अनलॉक</string>
     <string name="overlay_remaining_fmt">%1$d मिनट शेष</string>
     <string name="reason_focus">फ़ोकस सीमा सक्रिय है</string>
+    <string name="reason_timed_app_block">निर्धारित ऐप ब्लॉक सक्रिय है</string>
     <string name="reason_schedule">निर्धारित फ़ोकस सक्रिय है</string>
     <string name="reason_daily_limit">दैनिक उपयोग सीमा पूरी हो गई</string>
     <string name="reason_launch_limit">दैनिक ऐप खोलने की सीमा पूरी हो गई</string>
@@ -800,6 +801,7 @@
 
     <!-- FocusUp V2.4 Sanctuary 2.0, Shield Archetypes, Study Library & Kids (Hindi) -->
     <string name="overlay_badge_focus">फ़ोकस शील्ड</string>
+    <string name="overlay_badge_timed_block">टाइम्ड ऐप ब्लॉक</string>
     <string name="overlay_badge_strict">सख्त प्रतिबद्धता</string>
     <string name="overlay_badge_daily_limit">दैनिक समय सीमा</string>
     <string name="overlay_badge_launch_limit">खोलने की सीमा</string>
@@ -814,6 +816,7 @@
     <string name="overlay_guidance_unknown_site">पता पट्टी दिखाने के लिए ब्राउज़र में ऊपर स्क्रॉल करें, या होम पर लौटकर मान्य लिंक खोलें।</string>
     <string name="overlay_guidance_yt_study">YouTube अध्ययन केवल आपकी अध्ययन लाइब्रेरी में सहेजे गए चैनल, वीडियो या प्लेलिस्ट खोलने देता है।</string>
     <string name="overlay_guidance_kids">किड्स मोड, स्कूल समय या सोने के समय के दौरान केवल अभिभावक-स्वीकृत ऐप ही खुलते हैं।</string>
+    <string name="overlay_guidance_timed_block">यह मैनुअल टाइमर अवधि पूरी होने या FocusUp में नियम बंद करने तक इस ऐप पर लागू रहेगा।</string>
     <string name="overlay_guidance_default">अपने कार्यक्षेत्र पर लौटें या सक्रिय नियम देखने के लिए फ़ोकस सेटिंग्स खोलें।</string>
 
     <string name="modes_recommended_title">अभी के लिए सुझाव</string>
@@ -921,4 +924,63 @@
     <string name="more_back">वापस</string>
     <string name="pref_privacy_note_offline">आपका फ़ोकस इतिहास पूरी तरह इस डिवाइस पर रहता है। यह विज्ञापन-मुक्त बिल्ड ऑफ़लाइन काम करता है और कोई विज्ञापन या खरीदारी डेटा नहीं भेजता।</string>
     <string name="overlay_compact_blocked">Focus Shield द्वारा रोका गया</string>
+    <string name="stats_period_morning">सुबह</string>
+    <string name="stats_period_afternoon">दोपहर</string>
+    <string name="stats_period_evening">शाम</string>
+    <string name="stats_period_night">रात्रि</string>
+    <string name="stats_today_empty">आज अभी तक कोई पूर्ण फ़ोकस मिनट दर्ज नहीं हुआ है।</string>
+    <string name="duration_seconds_fmt">%1$d से</string>
+    <string name="stats_hide_short_canceled">1 मिनट से कम के रद्द सत्र छिपाएँ</string>
+    <string name="modes_future_section_title">आगामी अध्ययन सहयोग</string>
+    <string name="modes_future_group_desc">साझा ग्रुप स्टडी रूम भविष्य के अपडेट के लिए हैं और आपके 24 स्थानीय मोड से अलग रहते हैं।</string>
+    <string name="block_step1_title">1. ब्लॉक करने के लिए ऐप चुनें</string>
+    <string name="block_step2_title">2. ब्लॉक अवधि चुनें</string>
+    <string name="block_step3_title">3. अभी सुरक्षित करें</string>
+    <string name="block_until_stopped">जब तक बंद न करें</string>
+    <string name="block_custom_min">कस्टम</string>
+    <string name="block_custom_min_hint">मिनट (1–720)</string>
+    <plurals name="block_activate_fmt">
+        <item quantity="one">%1$d ऐप को %2$s के लिए ब्लॉक करें</item>
+        <item quantity="other">%1$d ऐप्स को %2$s के लिए ब्लॉक करें</item>
+    </plurals>
+    <plurals name="block_activate_until_fmt">
+        <item quantity="one">%1$d ऐप को बंद होने तक ब्लॉक करें</item>
+        <item quantity="other">%1$d ऐप्स को बंद होने तक ब्लॉक करें</item>
+    </plurals>
+    <string name="block_activate_select_hint">तुरंत टाइम्ड ब्लॉक शुरू करने के लिए ऊपर से एक या अधिक ऐप चुनें</string>
+    <string name="block_active_rules_title">अभी सक्रिय नियम</string>
+    <string name="block_saved_rules_title">सहेजे गए नियमित फ़ोकस नियम</string>
+    <plurals name="block_timed_active_fmt">
+        <item quantity="one">टाइम्ड ब्लॉक सक्रिय · %1$d ऐप · %2$s शेष</item>
+        <item quantity="other">टाइम्ड ब्लॉक सक्रिय · %1$d ऐप्स · %2$s शेष</item>
+    </plurals>
+    <plurals name="block_timed_until_off_fmt">
+        <item quantity="one">मैनुअल ब्लॉक सक्रिय · %1$d ऐप · बंद होने तक</item>
+        <item quantity="other">मैनुअल ब्लॉक सक्रिय · %1$d ऐप्स · बंद होने तक</item>
+    </plurals>
+    <string name="block_stop_timed_btn">टाइम्ड ब्लॉक बंद करें</string>
+    <plurals name="block_started_notice_fmt">
+        <item quantity="one">%1$d ऐप ब्लॉक किया गया (%2$s)</item>
+        <item quantity="other">%1$d ऐप्स ब्लॉक किए गए (%2$s)</item>
+    </plurals>
+    <string name="block_stopped_notice">टाइम्ड ऐप ब्लॉक बंद किया गया</string>
+    <string name="block_kids_edit_locked">किड्स मोड लॉक है। नियम बदलने के लिए किड्स सेटिंग्स में अनलॉक करें।</string>
+    <string name="block_cat_all">सभी</string>
+    <string name="block_cat_games">गेम्स</string>
+    <string name="block_cat_social">सोशल</string>
+    <string name="block_cat_video">वीडियो</string>
+    <string name="block_cat_study">अध्ययन</string>
+    <string name="more_build_info_title">डेवलपर बिल्ड जानकारी (डीबग)</string>
+    <string name="more_build_info_desc_fmt">पैकेज: %1$s · v%2$s (%3$d) · स्कीमा v9\nकमिट: %4$s · समय: %5$s</string>
+    <string name="more_build_diag_events_fmt">RAM में दर्ज हालिया ट्रांज़िशन: %1$d</string>
+    <string name="garden_living_title">मेरा जीवंत बगीचा</string>
+    <string name="garden_living_empty">बगीचे में अपना पहला जीवित पौधा उगाने के लिए एक फ़ोकस सत्र पूरा करें।</string>
+    <string name="garden_plant_species_label">सहयोगी पौधा</string>
+    <string name="garden_growth_stage_fmt">चरण: %1$s · %2$d%% विकसित</string>
+    <string name="plant_stage_seed">बीज</string>
+    <string name="plant_stage_sprout">अंकुर</string>
+    <string name="plant_stage_leafy">बढ़ती पत्तियाँ</string>
+    <string name="plant_stage_budding">कली</string>
+    <string name="plant_stage_flourish">हरा-भरा</string>
+    <string name="plant_stage_bloom">पूर्ण पुष्प</string>
 </resources>

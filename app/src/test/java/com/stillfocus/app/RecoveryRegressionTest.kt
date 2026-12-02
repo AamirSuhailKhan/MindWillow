@@ -1,0 +1,116 @@
+package com.stillfocus.app
+
+import com.stillfocus.core.ActiveModeClock
+import com.stillfocus.core.LivingPlantGrowth
+import com.stillfocus.core.LocalBackupCodec
+import com.stillfocus.core.MINUTE_MS
+import com.stillfocus.core.ModeCatalog
+import com.stillfocus.core.PlantSpecies
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+class RecoveryRegressionTest {
+    private fun resolveAppFile(relativePath: String): File {
+        val direct = File(relativePath)
+        if (direct.exists()) return direct
+        val fromRoot = File("app/$relativePath")
+        if (fromRoot.exists()) return fromRoot
+        error("Could not locate $relativePath from ${File(".").absolutePath}")
+    }
+
+    @Test
+    fun templateSessionLabelPreservedAlongsideUnderlyingModeId() {
+        val active = ActiveModeState(
+            modeId = "study",
+            clock = ActiveModeClock(1_000_000L, 10_000L, 45 * MINUTE_MS, 1),
+            subject = "Physics",
+            strict = false,
+            intention = "[plant:cherry_blossom] Optics revision",
+            sessionLabel = "Morning Study"
+        )
+        assertEquals("study", active.modeId)
+        assertEquals("Morning Study", active.sessionLabel)
+        assertEquals("Optics revision", LivingPlantGrowth.stripPlantTag(active.intention))
+        assertEquals(PlantSpecies.CHERRY_BLOSSOM, LivingPlantGrowth.speciesForSession(1L, "Physics", active.intention))
+    }
+
+    @Test
+    fun allEightPlantSpeciesExposeEnglishAndHindiNamesAndRoundtripTags() {
+        assertEquals(8, PlantSpecies.entries.size)
+        PlantSpecies.entries.forEach { species ->
+            assertTrue(species.displayNameEn.isNotBlank())
+            assertTrue(species.displayNameHi.isNotBlank())
+            val tagged = LivingPlantGrowth.attachPlantTag("Chapter 4", species)
+            assertEquals(species, LivingPlantGrowth.speciesForSession(99L, "General", tagged))
+            assertEquals("Chapter 4", LivingPlantGrowth.stripPlantTag(tagged))
+        }
+    }
+
+    @Test
+    fun storeSchemaV9OrdersModesNonDestructivelyAndFreesMonitorLock() {
+        val storeKt = resolveAppFile("src/main/java/com/stillfocus/app/Store.kt").readText(Charsets.UTF_8)
+        assertTrue(storeKt.contains("\"stillfocus.db\", null, 9"))
+        assertTrue(storeKt.contains("createV9Tables"))
+        assertTrue(storeKt.contains("display_order"))
+        assertTrue(storeKt.contains("session_label"))
+        assertTrue(storeKt.contains("upsertModePreservingOrderLocked"))
+        assertTrue(storeKt.contains("syncExternalSurfacesAsync"))
+        assertTrue(storeKt.contains("ORDER BY CASE WHEN id LIKE 'custom_%'"))
+        val saveModeBody = storeKt.substringAfter("private fun saveModeSync").substringBefore("fun acceptPresetUpdatesAsync")
+        assertTrue(saveModeBody.contains("upsertModePreservingOrderLocked"))
+        assertFalse(saveModeBody.contains("insertWithOnConflict(\"modes\""))
+        val upsertBody = storeKt.substringAfter("private fun upsertModePreservingOrderLocked").substringBefore("fun modePresetStates")
+        assertTrue(upsertBody.contains("db.update(\"modes\""))
+        assertFalse(upsertBody.contains("CONFLICT_REPLACE"))
+    }
+
+    @Test
+    fun modeCatalogCanonicalOrderAndBackupRoundtripRemainStable() {
+        val defaults = ModeCatalog.defaultModes()
+        assertEquals(25, defaults.size)
+        defaults.forEachIndexed { idx, mode ->
+            assertEquals(idx, ModeCatalog.defaultOrderFor(mode.id))
+        }
+        assertTrue(defaults.last().futureScoped)
+        assertEquals("group_study", defaults.last().id)
+
+        val encoded = LocalBackupCodec.encode(
+            LocalBackupCodec.ParsedBackup(
+                schema = 6,
+                exportedAt = 1_750_000_000_000L,
+                subjects = listOf("General", "Maths"),
+                youtubeItems = emptyList(),
+                tasks = emptyList(),
+                chapters = emptyList(),
+                exams = emptyList(),
+                plans = emptyList(),
+                rules = emptyList(),
+                browserCategories = emptyList(),
+                modes = defaults,
+                history = emptyList(),
+                achievements = emptyList(),
+                studyPreferences = null,
+                sessionTemplates = null,
+                parentConfig = null,
+                preferences = null
+            )
+        )
+        val decoded = LocalBackupCodec.parse(encoded)!!
+        assertEquals(23, decoded.modes.size)
+        assertEquals(listOf("General", "Maths"), decoded.subjects)
+    }
+
+    @Test
+    fun buildMetadataExposesIdentityAndDebugBuildTrace() {
+        assertEquals("com.stillfocus.app", BuildConfig.APPLICATION_ID)
+        assertEquals(4, BuildConfig.VERSION_CODE)
+        assertEquals("2.3.0", BuildConfig.VERSION_NAME)
+        if (BuildConfig.DEBUG) {
+            assertTrue(BuildConfig.BUILD_COMMIT.isNotBlank())
+            assertTrue(BuildConfig.BUILD_TIME_UTC.isNotBlank())
+        }
+    }
+}

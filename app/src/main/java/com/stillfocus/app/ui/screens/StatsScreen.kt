@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Spa
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -76,6 +77,7 @@ import com.stillfocus.app.StoreSnapshot
 import com.stillfocus.app.ui.components.BotanicalCard
 import com.stillfocus.app.ui.components.CalmHorizonArt
 import com.stillfocus.app.ui.components.GardenIllustration
+import com.stillfocus.app.ui.components.LivingGardenSanctuaryCard
 import com.stillfocus.app.ui.components.SanctuaryDividerListCard
 import com.stillfocus.app.ui.components.SanctuarySettingsRow
 import com.stillfocus.app.ui.components.localizedCompactMinutes
@@ -90,6 +92,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.TextStyle
 import java.util.Locale
@@ -112,10 +115,14 @@ fun StatsScreen(
     var showGoalDialog by remember { mutableStateOf(false) }
     var showHistoryDialog by remember { mutableStateOf(false) }
     var showClearHistoryConfirm by remember { mutableStateOf(false) }
+    var hideSubMinuteNoise by remember { mutableStateOf(true) }
 
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now(zone)
-    val focusSessions = remember(snap.history) { snap.history.filter { it.kind == "focus" } }
+    val allFocusSessions = remember(snap.history) { snap.history.filter { it.kind == "focus" } }
+    val focusSessions = remember(allFocusSessions) {
+        allFocusSessions.filter { it.actual > 0L }
+    }
 
     val activeDates = remember(focusSessions) {
         focusSessions
@@ -142,21 +149,47 @@ fun StatsScreen(
     val totalFocusMs = remember(focusSessions) { focusSessions.sumOf { it.actual } }
     val garden = remember(totalFocusMs) { gardenSummary(totalFocusMs) }
 
-    val chartDates = remember(daysInRange, today) {
-        val count = if (daysInRange == 30) 10 else 7
-        val step = if (daysInRange == 30) 3 else 1
-        (count - 1 downTo 0).map { idx -> today.minusDays((idx * step).toLong()) }
+    val todayBuckets = remember(focusSessions, today) {
+        val todaySessions = focusSessions.filter {
+            Instant.ofEpochMilli(it.start).atZone(zone).toLocalDate() == today
+        }
+        val bucketMs = LongArray(4)
+        for (s in todaySessions) {
+            val hr = Instant.ofEpochMilli(s.start).atZone(zone).hour
+            val idx = when (hr) {
+                in 0..11 -> 0 // Morning
+                in 12..16 -> 1 // Afternoon
+                in 17..20 -> 2 // Evening
+                else -> 3 // Night
+            }
+            bucketMs[idx] += s.actual
+        }
+        bucketMs.map { it / MINUTE_MS }
     }
-    val chartMinutes = remember(focusSessions, chartDates, daysInRange) {
-        val step = if (daysInRange == 30) 3 else 1
-        chartDates.map { bucketEnd ->
-            val bucketStart = bucketEnd.minusDays((step - 1).toLong())
-            focusSessions
-                .filter {
-                    val d = Instant.ofEpochMilli(it.start).atZone(zone).toLocalDate()
-                    !d.isBefore(bucketStart) && !d.isAfter(bucketEnd)
-                }
-                .sumOf { it.actual } / MINUTE_MS
+
+    val chartDates = remember(daysInRange, today) {
+        if (daysInRange == 1) {
+            listOf(today, today, today, today)
+        } else {
+            val count = if (daysInRange == 30) 10 else 7
+            val step = if (daysInRange == 30) 3 else 1
+            (count - 1 downTo 0).map { idx -> today.minusDays((idx * step).toLong()) }
+        }
+    }
+    val chartMinutes = remember(focusSessions, chartDates, daysInRange, todayBuckets) {
+        if (daysInRange == 1) {
+            todayBuckets
+        } else {
+            val step = if (daysInRange == 30) 3 else 1
+            chartDates.map { bucketEnd ->
+                val bucketStart = bucketEnd.minusDays((step - 1).toLong())
+                focusSessions
+                    .filter {
+                        val d = Instant.ofEpochMilli(it.start).atZone(zone).toLocalDate()
+                        !d.isBefore(bucketStart) && !d.isAfter(bucketEnd)
+                    }
+                    .sumOf { it.actual } / MINUTE_MS
+            }
         }
     }
     val chartMax = remember(chartMinutes) { chartMinutes.maxOrNull()?.coerceAtLeast(1L) ?: 1L }
@@ -313,11 +346,17 @@ fun StatsScreen(
                 if (chartMinutes.all { it == 0L }) {
                     CalmHorizonArt(height = 86.dp)
                     Text(
-                        text = stringResource(R.string.stats_chart_empty),
+                        text = stringResource(if (daysInRange == 1) R.string.stats_today_empty else R.string.stats_chart_empty),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
+                    val todayLabels = listOf(
+                        stringResource(R.string.stats_period_morning),
+                        stringResource(R.string.stats_period_afternoon),
+                        stringResource(R.string.stats_period_evening),
+                        stringResource(R.string.stats_period_night)
+                    )
                     val compactLabels = layoutSpec.compactDayLabels
                     Row(
                         modifier = Modifier.fillMaxWidth().height(168.dp),
@@ -326,11 +365,14 @@ fun StatsScreen(
                     ) {
                         chartMinutes.forEachIndexed { idx, mins ->
                             val date = chartDates[idx]
-                            val label = if (daysInRange == 30) "${date.dayOfMonth}"
-                            else date.dayOfWeek.getDisplayName(
-                                if (compactLabels) TextStyle.NARROW else TextStyle.SHORT,
-                                Locale.getDefault()
-                            ).let { if (compactLabels) it else it.take(3) }
+                            val label = when {
+                                daysInRange == 1 -> todayLabels[idx]
+                                daysInRange == 30 -> "${date.dayOfMonth}"
+                                else -> date.dayOfWeek.getDisplayName(
+                                    if (compactLabels) TextStyle.NARROW else TextStyle.SHORT,
+                                    Locale.getDefault()
+                                ).let { if (compactLabels) it else it.take(3) }
+                            }
                             val highlighted = selectedBarIndex == idx
                             Column(
                                 modifier = Modifier
@@ -338,7 +380,7 @@ fun StatsScreen(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .clickable { selectedBarIndex = if (highlighted) -1 else idx }
                                     .semantics(mergeDescendants = true) {
-                                        contentDescription = "$date: $mins"
+                                        contentDescription = "$label: $mins"
                                     },
                                 verticalArrangement = Arrangement.Bottom,
                                 horizontalAlignment = Alignment.CenterHorizontally
@@ -355,7 +397,7 @@ fun StatsScreen(
                                 Box(
                                     modifier = Modifier
                                         .height((6 + (104f * mins / chartMax)).dp)
-                                        .fillMaxWidth(0.72f)
+                                        .fillMaxWidth(if (daysInRange == 1) 0.56f else 0.72f)
                                         .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
                                         .background(
                                             if (highlighted) MaterialTheme.colorScheme.tertiary
@@ -373,14 +415,14 @@ fun StatsScreen(
                         }
                     }
                     if (selectedBarIndex in chartDates.indices) {
-                        val selDate = chartDates[selectedBarIndex]
                         val selMins = chartMinutes[selectedBarIndex].toInt()
+                        val bucketLabel = if (daysInRange == 1) todayLabels[selectedBarIndex] else chartDates[selectedBarIndex].toString()
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = extras.matchaSoft
                         ) {
                             Text(
-                                text = "$selDate · ${localizedCompactMinutes(selMins)}",
+                                text = "$bucketLabel · ${localizedCompactMinutes(selMins)}",
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -486,7 +528,7 @@ fun StatsScreen(
                         )
                     }
                 }
-                GardenIllustration(garden = garden, height = 116.dp)
+                GardenIllustration(garden = garden, height = 96.dp)
                 Text(
                     text = pluralStringResource(R.plurals.garden_meta_fmt, garden.leaves, garden.level, garden.leaves, garden.totalMinutes.toInt()),
                     style = MaterialTheme.typography.bodySmall,
@@ -517,6 +559,14 @@ fun StatsScreen(
                     Text(stringResource(R.string.stats_share_btn))
                 }
             }
+        }
+
+        // Personal Living Garden (every real completed session sprouted cleanly, never cloned pots)
+        item {
+            LivingGardenSanctuaryCard(
+                sessions = focusSessions,
+                garden = garden
+            )
         }
 
         // 28-Day Focus Heatmap
@@ -670,8 +720,13 @@ fun StatsScreen(
                         val label = remember(entry.pkg, apps) {
                             resolveDisplayAppName(pm, apps, entry.pkg)
                         }
-                        val iconBmp by produceState<Bitmap?>(initialValue = null, key1 = entry.pkg) {
-                            value = withContext(Dispatchers.IO) { AppIconCache.getBitmap(context, entry.pkg) }
+                        val iconBmp by produceState<Bitmap?>(
+                            initialValue = AppIconCache.getCachedBitmap(context, entry.pkg),
+                            key1 = entry.pkg
+                        ) {
+                            if (value == null) {
+                                value = AppIconCache.loadBitmap(context, entry.pkg)
+                            }
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -780,6 +835,9 @@ fun StatsScreen(
     }
 
     if (showHistoryDialog) {
+        val visibleHistory = remember(focusSessions, hideSubMinuteNoise) {
+            if (hideSubMinuteNoise) focusSessions.filter { it.actual >= MINUTE_MS } else focusSessions
+        }
         AlertDialog(
             onDismissRequest = { showHistoryDialog = false },
             title = { Text(stringResource(R.string.insights_history_dialog_title)) },
@@ -787,20 +845,44 @@ fun StatsScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 360.dp)
+                        .heightIn(max = 380.dp)
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (focusSessions.isEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { hideSubMinuteNoise = !hideSubMinuteNoise },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = hideSubMinuteNoise,
+                            onCheckedChange = { hideSubMinuteNoise = it }
+                        )
+                        Text(
+                            text = stringResource(R.string.stats_hide_short_canceled),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (visibleHistory.isEmpty()) {
                         Text(stringResource(R.string.insights_no_history), style = MaterialTheme.typography.bodyMedium)
                     } else {
-                        focusSessions.take(30).forEach { s ->
+                        visibleHistory.take(30).forEach { s ->
                             val d = Instant.ofEpochMilli(s.start).atZone(zone).toLocalDate()
                             val dispSubj = if (s.subject == "General") stringResource(R.string.subject_general) else s.subject
+                            val durationLabel = if (s.actual < MINUTE_MS) {
+                                stringResource(
+                                    R.string.duration_seconds_fmt,
+                                    (s.actual / 1000L).toInt().coerceAtLeast(0)
+                                )
+                            } else {
+                                localizedCompactMinutes((s.actual / MINUTE_MS).toInt())
+                            }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("$d · $dispSubj", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                                 Text(
-                                    text = localizedCompactMinutes((s.actual / MINUTE_MS).toInt()),
+                                    text = durationLabel,
                                     style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                                     fontWeight = FontWeight.SemiBold
                                 )

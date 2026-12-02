@@ -86,6 +86,7 @@ import com.stillfocus.app.ui.components.SanctuarySettingsRow
 import com.stillfocus.app.ui.components.localizedCompactMinutes
 import com.stillfocus.app.ui.theme.LocalFocusExtras
 import com.stillfocus.core.AppearanceMode
+import com.stillfocus.core.BlockingDiagnosticLog
 import com.stillfocus.core.ParentSensitiveAction
 import com.stillfocus.core.UserAgeContext
 import kotlinx.coroutines.Dispatchers
@@ -557,6 +558,38 @@ fun MoreScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant
                 )
+                if (BuildConfig.DEBUG) {
+                    Spacer(Modifier.height(6.dp))
+                    SelectionContainer {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = stringResource(R.string.more_build_info_title),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = cs.primary
+                            )
+                            Text(
+                                text = stringResource(
+                                    R.string.more_build_info_desc_fmt,
+                                    BuildConfig.APPLICATION_ID,
+                                    BuildConfig.VERSION_NAME,
+                                    BuildConfig.VERSION_CODE,
+                                    BuildConfig.BUILD_COMMIT,
+                                    BuildConfig.BUILD_TIME_UTC
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant
+                            )
+                            Text(
+                                text = stringResource(
+                                    R.string.more_build_diag_events_fmt,
+                                    BlockingDiagnosticLog.snapshot().size
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
                 SanctuarySettingsRow(
                     title = stringResource(R.string.more_help_faq_title),
                     leadingIcon = Icons.AutoMirrored.Filled.HelpOutline,

@@ -242,8 +242,13 @@ fun KidsModeScreen(
                 val canLaunch = info != null || resolvedMeta?.second == true
                 val limitMin = parentConfig.appLimitsMin[pkg] ?: 0
                 val usedMin = ((usageMap[pkg]?.ms ?: 0L) / 60_000L).toInt()
-                val iconBitmap by produceState<Bitmap?>(initialValue = null, pkg) {
-                    value = withContext(Dispatchers.IO) { AppIconCache.getBitmap(context, pkg) }
+                val iconBitmap by produceState<Bitmap?>(
+                    initialValue = AppIconCache.getCachedBitmap(context, pkg),
+                    pkg
+                ) {
+                    if (value == null) {
+                        value = AppIconCache.loadBitmap(context, pkg)
+                    }
                 }
                 val (tileBg, tileInk) = kidTilePalettes[idx % kidTilePalettes.size]
 

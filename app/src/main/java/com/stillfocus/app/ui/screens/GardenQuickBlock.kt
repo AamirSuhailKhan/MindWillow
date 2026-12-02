@@ -1,0 +1,362 @@
+package com.stillfocus.app.ui.screens
+
+import android.os.SystemClock
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.LockClock
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.stillfocus.app.InstalledAppInfo
+import com.stillfocus.app.R
+import com.stillfocus.app.Store
+import com.stillfocus.app.StoreSnapshot
+import com.stillfocus.app.bootCount
+import com.stillfocus.app.ui.components.AppIconBadge
+import com.stillfocus.app.ui.components.BotanicalCard
+import com.stillfocus.app.ui.components.localizedCompactMinutes
+import com.stillfocus.app.ui.theme.LocalFocusExtras
+import com.stillfocus.core.AppPickCategory
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun GardenQuickBlockSection(
+    store: Store,
+    snap: StoreSnapshot,
+    apps: List<InstalledAppInfo>,
+    resumeTick: Int,
+    onNotice: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    val extras = LocalFocusExtras.current
+
+    val activeTimed = snap.timedAppBlock
+    var selectedPkgs by remember(activeTimed?.packages) {
+        mutableStateOf(
+            when {
+                activeTimed != null && activeTimed.packages.isNotEmpty() -> activeTimed.packages
+                snap.focusBlockSelection.isNotEmpty() -> snap.focusBlockSelection
+                else -> emptySet()
+            }
+        )
+    }
+    // 0 = preset minutes, -1 = until stopped, -2 = custom minutes
+    var durationMode by rememberSaveable { mutableIntStateOf(15) }
+    var customMinText by rememberSaveable { mutableStateOf("45") }
+    var categoryIdx by rememberSaveable { mutableIntStateOf(0) }
+    var quickSearch by rememberSaveable { mutableStateOf("") }
+
+    val nowWall = remember(resumeTick, snap.revision) { System.currentTimeMillis() }
+    val nowElapsed = remember(resumeTick, snap.revision) { SystemClock.elapsedRealtime() }
+    val boot = remember { bootCount(context) }
+    val kidsLocked = remember(snap.parentConfig, resumeTick) { !store.canEditTimedBlocks() }
+
+    val quickFilteredApps = remember(apps, quickSearch, categoryIdx, selectedPkgs) {
+        apps.filter { app ->
+            val matchQuery = quickSearch.isBlank() ||
+                app.label.contains(quickSearch, ignoreCase = true) ||
+                app.pkg.contains(quickSearch, ignoreCase = true)
+            val matchCat = when (categoryIdx) {
+                1 -> app.appCategory == AppPickCategory.GAMES
+                2 -> app.appCategory == AppPickCategory.SOCIAL
+                3 -> app.appCategory == AppPickCategory.VIDEO
+                4 -> app.appCategory == AppPickCategory.STUDY_READ
+                else -> true
+            }
+            matchQuery && matchCat
+        }.sortedWith(
+            compareByDescending<InstalledAppInfo> { it.pkg in selectedPkgs }
+                .thenBy { it.label.lowercase() }
+        )
+    }
+
+    val chosenDurationMin: Int? = when {
+        durationMode == -1 -> null
+        durationMode == -2 -> (customMinText.trim().toIntOrNull() ?: 45).coerceIn(1, 720)
+        else -> durationMode
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Active enforcement status banner (strictly separated from saved inactive/always-on rules)
+        if (activeTimed != null && activeTimed.isActive(nowWall, nowElapsed, boot)) {
+            val remainingMs = activeTimed.remaining(nowWall, nowElapsed, boot)
+            val activeSummary = if (remainingMs == null) {
+                pluralStringResource(R.plurals.block_timed_until_off_fmt, activeTimed.packages.size, activeTimed.packages.size)
+            } else {
+                val minsLeft = ((remainingMs + 59_999L) / 60_000L).toInt().coerceAtLeast(1)
+                pluralStringResource(
+                    R.plurals.block_timed_active_fmt,
+                    activeTimed.packages.size,
+                    activeTimed.packages.size,
+                    localizedCompactMinutes(minsLeft)
+                )
+            }
+            BotanicalCard(containerColor = extras.peachTint) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(Icons.Default.LockClock, contentDescription = null, tint = extras.peachInk)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = stringResource(R.string.block_active_rules_title),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = extras.peachInk
+                        )
+                        Text(
+                            text = activeSummary,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = extras.peachInk
+                        )
+                    }
+                }
+                val blockedAppLabels = remember(activeTimed.packages, apps) {
+                    activeTimed.packages.map { pkg ->
+                        apps.firstOrNull { it.pkg == pkg }?.label ?: pkg.substringAfterLast('.')
+                    }
+                }
+                Text(
+                    text = blockedAppLabels.joinToString(", "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = extras.peachInk.copy(alpha = 0.88f)
+                )
+                OutlinedButton(
+                    onClick = {
+                        if (kidsLocked) {
+                            onNotice(context.getString(R.string.block_kids_edit_locked))
+                        } else {
+                            store.clearTimedAppBlockAsync { ok ->
+                                onNotice(
+                                    context.getString(
+                                        if (ok) R.string.block_stopped_notice else R.string.block_kids_edit_locked
+                                    )
+                                )
+                            }
+                        }
+                    },
+                    shape = RoundedCornerShape(24.dp),
+                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 46.dp)
+                ) {
+                    Text(stringResource(R.string.block_stop_timed_btn), color = extras.peachInk)
+                }
+            }
+        }
+
+        // 3-Step Quick Block Apps Builder
+        BotanicalCard {
+            Text(
+                text = stringResource(R.string.block_step1_title),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            OutlinedTextField(
+                value = quickSearch,
+                onValueChange = { quickSearch = it },
+                label = { Text(stringResource(R.string.block_search_hint)) },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+            val cats = listOf(
+                0 to stringResource(R.string.block_cat_all),
+                1 to stringResource(R.string.block_cat_games),
+                2 to stringResource(R.string.block_cat_social),
+                3 to stringResource(R.string.block_cat_video),
+                4 to stringResource(R.string.block_cat_study)
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                cats.forEach { (idx, label) ->
+                    FilterChip(
+                        selected = categoryIdx == idx,
+                        onClick = { categoryIdx = idx },
+                        label = { Text(label) }
+                    )
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                quickFilteredApps.take(12).forEach { app ->
+                    val checked = app.pkg in selectedPkgs
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (checked) extras.matchaSoft else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        border = BorderStroke(
+                            1.dp,
+                            if (checked) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                            else extras.hairlineBorder
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                selectedPkgs = if (checked) selectedPkgs - app.pkg else selectedPkgs + app.pkg
+                                store.setFocusBlockSelectionAsync(selectedPkgs)
+                            }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            AppIconBadge(pkg = app.pkg, size = 34.dp)
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = app.label,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Icon(
+                                imageVector = if (checked) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                                contentDescription = null,
+                                tint = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
+            Text(
+                text = stringResource(R.string.block_step2_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf(15, 25, 30, 50, 60, 120).forEach { mins ->
+                    FilterChip(
+                        selected = durationMode == mins,
+                        onClick = { durationMode = mins },
+                        label = { Text(localizedCompactMinutes(mins)) }
+                    )
+                }
+                FilterChip(
+                    selected = durationMode == -1,
+                    onClick = { durationMode = -1 },
+                    label = { Text(stringResource(R.string.block_until_stopped)) }
+                )
+                FilterChip(
+                    selected = durationMode == -2,
+                    onClick = { durationMode = -2 },
+                    label = { Text(stringResource(R.string.block_custom_min)) }
+                )
+            }
+            if (durationMode == -2) {
+                OutlinedTextField(
+                    value = customMinText,
+                    onValueChange = { raw -> customMinText = raw.filter { it.isDigit() }.take(3) },
+                    label = { Text(stringResource(R.string.block_custom_min_hint)) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            Text(
+                text = stringResource(R.string.block_step3_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+            val durLabel = chosenDurationMin?.let { localizedCompactMinutes(it) }
+                ?: stringResource(R.string.block_until_stopped)
+            val ctaText = when {
+                selectedPkgs.isEmpty() -> stringResource(R.string.block_activate_select_hint)
+                chosenDurationMin == null -> pluralStringResource(
+                    R.plurals.block_activate_until_fmt,
+                    selectedPkgs.size,
+                    selectedPkgs.size
+                )
+                else -> pluralStringResource(
+                    R.plurals.block_activate_fmt,
+                    selectedPkgs.size,
+                    selectedPkgs.size,
+                    durLabel
+                )
+            }
+            Button(
+                enabled = selectedPkgs.isNotEmpty() && !kidsLocked,
+                shape = RoundedCornerShape(28.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ),
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    val targetPkgs = selectedPkgs
+                    store.setTimedAppBlockAsync(targetPkgs, chosenDurationMin) { ok ->
+                        onNotice(
+                            if (ok) context.resources.getQuantityString(
+                                R.plurals.block_started_notice_fmt,
+                                targetPkgs.size,
+                                targetPkgs.size,
+                                durLabel
+                            ) else context.getString(R.string.block_kids_edit_locked)
+                        )
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 52.dp)
+            ) {
+                Icon(Icons.Default.Timer, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(ctaText, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}

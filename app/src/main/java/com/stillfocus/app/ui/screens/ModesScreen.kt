@@ -123,6 +123,7 @@ import com.stillfocus.app.ui.components.rememberAdaptiveLayoutSpec
 import com.stillfocus.app.ui.theme.LocalFocusExtras
 import com.stillfocus.app.ui.theme.modeCardTint
 import com.stillfocus.core.AllowlistValidationReport
+import com.stillfocus.core.LivingPlantGrowth
 import com.stillfocus.core.MINUTE_MS
 import com.stillfocus.core.ModeCatalog
 import com.stillfocus.core.ModeCategory
@@ -237,6 +238,7 @@ fun ModesScreen(
 
     val filtered = remember(snap.modes, query, selectedCategory) {
         snap.modes.filter { mode ->
+            if (mode.futureScoped) return@filter false
             val displayName = LocaleHelper.localizedModeName(context, mode)
             val matchQuery = query.isBlank() ||
                 mode.name.contains(query, ignoreCase = true) ||
@@ -249,6 +251,7 @@ fun ModesScreen(
             matchQuery && matchCat
         }
     }
+    val futureModes = remember(snap.modes) { snap.modes.filter { it.futureScoped } }
 
     val activeState = snap.activeMode
     val activeModeObj = activeState?.let { st ->
@@ -378,8 +381,9 @@ fun ModesScreen(
                     }
                     (ms / 1000L).coerceAtLeast(0L)
                 }
+                val resolvedLabel = LocaleHelper.resolveActiveLabel(context, activeState, activeModeObj)
                 val bannerTitle = when {
-                    activeModeObj != null -> localizedModeName(activeModeObj)
+                    resolvedLabel != null -> resolvedLabel
                     activeState.clock.stopwatchMode -> "${stringResource(R.string.focus_stopwatch_title)} \u00B7 ${activeState.subject}"
                     else -> activeState.subject.ifBlank { stringResource(R.string.focus_session_label_default) }
                 }
@@ -720,9 +724,10 @@ fun ModesScreen(
                                         color = tFg.copy(alpha = 0.85f),
                                         maxLines = 1
                                     )
-                                    if (tpl.intention.isNotBlank()) {
+                                    val cleanTplIntention = LivingPlantGrowth.stripPlantTag(tpl.intention)
+                                    if (cleanTplIntention.isNotBlank()) {
                                         Text(
-                                            text = tpl.intention,
+                                            text = cleanTplIntention,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = tFg.copy(alpha = 0.78f),
                                             maxLines = 2,
@@ -853,6 +858,44 @@ fun ModesScreen(
                     },
                     onToggleFavorite = { store.toggleModeFavoriteAsync(mode.id) }
                 )
+            }
+            if (futureModes.isNotEmpty() && query.isBlank() && selectedCategory == "ALL") {
+                item {
+                    BotanicalCard(containerColor = MaterialTheme.colorScheme.surfaceVariant) {
+                        Text(
+                            text = stringResource(R.string.modes_future_section_title),
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            text = stringResource(R.string.modes_future_group_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        futureModes.forEach { future ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { showFutureDialog = true }
+                                    .padding(vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = localizedModeName(future),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+                                    Text(
+                                        text = stringResource(R.string.modes_tag_future),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 

@@ -13,6 +13,7 @@
     <string name="overlay_open_parent_area">Ask parent / unlock</string>
     <string name="overlay_remaining_fmt">%1$d min remaining</string>
     <string name="reason_focus">Focus boundary active</string>
+    <string name="reason_timed_app_block">Timed app block active</string>
     <string name="reason_schedule">Scheduled focus active</string>
     <string name="reason_daily_limit">Daily usage limit reached</string>
     <string name="reason_launch_limit">Daily open limit reached</string>
@@ -805,6 +806,7 @@
 
     <!-- FocusUp V2.4 Sanctuary 2.0, Shield Archetypes, Study Library & Kids -->
     <string name="overlay_badge_focus">Focus Shield</string>
+    <string name="overlay_badge_timed_block">Timed App Block</string>
     <string name="overlay_badge_strict">Strict Commitment</string>
     <string name="overlay_badge_daily_limit">Daily Time Limit</string>
     <string name="overlay_badge_launch_limit">Opening Limit</string>
@@ -819,6 +821,7 @@
     <string name="overlay_guidance_unknown_site">Scroll up in the browser to reveal the address bar, or return home to open an approved link.</string>
     <string name="overlay_guidance_yt_study">YouTube Study allows only channels, playlists, or videos you saved in your Study Library.</string>
     <string name="overlay_guidance_kids">Only caregiver-approved apps stay open during Kids Mode, School Time, or Bedtime.</string>
+    <string name="overlay_guidance_timed_block">This manual timer stays locked on this app until its countdown finishes or you turn off the rule inside FocusUp.</string>
     <string name="overlay_guidance_default">Return to your workspace or open Focus settings to review your active shield rules.</string>
 
     <string name="modes_recommended_title">Suggested for right now</string>
@@ -926,4 +929,63 @@
     <string name="more_back">Back</string>
     <string name="pref_privacy_note_offline">Your focus history stays strictly on your device. This ad-free child-core build works offline without ads or billing tracking.</string>
     <string name="overlay_compact_blocked">Blocked by Focus Shield</string>
+    <string name="stats_period_morning">Morning</string>
+    <string name="stats_period_afternoon">Afternoon</string>
+    <string name="stats_period_evening">Evening</string>
+    <string name="stats_period_night">Night</string>
+    <string name="stats_today_empty">No completed focus minutes recorded earlier today yet.</string>
+    <string name="duration_seconds_fmt">%1$ds</string>
+    <string name="stats_hide_short_canceled">Hide canceled sessions under 1 min</string>
+    <string name="modes_future_section_title">Upcoming study collaboration</string>
+    <string name="modes_future_group_desc">Shared Group Study rooms are planned for a future update and stay separate from your 24 local modes.</string>
+    <string name="block_step1_title">1. Choose apps to block</string>
+    <string name="block_step2_title">2. Choose block duration</string>
+    <string name="block_step3_title">3. Protect now</string>
+    <string name="block_until_stopped">Until turned off</string>
+    <string name="block_custom_min">Custom</string>
+    <string name="block_custom_min_hint">Minutes (1–720)</string>
+    <plurals name="block_activate_fmt">
+        <item quantity="one">Block %1$d app for %2$s</item>
+        <item quantity="other">Block %1$d apps for %2$s</item>
+    </plurals>
+    <plurals name="block_activate_until_fmt">
+        <item quantity="one">Block %1$d app until turned off</item>
+        <item quantity="other">Block %1$d apps until turned off</item>
+    </plurals>
+    <string name="block_activate_select_hint">Pick one or more apps above to start an immediate timed block</string>
+    <string name="block_active_rules_title">Active enforcement now</string>
+    <string name="block_saved_rules_title">Saved always-on focus rules</string>
+    <plurals name="block_timed_active_fmt">
+        <item quantity="one">Timed Block active · %1$d app · %2$s left</item>
+        <item quantity="other">Timed Block active · %1$d apps · %2$s left</item>
+    </plurals>
+    <plurals name="block_timed_until_off_fmt">
+        <item quantity="one">Manual Block active · %1$d app · Until turned off</item>
+        <item quantity="other">Manual Block active · %1$d apps · Until turned off</item>
+    </plurals>
+    <string name="block_stop_timed_btn">Stop Timed Block</string>
+    <plurals name="block_started_notice_fmt">
+        <item quantity="one">Blocked %1$d app (%2$s)</item>
+        <item quantity="other">Blocked %1$d apps (%2$s)</item>
+    </plurals>
+    <string name="block_stopped_notice">Timed app block stopped</string>
+    <string name="block_kids_edit_locked">Kids Mode is locked. Unlock in Kids settings to change block rules.</string>
+    <string name="block_cat_all">All</string>
+    <string name="block_cat_games">Games</string>
+    <string name="block_cat_social">Social</string>
+    <string name="block_cat_video">Video</string>
+    <string name="block_cat_study">Study</string>
+    <string name="more_build_info_title">Developer Build Info (Debug)</string>
+    <string name="more_build_info_desc_fmt">Package: %1$s · v%2$s (%3$d) · Schema v9\nCommit: %4$s · Built: %5$s</string>
+    <string name="more_build_diag_events_fmt">Buffered blocking transitions in RAM: %1$d</string>
+    <string name="garden_living_title">My Living Garden</string>
+    <string name="garden_living_empty">Complete a focus session to sprout your first living plant in the garden.</string>
+    <string name="garden_plant_species_label">Plant companion</string>
+    <string name="garden_growth_stage_fmt">Stage: %1$s · %2$d%% grown</string>
+    <string name="plant_stage_seed">Seedling</string>
+    <string name="plant_stage_sprout">Sprouting</string>
+    <string name="plant_stage_leafy">Growing leaves</string>
+    <string name="plant_stage_budding">Budding</string>
+    <string name="plant_stage_flourish">Flourishing</string>
+    <string name="plant_stage_bloom">Full bloom</string>
 </resources>

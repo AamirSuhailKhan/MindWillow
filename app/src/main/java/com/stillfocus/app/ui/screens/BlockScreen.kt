@@ -155,8 +155,7 @@ fun BlockScreen(
         val activeModeConfig = activeModeState?.takeIf { !isBreak }?.let { am ->
             snap.modes.firstOrNull { it.id == am.modeId }
         }
-        val activeLabel = when {
-            activeModeConfig != null -> LocaleHelper.localizedModeName(context, activeModeConfig)
+        val activeLabel = LocaleHelper.resolveActiveLabel(context, activeModeState, activeModeConfig) ?: when {
             activeModeState != null && !isBreak -> activeModeState.subject.ifBlank {
                 context.getString(R.string.focus_session_label_default)
             }
@@ -182,7 +181,8 @@ fun BlockScreen(
             activeScheduledModes = activeSchedModes,
             shieldSchedules = shieldSchedules,
             scheduledModeCandidates = scheduledCandidates,
-            kidsPolicy = snap.parentConfig.toKidsPolicyConfig()
+            kidsPolicy = snap.parentConfig.toKidsPolicyConfig(),
+            timedBlockedApps = snap.timedAppBlock?.packages?.size ?: 0
         )
     }
 
@@ -724,9 +724,26 @@ fun BlockScreen(
                 )
             }
         } else {
-            // Signature Grouped Protection Overview Card
+            // 3-Step Intuitive Timed App Blocking Workflow (active rules kept strictly separate from saved inactive rules)
             item {
-                SanctuaryDividerListCard {
+                GardenQuickBlockSection(
+                    store = store,
+                    snap = snap,
+                    apps = apps,
+                    resumeTick = resumeTick,
+                    onNotice = onNotice
+                )
+            }
+
+            // Saved Always-On Focus Rules & Limits Overview
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = stringResource(R.string.block_saved_rules_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    SanctuaryDividerListCard {
                     SanctuarySettingsRow(
                         title = stringResource(R.string.shield_row_blocked_apps),
                         valueOrSubtitle = pluralStringResource(R.plurals.shield_apps_count_fmt, blockedCount, blockedCount),
@@ -755,6 +772,7 @@ fun BlockScreen(
                         showDividerAfter = false,
                         onClick = { showSchedulesDialog = true }
                     )
+                }
                 }
             }
 

@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -51,10 +53,12 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,6 +69,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -106,18 +111,34 @@ fun PlanScreen(
     var showAddTaskDialog by remember { mutableStateOf(false) }
     var planSection by remember { mutableIntStateOf(0) } // 0=Today, 1=Subjects & Schedules, 2=Chapters & Timetable
 
+    var pendingAddedSubject by remember { mutableStateOf<String?>(null) }
     var taskInput by remember { mutableStateOf("") }
-    var taskSubject by remember(snap.subjects) { mutableStateOf(snap.subjects.firstOrNull() ?: "General") }
+    var taskSubject by rememberSaveable { mutableStateOf(snap.subjects.firstOrNull() ?: "General") }
     var taskPriority by remember { mutableIntStateOf(1) }
 
     var chapterTitle by remember { mutableStateOf("") }
-    var chapterSubject by remember(snap.subjects) { mutableStateOf(snap.subjects.firstOrNull() ?: "General") }
+    var chapterSubject by rememberSaveable { mutableStateOf(snap.subjects.firstOrNull() ?: "General") }
     var chapterTargetMin by remember { mutableIntStateOf(45) }
     var generatedTimetable by remember { mutableStateOf<List<TimetableBlock>>(emptyList()) }
 
     var subjectInput by remember { mutableStateOf("") }
     var examTitle by remember { mutableStateOf("") }
-    var examSubject by remember(snap.subjects) { mutableStateOf(snap.subjects.firstOrNull() ?: "General") }
+    var examSubject by rememberSaveable { mutableStateOf(snap.subjects.firstOrNull() ?: "General") }
+
+    LaunchedEffect(snap.subjects) {
+        val pending = pendingAddedSubject
+        if (pending != null && snap.subjects.contains(pending)) {
+            taskSubject = pending
+            chapterSubject = pending
+            examSubject = pending
+            pendingAddedSubject = null
+        } else {
+            val fallback = snap.subjects.firstOrNull() ?: "General"
+            if (taskSubject != pending && taskSubject !in snap.subjects) taskSubject = fallback
+            if (chapterSubject != pending && chapterSubject !in snap.subjects) chapterSubject = fallback
+            if (examSubject != pending && examSubject !in snap.subjects) examSubject = fallback
+        }
+    }
     var selectedExamDate by remember { mutableStateOf<LocalDate?>(null) }
     var showDatePicker by remember { mutableStateOf(false) }
 
@@ -485,6 +506,20 @@ fun PlanScreen(
                                 onValueChange = { subjectInput = it },
                                 label = { Text(stringResource(R.string.plan_new_subject)) },
                                 singleLine = true,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                keyboardActions = KeyboardActions(
+                                    onDone = {
+                                        val clean = subjectInput.trim().take(60)
+                                        if (clean.isNotBlank()) {
+                                            pendingAddedSubject = clean
+                                            taskSubject = clean
+                                            chapterSubject = clean
+                                            examSubject = clean
+                                            store.addSubject(clean)
+                                            subjectInput = ""
+                                        }
+                                    }
+                                ),
                                 shape = RoundedCornerShape(16.dp),
                                 modifier = Modifier.weight(1f)
                             )
@@ -492,8 +527,15 @@ fun PlanScreen(
                                 enabled = subjectInput.isNotBlank(),
                                 shape = RoundedCornerShape(20.dp),
                                 onClick = {
-                                    store.addSubject(subjectInput)
-                                    subjectInput = ""
+                                    val clean = subjectInput.trim().take(60)
+                                    if (clean.isNotBlank()) {
+                                        pendingAddedSubject = clean
+                                        taskSubject = clean
+                                        chapterSubject = clean
+                                        examSubject = clean
+                                        store.addSubject(clean)
+                                        subjectInput = ""
+                                    }
                                 }
                             ) {
                                 Text(stringResource(R.string.plan_add_subject))

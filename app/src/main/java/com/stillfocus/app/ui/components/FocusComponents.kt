@@ -969,8 +969,14 @@ fun AppIconBadge(
     val context = LocalContext.current
     val density = LocalDensity.current
     val sizePx = remember(size, density.density) { with(density) { size.roundToPx() } }
-    val bmp by produceState<Bitmap?>(initialValue = null, pkg, sizePx) {
-        value = withContext(Dispatchers.IO) { AppIconCache.getBitmap(context, pkg, sizePx) }
+    val bmp by produceState<Bitmap?>(
+        initialValue = AppIconCache.getCachedBitmap(context, pkg, sizePx),
+        pkg,
+        sizePx
+    ) {
+        if (value == null) {
+            value = AppIconCache.loadBitmap(context, pkg, sizePx)
+        }
     }
     Box(
         modifier = modifier

@@ -1,0 +1,502 @@
+package com.stillfocus.app.ui.components
+
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.stillfocus.app.R
+import com.stillfocus.app.Session
+import com.stillfocus.app.ui.theme.LocalFocusExtras
+import com.stillfocus.core.GardenSummary
+import com.stillfocus.core.LivingPlantGrowth
+import com.stillfocus.core.MINUTE_MS
+import com.stillfocus.core.PlantSpecies
+import java.time.Instant
+import java.time.ZoneId
+import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+@Composable
+fun plantSpeciesLabel(species: PlantSpecies): String {
+    val lang = Locale.getDefault().language
+    return if (lang == "hi") species.displayNameHi else species.displayNameEn
+}
+
+@Composable
+fun plantStageLabel(stageIndex: Int): String = when (stageIndex) {
+    0 -> stringResource(R.string.plant_stage_seed)
+    1 -> stringResource(R.string.plant_stage_sprout)
+    2 -> stringResource(R.string.plant_stage_leafy)
+    3 -> stringResource(R.string.plant_stage_budding)
+    4 -> stringResource(R.string.plant_stage_flourish)
+    else -> stringResource(R.string.plant_stage_bloom)
+}
+
+/**
+ * Distinct live-growing botanical artwork across 8 plant species.
+ * Driven strictly by persisted growth fraction (0f..1f) rather than fake animation loops.
+ */
+@Composable
+fun PlantSpeciesArtwork(
+    species: PlantSpecies,
+    growth: Float,
+    reduceMotion: Boolean,
+    modifier: Modifier = Modifier,
+    size: Dp = 120.dp
+) {
+    val targetGrowth = growth.coerceIn(0f, 1f)
+    val smoothGrowth by animateFloatAsState(
+        targetValue = targetGrowth,
+        animationSpec = tween(durationMillis = if (reduceMotion) 0 else 450, easing = FastOutSlowInEasing),
+        label = "plantGrowth"
+    )
+    val swayTransition = rememberInfiniteTransition(label = "leafSway")
+    val swayDeg by if (!reduceMotion && smoothGrowth > 0.05f) {
+        swayTransition.animateFloat(
+            initialValue = -1.8f,
+            targetValue = 1.8f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2800, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "sway"
+        )
+    } else {
+        remember { mutableFloatStateOf(0f) }
+    }
+
+    val extras = LocalFocusExtras.current
+    val dark = extras.isDark
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val cx = w * 0.5f
+        val groundY = h * 0.86f
+        val haloColor = if (dark) Color(0xFF234736) else Color(0xFFE7F0E0)
+        drawCircle(color = haloColor, radius = minOf(w, h) * 0.44f, center = Offset(cx, h * 0.50f))
+        drawSoilBed(cx, groundY, w * 0.34f, h * 0.08f, dark)
+        rotate(degrees = swayDeg, pivot = Offset(cx, groundY)) {
+            drawSpeciesSpecimen(
+                species = species,
+                cx = cx,
+                groundY = groundY,
+                maxHeight = h * 0.66f,
+                spreadW = w * 0.44f,
+                growth = smoothGrowth,
+                dark = dark
+            )
+        }
+    }
+}
+
+private fun DrawScope.drawSoilBed(cx: Float, groundY: Float, radiusX: Float, heightY: Float, dark: Boolean) {
+    val soilBack = if (dark) Color(0xFF3E3027) else Color(0xFF8A6B56)
+    val soilFront = if (dark) Color(0xFF534034) else Color(0xFF6D4F3D)
+    drawOval(
+        color = soilBack,
+        topLeft = Offset(cx - radiusX, groundY - heightY * 0.55f),
+        size = Size(radiusX * 2f, heightY * 1.15f)
+    )
+    drawOval(
+        color = soilFront,
+        topLeft = Offset(cx - radiusX * 0.88f, groundY - heightY * 0.25f),
+        size = Size(radiusX * 1.76f, heightY * 0.85f)
+    )
+}
+
+private fun DrawScope.drawSpeciesSpecimen(
+    species: PlantSpecies,
+    cx: Float,
+    groundY: Float,
+    maxHeight: Float,
+    spreadW: Float,
+    growth: Float,
+    dark: Boolean
+) {
+    val stemColor = when (species) {
+        PlantSpecies.BONSAI -> if (dark) Color(0xFF9C7B63) else Color(0xFF5C4232)
+        PlantSpecies.LAVENDER -> if (dark) Color(0xFF79AE92) else Color(0xFF4F755F)
+        PlantSpecies.SUCCULENT -> if (dark) Color(0xFF74B89B) else Color(0xFF3E7B62)
+        else -> if (dark) Color(0xFF7EC297) else Color(0xFF285942)
+    }
+    val leafColor = when (species) {
+        PlantSpecies.FERN -> if (dark) Color(0xFF66B383) else Color(0xFF2F6B4B)
+        PlantSpecies.SUCCULENT -> if (dark) Color(0xFF76BEA0) else Color(0xFF4E8C72)
+        PlantSpecies.BONSAI -> if (dark) Color(0xFF6EB487) else Color(0xFF2D6044)
+        PlantSpecies.CHERRY_BLOSSOM -> if (dark) Color(0xFF83B995) else Color(0xFF477256)
+        else -> if (dark) Color(0xFF77B98E) else Color(0xFF3B6F52)
+    }
+
+    if (growth <= 0.03f) {
+        val seedColor = if (dark) Color(0xFFD9AE7E) else Color(0xFF946435)
+        drawOval(
+            color = seedColor,
+            topLeft = Offset(cx - spreadW * 0.11f, groundY - maxHeight * 0.08f),
+            size = Size(spreadW * 0.22f, maxHeight * 0.09f)
+        )
+        return
+    }
+
+    val sproutT = (growth / 0.25f).coerceIn(0f, 1f)
+    val leafT = ((growth - 0.18f) / 0.45f).coerceIn(0f, 1f)
+    val bloomT = ((growth - 0.58f) / 0.42f).coerceIn(0f, 1f)
+
+    if (species == PlantSpecies.SUCCULENT) {
+        val count = if (leafT < 0.35f) 3 else 7
+        val scale = 0.35f + 0.65f * growth
+        val baseY = groundY - maxHeight * 0.06f
+        for (i in 0 until count) {
+            val angle = -70f + (140f * i / (count - 1).coerceAtLeast(1))
+            val rad = angle * (PI / 180.0).toFloat()
+            val len = maxHeight * 0.48f * scale * (1f - kotlin.math.abs(angle) / 145f)
+            val tipX = cx + sin(rad) * len * 0.95f
+            val tipY = baseY - cos(rad) * len
+            val leaf = Path().apply {
+                moveTo(cx, baseY)
+                quadraticTo(cx + sin(rad) * len * 0.4f - 8f, baseY - cos(rad) * len * 0.65f, tipX, tipY)
+                quadraticTo(cx + sin(rad) * len * 0.6f + 8f, baseY - cos(rad) * len * 0.45f, cx, baseY)
+                close()
+            }
+            drawPath(leaf, color = if (i % 2 == 0) leafColor else leafColor.copy(alpha = 0.85f))
+            if (bloomT > 0.2f) {
+                drawCircle(
+                    color = if (dark) Color(0xFFF0AAB8) else Color(0xFFC97387),
+                    radius = (spreadW * 0.055f) * bloomT,
+                    center = Offset(tipX, tipY)
+                )
+            }
+        }
+        return
+    }
+
+    val stemHeight = maxHeight * (0.18f + 0.72f * growth)
+    val topY = groundY - stemHeight
+    val stemStroke = (spreadW * 0.07f).coerceIn(2.5f, 9f)
+    val stemPath = Path().apply {
+        moveTo(cx, groundY)
+        if (species == PlantSpecies.BONSAI) {
+            cubicTo(cx - spreadW * 0.24f, groundY - stemHeight * 0.35f, cx + spreadW * 0.26f, groundY - stemHeight * 0.68f, cx - spreadW * 0.05f, topY)
+        } else {
+            quadraticTo(cx - spreadW * 0.06f, groundY - stemHeight * 0.55f, cx, topY)
+        }
+    }
+    drawPath(stemPath, color = stemColor, style = Stroke(width = stemStroke, cap = StrokeCap.Round))
+
+    // Cotyledon early sprout leaves
+    val cotSize = spreadW * 0.20f * sproutT
+    drawOval(color = leafColor, topLeft = Offset(cx - cotSize * 1.1f, groundY - stemHeight * 0.30f - cotSize * 0.4f), size = Size(cotSize, cotSize * 0.55f))
+    drawOval(color = leafColor, topLeft = Offset(cx + cotSize * 0.1f, groundY - stemHeight * 0.34f - cotSize * 0.4f), size = Size(cotSize, cotSize * 0.55f))
+
+    if (leafT > 0f) {
+        val midY = groundY - stemHeight * 0.58f
+        val leafSpan = spreadW * 0.46f * leafT
+        when (species) {
+            PlantSpecies.FERN -> {
+                for (tier in 1..4) {
+                    val y = groundY - stemHeight * (0.22f + tier * 0.15f)
+                    val span = leafSpan * (1.15f - tier * 0.18f)
+                    drawLine(leafColor, Offset(cx, y), Offset(cx - span, y - span * 0.35f), strokeWidth = stemStroke * 0.7f, cap = StrokeCap.Round)
+                    drawLine(leafColor, Offset(cx, y), Offset(cx + span, y - span * 0.35f), strokeWidth = stemStroke * 0.7f, cap = StrokeCap.Round)
+                    drawCircle(leafColor, radius = stemStroke * 0.9f, center = Offset(cx - span * 0.6f, y - span * 0.2f))
+                    drawCircle(leafColor, radius = stemStroke * 0.9f, center = Offset(cx + span * 0.6f, y - span * 0.2f))
+                }
+            }
+            PlantSpecies.BONSAI -> {
+                drawOval(color = leafColor, topLeft = Offset(cx - spreadW * 0.42f, topY + stemHeight * 0.15f), size = Size(spreadW * 0.42f * leafT, maxHeight * 0.16f))
+                drawOval(color = leafColor, topLeft = Offset(cx + spreadW * 0.02f, topY + stemHeight * 0.30f), size = Size(spreadW * 0.40f * leafT, maxHeight * 0.14f))
+            }
+            else -> {
+                val leftLeaf = Path().apply {
+                    moveTo(cx, midY)
+                    quadraticTo(cx - leafSpan, midY - leafSpan * 0.65f, cx - leafSpan * 0.85f, midY - leafSpan * 0.12f)
+                    quadraticTo(cx - leafSpan * 0.35f, midY + leafSpan * 0.12f, cx, midY)
+                    close()
+                }
+                val rightLeaf = Path().apply {
+                    moveTo(cx, midY - stemHeight * 0.08f)
+                    quadraticTo(cx + leafSpan, midY - leafSpan * 0.7f, cx + leafSpan * 0.88f, midY - leafSpan * 0.15f)
+                    quadraticTo(cx + leafSpan * 0.38f, midY + leafSpan * 0.08f, cx, midY - stemHeight * 0.08f)
+                    close()
+                }
+                drawPath(leftLeaf, leafColor)
+                drawPath(rightLeaf, leafColor)
+            }
+        }
+    }
+
+    if (bloomT > 0.02f) {
+        when (species) {
+            PlantSpecies.SUNFLOWER -> {
+                val r = spreadW * 0.26f * bloomT
+                val petalColor = if (dark) Color(0xFFF3C65F) else Color(0xFFE7A935)
+                for (i in 0 until 12) {
+                    val ang = i * 30f * (PI / 180.0).toFloat()
+                    drawCircle(petalColor, radius = r * 0.44f, center = Offset(cx + cos(ang) * r * 0.82f, topY + sin(ang) * r * 0.82f))
+                }
+                drawCircle(if (dark) Color(0xFF5D3B23) else Color(0xFF4D2E1A), radius = r * 0.56f, center = Offset(cx, topY))
+            }
+            PlantSpecies.DAISY -> {
+                val r = spreadW * 0.24f * bloomT
+                val petalColor = if (dark) Color(0xFFF4F3EE) else Color(0xFFFFFFFF)
+                for (i in 0 until 10) {
+                    val ang = i * 36f * (PI / 180.0).toFloat()
+                    drawCircle(petalColor, radius = r * 0.42f, center = Offset(cx + cos(ang) * r * 0.78f, topY + sin(ang) * r * 0.78f))
+                }
+                drawCircle(Color(0xFFE3AF3C), radius = r * 0.44f, center = Offset(cx, topY))
+            }
+            PlantSpecies.LAVENDER -> {
+                val spikeColor = if (dark) Color(0xFFAC95DB) else Color(0xFF7B5EA7)
+                for (tier in 0..4) {
+                    val y = topY + tier * (maxHeight * 0.065f)
+                    val dx = spreadW * 0.075f * bloomT
+                    drawCircle(spikeColor, radius = dx, center = Offset(cx - dx, y))
+                    drawCircle(spikeColor, radius = dx, center = Offset(cx + dx, y))
+                }
+                drawCircle(spikeColor, radius = spreadW * 0.08f * bloomT, center = Offset(cx, topY - maxHeight * 0.03f))
+            }
+            PlantSpecies.TULIP -> {
+                val rw = spreadW * 0.22f * bloomT
+                val rh = maxHeight * 0.20f * bloomT
+                val cup = Path().apply {
+                    moveTo(cx - rw, topY - rh * 0.2f)
+                    quadraticTo(cx - rw * 0.8f, topY + rh * 0.65f, cx, topY + rh * 0.62f)
+                    quadraticTo(cx + rw * 0.8f, topY + rh * 0.65f, cx + rw, topY - rh * 0.2f)
+                    lineTo(cx + rw * 0.35f, topY + rh * 0.05f)
+                    lineTo(cx, topY - rh * 0.35f)
+                    lineTo(cx - rw * 0.35f, topY + rh * 0.05f)
+                    close()
+                }
+                drawPath(cup, if (dark) Color(0xFFEA8D74) else Color(0xFFD16047))
+            }
+            PlantSpecies.FERN -> {
+                drawCircle(leafColor, radius = spreadW * 0.14f * bloomT, center = Offset(cx, topY))
+            }
+            PlantSpecies.BONSAI -> {
+                val crownW = spreadW * 0.58f * bloomT
+                drawOval(color = leafColor, topLeft = Offset(cx - crownW * 0.55f, topY - maxHeight * 0.12f), size = Size(crownW, maxHeight * 0.20f))
+            }
+            PlantSpecies.CHERRY_BLOSSOM -> {
+                val blossom = if (dark) Color(0xFFF6B4C4) else Color(0xFFE78EA5)
+                val r = spreadW * 0.26f * bloomT
+                val centers = listOf(Offset(cx, topY), Offset(cx - r * 0.7f, topY + r * 0.3f), Offset(cx + r * 0.75f, topY + r * 0.25f))
+                for (c in centers) {
+                    for (p in 0 until 5) {
+                        val a = p * 72f * (PI / 180.0).toFloat()
+                        drawCircle(blossom, radius = r * 0.26f, center = Offset(c.x + cos(a) * r * 0.30f, c.y + sin(a) * r * 0.30f))
+                    }
+                    drawCircle(Color(0xFFF3D27A), radius = r * 0.14f, center = c)
+                }
+            }
+            PlantSpecies.SUCCULENT -> Unit
+        }
+    }
+}
+
+/**
+ * Scenic Living Garden Sanctuary showing every real earned plant from completed focus sessions.
+ * No synthetic plants are fabricated: an empty garden shows quiet prepared beds.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun LivingGardenSanctuaryCard(
+    sessions: List<Session>,
+    garden: GardenSummary,
+    modifier: Modifier = Modifier
+) {
+    val extras = LocalFocusExtras.current
+    val dark = extras.isDark
+    val completedPlants = remember(sessions) {
+        sessions.filter { it.kind == "focus" && it.actual >= MINUTE_MS }
+            .sortedByDescending { it.start }
+            .take(18)
+            .map { s ->
+                val sp = LivingPlantGrowth.speciesForSession(s.id, s.subject, s.intention)
+                Triple(s, sp, ((s.actual.toFloat() / (25f * MINUTE_MS)).coerceIn(0.45f, 1.0f)))
+            }
+    }
+    var selectedIdx by remember(completedPlants.size) { mutableIntStateOf(0) }
+    val zone = ZoneId.systemDefault()
+
+    BotanicalCard(modifier = modifier) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(stringResource(R.string.garden_living_title), style = MaterialTheme.typography.titleLarge)
+            Surface(shape = RoundedCornerShape(14.dp), color = extras.matchaSoft) {
+                Text(
+                    text = "${completedPlants.size}",
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            }
+        }
+
+        // Layered living sanctuary landscape canvas (no grid of terracotta pots)
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(172.dp)
+        ) {
+            val w = size.width
+            val h = size.height
+            drawRoundRect(
+                color = if (dark) Color(0xFF15251D) else Color(0xFFF0F5EA),
+                cornerRadius = CornerRadius(24f, 24f)
+            )
+            // Warm sanctuary sun/moon
+            drawCircle(
+                color = if (dark) Color(0xFF394E3E) else Color(0xFFF5DEAC),
+                radius = h * 0.16f,
+                center = Offset(w * 0.80f, h * 0.25f)
+            )
+            // Far sage hill
+            val farHill = Path().apply {
+                moveTo(0f, h)
+                lineTo(0f, h * 0.62f)
+                quadraticTo(w * 0.32f, h * 0.36f, w * 0.68f, h * 0.58f)
+                quadraticTo(w * 0.86f, h * 0.66f, w, h * 0.50f)
+                lineTo(w, h)
+                close()
+            }
+            drawPath(farHill, if (dark) Color(0xFF1E372A) else Color(0xFFD5E6CC))
+
+            // Near meadow bed
+            val nearHill = Path().apply {
+                moveTo(0f, h)
+                lineTo(0f, h * 0.74f)
+                quadraticTo(w * 0.45f, h * 0.60f, w, h * 0.72f)
+                lineTo(w, h)
+                close()
+            }
+            drawPath(nearHill, if (dark) Color(0xFF284737) else Color(0xFFBDD8B4))
+
+            // Winding limestone garden path
+            val gardenPath = Path().apply {
+                moveTo(w * 0.42f, h)
+                quadraticTo(w * 0.48f, h * 0.83f, w * 0.56f, h * 0.73f)
+                lineTo(w * 0.61f, h * 0.73f)
+                quadraticTo(w * 0.55f, h * 0.86f, w * 0.53f, h)
+                close()
+            }
+            drawPath(gardenPath, if (dark) Color(0xFF424E45) else Color(0xFFECEAE0))
+
+            if (completedPlants.isEmpty()) {
+                drawSoilBed(w * 0.50f, h * 0.82f, 34f, 12f, dark)
+                drawSpeciesSpecimen(PlantSpecies.SUNFLOWER, w * 0.50f, h * 0.82f, h * 0.28f, 32f, 0.14f, dark)
+            } else {
+                completedPlants.forEachIndexed { idx, (_, species, scaleFactor) ->
+                    val col = idx % 6
+                    val row = idx / 6
+                    val px = w * (0.12f + col * 0.152f + (if (row % 2 == 1) 0.04f else 0f))
+                    val py = h * (0.68f + row * 0.11f).coerceAtMost(0.92f)
+                    val maxH = h * (0.38f + scaleFactor * 0.14f)
+                    drawSpeciesSpecimen(
+                        species = species,
+                        cx = px,
+                        groundY = py,
+                        maxHeight = maxH,
+                        spreadW = w * 0.11f,
+                        growth = scaleFactor,
+                        dark = dark
+                    )
+                }
+            }
+        }
+
+        if (completedPlants.isEmpty()) {
+            Text(
+                text = stringResource(R.string.garden_living_empty),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                completedPlants.take(8).forEachIndexed { idx, (sess, sp, _) ->
+                    val picked = selectedIdx == idx
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (picked) MaterialTheme.colorScheme.primary else extras.matchaSoft,
+                        border = BorderStroke(1.dp, extras.hairlineBorder),
+                        modifier = Modifier.clickable { selectedIdx = idx }
+                    ) {
+                        val dispSubj = if (sess.subject == "General") stringResource(R.string.subject_general) else sess.subject
+                        Text(
+                            text = "${plantSpeciesLabel(sp)} · $dispSubj",
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = if (picked) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+            val focused = completedPlants.getOrNull(selectedIdx)
+            if (focused != null) {
+                val (sess, sp, _) = focused
+                val dateStr = remember(sess.start) {
+                    Instant.ofEpochMilli(sess.start).atZone(zone).toLocalDate().toString()
+                }
+                val mins = (sess.actual / MINUTE_MS).toInt()
+                val dispSubj = if (sess.subject == "General") stringResource(R.string.subject_general) else sess.subject
+                Text(
+                    text = "${plantSpeciesLabel(sp)} · $dispSubj · ${localizedCompactMinutes(mins)} · $dateStr",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+    }
+}

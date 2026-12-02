@@ -527,8 +527,9 @@ class MainActivity : ComponentActivity() {
                         val activeModeObj = snap.activeMode?.let { am ->
                             if (isStandaloneSessionId(am.modeId)) null else snap.modes.firstOrNull { it.id == am.modeId }
                         }
+                        val activeLabel = LocaleHelper.resolveActiveLabel(this@MainActivity, snap.activeMode, activeModeObj)
                         val stripTitle = when {
-                            activeModeObj != null -> LocaleHelper.localizedModeName(this@MainActivity, activeModeObj)
+                            activeLabel != null -> activeLabel
                             snap.isStopwatch() -> {
                                 val sub = (snap.activeMode?.subject ?: selectedSubject).let {
                                     if (it == "General") stringResource(R.string.subject_general) else it
@@ -639,7 +640,8 @@ class MainActivity : ComponentActivity() {
                                         strictOverride = tplOverride?.strict,
                                         replaceActiveConfirmed = replaceConfirmed,
                                         strictExitProof = proof,
-                                        intention = tplOverride?.intention.orEmpty()
+                                        intention = tplOverride?.intention.orEmpty(),
+                                        sessionLabel = tplOverride?.name.orEmpty()
                                     ) { result ->
                                         if (result == TransitionResult.Allowed) {
                                             runOnUiThread { requestNotificationsIfNeededContextually() }

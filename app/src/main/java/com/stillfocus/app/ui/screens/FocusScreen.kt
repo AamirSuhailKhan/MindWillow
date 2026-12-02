@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
@@ -62,6 +64,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.stillfocus.app.LocaleHelper
 import com.stillfocus.app.Monetization
 import com.stillfocus.app.PendingSpend
 import com.stillfocus.app.R
@@ -70,6 +73,7 @@ import com.stillfocus.app.StoreSnapshot
 import com.stillfocus.app.ui.components.AccessibleSwitchRow
 import com.stillfocus.app.ui.components.BotanicalCard
 import com.stillfocus.app.ui.components.FocusRing
+import com.stillfocus.app.ui.components.PlantSpeciesArtwork
 import com.stillfocus.app.ui.components.RecoveryBanner
 import com.stillfocus.app.ui.components.SanctuaryDividerListCard
 import com.stillfocus.app.ui.components.SanctuaryDurationSlider
@@ -77,10 +81,14 @@ import com.stillfocus.app.ui.components.SanctuaryPrimaryButton
 import com.stillfocus.app.ui.components.SanctuarySettingsRow
 import com.stillfocus.app.ui.components.formatClockDuration
 import com.stillfocus.app.ui.components.localizedModeName
+import com.stillfocus.app.ui.components.plantSpeciesLabel
+import com.stillfocus.app.ui.components.plantStageLabel
 import com.stillfocus.app.ui.components.rememberAdaptiveLayoutSpec
 import com.stillfocus.app.ui.theme.BodyFontFamily
 import com.stillfocus.app.ui.theme.LocalFocusExtras
+import com.stillfocus.core.LivingPlantGrowth
 import com.stillfocus.core.MINUTE_MS
+import com.stillfocus.core.PlantSpecies
 import com.stillfocus.core.SessionExitPolicy
 import com.stillfocus.core.StrictExitProof
 import com.stillfocus.core.UserAgeContext
@@ -303,8 +311,9 @@ fun FocusScreen(
             !isRunningSession -> 1f
             else -> displayMs.toFloat() / totalTargetMs
         }
+        val resolvedActiveLabel = LocaleHelper.resolveActiveLabel(context, activeModeState, activeModeObj)
         val rawSubjectLabel = when {
-            activeModeObj != null -> localizedModeName(activeModeObj)
+            resolvedActiveLabel != null -> resolvedActiveLabel
             isRunningSession && isBreakSession -> stringResource(R.string.focus_break_subtitle)
             isRunningSession && activeModeState != null -> activeModeState.subject
             session != null -> session.subject
@@ -322,8 +331,25 @@ fun FocusScreen(
             else -> stringResource(R.string.focus_deep_work)
         }
 
-        val activeIntention = activeModeState?.intention?.ifBlank { session?.intention.orEmpty() }
+        val activeIntentionRaw = activeModeState?.intention?.ifBlank { session?.intention.orEmpty() }
             ?: session?.intention.orEmpty()
+        val activeIntention = LivingPlantGrowth.stripPlantTag(activeIntentionRaw)
+        val activeSpecies = if (isRunningSession) {
+            LivingPlantGrowth.speciesForSession(
+                sessionId = snap.resolvedSessionId() ?: 0L,
+                subject = activeModeState?.subject ?: session?.subject ?: selectedSubject,
+                intention = activeIntentionRaw
+            )
+        } else {
+            LivingPlantGrowth.speciesForSession(0L, selectedSubject, focusIntention)
+        }
+        val plantGrowth = LivingPlantGrowth.fraction(
+            active = isRunningSession,
+            isBreak = isBreakSession,
+            stopwatch = isStopwatch,
+            displayMs = displayMs,
+            durationMs = totalTargetMs
+        )
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val wide = maxWidth >= 600.dp
             if (wide) {
@@ -342,7 +368,10 @@ fun FocusScreen(
                             progress = ringProgress,
                             ringSize = layoutSpec.ringDiameterDp.dp,
                             metadataOutside = layoutSpec.showMetadataOutsideRing,
-                            intentionLabel = if (isRunningSession && activeIntention.isNotBlank()) activeIntention else ""
+                            intentionLabel = if (isRunningSession && activeIntention.isNotBlank()) activeIntention else "",
+                            plantSpecies = activeSpecies,
+                            plantGrowth = plantGrowth,
+                            showLivingPlant = isRunningSession && !isBreakSession
                         )
                     }
                     Column(Modifier.weight(1.1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -407,7 +436,10 @@ fun FocusScreen(
                             progress = ringProgress,
                             ringSize = layoutSpec.ringDiameterDp.dp,
                             metadataOutside = layoutSpec.showMetadataOutsideRing,
-                            intentionLabel = if (isRunningSession && activeIntention.isNotBlank()) activeIntention else ""
+                            intentionLabel = if (isRunningSession && activeIntention.isNotBlank()) activeIntention else "",
+                            plantSpecies = activeSpecies,
+                            plantGrowth = plantGrowth,
+                            showLivingPlant = isRunningSession && !isBreakSession
                         )
                     }
                     FocusControlsSection(
@@ -612,9 +644,13 @@ private fun TimerRingBlock(
     progress: Float,
     ringSize: Dp = 236.dp,
     metadataOutside: Boolean = false,
-    intentionLabel: String = ""
+    intentionLabel: String = "",
+    plantSpecies: PlantSpecies = PlantSpecies.SUNFLOWER,
+    plantGrowth: Float = 0f,
+    showLivingPlant: Boolean = false
 ) {
     val formatted = formatClockDuration(seconds)
+    val stageIdx = LivingPlantGrowth.stageIndex(plantGrowth)
     Column(
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -631,6 +667,37 @@ private fun TimerRingBlock(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
+            }
+        }
+        if (showLivingPlant) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PlantSpeciesArtwork(
+                    species = plantSpecies,
+                    growth = plantGrowth,
+                    reduceMotion = reduceMotion,
+                    size = 96.dp
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = plantSpeciesLabel(plantSpecies),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.garden_growth_stage_fmt,
+                            plantStageLabel(stageIdx),
+                            (plantGrowth * 100f).roundToInt().coerceIn(0, 100)
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
         }
         FocusRing(
@@ -791,6 +858,48 @@ private fun FocusControlsSection(
             }
         )
 
+        // Live 8-Species Companion Selector (persists via [plant:...] tag on focus session)
+        val pickedSpecies = remember(selectedSubject, focusIntention) {
+            LivingPlantGrowth.speciesForSession(0L, selectedSubject, focusIntention)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                PlantSpeciesArtwork(
+                    species = pickedSpecies,
+                    growth = 0.88f,
+                    reduceMotion = reduceMotion,
+                    size = 42.dp
+                )
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.garden_plant_species_label),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = plantSpeciesLabel(pickedSpecies),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(PlantSpecies.entries, key = { it.key }) { species ->
+                    FilterChip(
+                        selected = species == pickedSpecies,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onIntentionChange(LivingPlantGrowth.attachPlantTag(focusIntention, species))
+                        },
+                        label = { Text(plantSpeciesLabel(species)) }
+                    )
+                }
+            }
+        }
+
         // Grouped Ivory Settings Card
         SanctuaryDividerListCard {
             SanctuarySettingsRow(
@@ -832,9 +941,14 @@ private fun FocusControlsSection(
 
         AnimatedVisibility(visible = showAdvancedOptions) {
             BotanicalCard {
+                val visibleIntentionInput = LivingPlantGrowth.stripPlantTag(focusIntention)
                 OutlinedTextField(
-                    value = focusIntention,
-                    onValueChange = { if (it.length <= 120) onIntentionChange(it) },
+                    value = visibleIntentionInput,
+                    onValueChange = { typed ->
+                        if (typed.length <= 96) {
+                            onIntentionChange(LivingPlantGrowth.attachPlantTag(typed, pickedSpecies))
+                        }
+                    },
                     label = { Text(stringResource(R.string.focus_intention_label)) },
                     placeholder = { Text(stringResource(R.string.focus_intention_hint)) },
                     singleLine = true,
