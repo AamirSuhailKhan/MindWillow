@@ -85,9 +85,11 @@ data class Session(
     val actual: Long,
     val intention: String = ""
 ) {
+    fun remainingAt(nowWall: Long, nowElapsed: Long, currentBoot: Int): Long =
+        FocusClock(start, elapsed, duration, boot).remaining(nowWall, nowElapsed, currentBoot)
+
     fun remaining(context: Context): Long =
-        FocusClock(start, elapsed, duration, boot)
-            .remaining(System.currentTimeMillis(), SystemClock.elapsedRealtime(), bootCount(context))
+        remainingAt(System.currentTimeMillis(), SystemClock.elapsedRealtime(), bootCount(context))
 }
 
 data class ActiveModeState(
@@ -2988,7 +2990,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
     ) {
         ioScope.launch {
             val res = setTimedAppBlockSync(packages, durationMinutes, caregiverAuthenticated)
-            onResult?.invoke(res)
+            if (onResult != null) kotlinx.coroutines.withContext(Dispatchers.Main) { onResult(res) }
         }
     }
 
@@ -3000,16 +3002,15 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
     ): Boolean {
         if (!canEditTimedBlocks() && !caregiverAuthenticated) return false
         val safe = protectedPackages(appContext)
-        val clean = packages.map { it.trim() }.filter { it.isNotBlank() && it !in safe && it != appContext.packageName }.toSet()
-        if (clean.isEmpty()) {
-            return clearTimedAppBlockSync(caregiverAuthenticated)
-        }
+        val requested = packages.map { it.trim() }.filter { it.isNotBlank() }.toSet()
+        val clean = requested.filter { it !in safe && it != appContext.packageName }.toSet()
+        if (clean.isEmpty() || clean != requested) return false
         val nowWall = System.currentTimeMillis()
         val nowElapsed = SystemClock.elapsedRealtime()
         val boot = bootCount(appContext)
         val untilStopped = durationMinutes == null
         val durMs = (durationMinutes ?: 0).coerceIn(1, 1440) * MINUTE_MS
-        prefs.edit(commit = true) {
+        val committed = prefs.edit().apply {
             putString("timed_block_pkgs", setToCsv(clean))
             putBoolean("timed_block_until_stopped", untilStopped)
             putLong("timed_block_updated_wall", nowWall)
@@ -3024,22 +3025,22 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                 putLong("timed_block_duration_ms", durMs)
                 putInt("timed_block_boot", boot)
             }
-        }
+        }.commit()
         emitSnapshot()
-        return true
+        return committed
     }
 
     fun clearTimedAppBlockAsync(caregiverAuthenticated: Boolean = false, onResult: ((Boolean) -> Unit)? = null) {
         ioScope.launch {
             val res = clearTimedAppBlockSync(caregiverAuthenticated)
-            onResult?.invoke(res)
+            if (onResult != null) kotlinx.coroutines.withContext(Dispatchers.Main) { onResult(res) }
         }
     }
 
     @Synchronized
     fun clearTimedAppBlockSync(caregiverAuthenticated: Boolean = false): Boolean {
         if (!canEditTimedBlocks() && !caregiverAuthenticated) return false
-        prefs.edit(commit = true) {
+        val committed = prefs.edit().apply {
             remove("timed_block_pkgs")
             remove("timed_block_until_stopped")
             remove("timed_block_updated_wall")
@@ -3047,9 +3048,9 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
             remove("timed_block_start_elapsed")
             remove("timed_block_duration_ms")
             remove("timed_block_boot")
-        }
+        }.commit()
         emitSnapshot()
-        return true
+        return committed
     }
 
     private fun presetStateToValues(s: ModePresetState) = ContentValues().apply {

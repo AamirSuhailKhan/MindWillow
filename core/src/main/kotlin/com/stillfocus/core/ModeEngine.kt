@@ -924,6 +924,7 @@ object ModePolicyEngine {
         if (!modeDisablesEmergency &&
             !kids.kidsModeActive &&
             !parentScheduleActive &&
+            !(pkg == YOUTUBE_PKG && activeModes.any { it.youtubeStudyOnly }) &&
             ctx.nowElapsedMs < ctx.emergencyBypassUntilElapsed
         ) {
             return PolicyDecision(BlockAction.ALLOW, "emergency_bypass")
@@ -943,7 +944,8 @@ object ModePolicyEngine {
                     reasonCode = "shorts_blocked",
                     modeName = activeModes.firstOrNull { it.blockShorts || it.youtubeStudyOnly }?.name,
                     remainingMs = activeRemainingMs,
-                    strict = strict
+                    strict = strict,
+                    enforceWithoutEmergency = strict || youtubeStudyMode != null
                 )
             }
             if (youtubeStudyMode != null) {
@@ -962,7 +964,8 @@ object ModePolicyEngine {
                         reasonCode = ytRestricted,
                         modeName = youtubeStudyMode.name,
                         remainingMs = activeRemainingMs,
-                        strict = strict
+                        strict = strict,
+                        enforceWithoutEmergency = true
                     )
                 }
             }

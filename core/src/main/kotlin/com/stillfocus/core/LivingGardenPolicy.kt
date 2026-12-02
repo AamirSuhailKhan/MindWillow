@@ -145,7 +145,7 @@ data class BlockingDiagnosticRecord(
 
 object BlockingDiagnosticLog {
     private const val MAX_ENTRIES = 50
-    private val entries = ArrayDeque<BlockingDiagnosticRecord>(MAX_ENTRIES)
+    private val entries = java.util.ArrayDeque<BlockingDiagnosticRecord>(MAX_ENTRIES)
 
     @Synchronized
     fun record(entry: BlockingDiagnosticRecord) {

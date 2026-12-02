@@ -339,8 +339,8 @@ object YouTubeAccessibilityRegistry {
     ): String? = evaluateYouTubeScreenStructured(
         ids = ids,
         rawScreenText = screenText,
-        channelMetaText = "",
-        titleMetaText = "",
+        channelMetaText = screenText,
+        titleMetaText = screenText,
         approvedItems = approvedItems,
         blockHomeAndRecs = blockHomeAndRecs,
         blockComments = blockComments
@@ -358,10 +358,11 @@ object YouTubeAccessibilityRegistry {
         val simpleIds = ids.map { it.substringAfterLast('/') }.toSet()
         val state = classifyYouTubeScreen(ids)
         val hasSplitMeta = channelMetaText.isNotBlank() || titleMetaText.isNotBlank()
-        val normChannel = if (channelMetaText.isNotBlank()) channelMetaText.lowercase() else rawScreenText.lowercase()
-        val normTitle = if (titleMetaText.isNotBlank()) titleMetaText.lowercase() else rawScreenText.lowercase()
+        val normChannel = channelMetaText.lowercase()
+        val normTitle = titleMetaText.lowercase()
         val normCombined = rawScreenText.lowercase()
 
+        if (state == YouTubeScreenState.SHORTS) return "shorts_blocked"
         if (state == YouTubeScreenState.COMMENTS && blockComments) {
             return "youtube_comments_blocked"
         }
@@ -370,7 +371,7 @@ object YouTubeAccessibilityRegistry {
             return "youtube_no_approved_items"
         }
 
-        if (state == YouTubeScreenState.WATCH_VIDEO || state == YouTubeScreenState.CHANNEL_OR_PLAYLIST) {
+        if (state == YouTubeScreenState.WATCH_VIDEO || state == YouTubeScreenState.CHANNEL_OR_PLAYLIST || state == YouTubeScreenState.COMMENTS) {
             if (normCombined.isNotBlank() || hasSplitMeta) {
                 val matchesApproved = approvedItems.any { item ->
                     val rawVal = item.value.lowercase()
@@ -383,7 +384,7 @@ object YouTubeAccessibilityRegistry {
                             val aliasHandles = CHANNEL_HANDLE_ALIASES[cleanHandle].orEmpty()
                             // Handle/ID can match anywhere in structured header; display names & labels ONLY against channel fields
                             val handleHit = (rawVal.startsWith("@") || rawVal.startsWith("channel/")) &&
-                                tokenMatches(rawVal, normCombined)
+                                tokenMatches(rawVal, normChannel)
                             val channelOwnerHit = tokenMatches(cleanHandle, normChannel) ||
                                 aliasHandles.any { tokenMatches(it, normChannel) } ||
                                 (item.label.trim().length >= 3 && tokenMatches(item.label, normChannel))
@@ -392,8 +393,11 @@ object YouTubeAccessibilityRegistry {
                         YouTubeRuleKind.VIDEO,
                         YouTubeRuleKind.PLAYLIST -> {
                             // Never approve a creator's entire channel when only a single video/playlist was saved.
-                            val explicitIdHit = tokenMatches(rawVal, normCombined)
-                            val titleHintHit = isSpecificVideoTitleHint(item.label, item.value) &&
+                            val correctSurface = if (item.kind == YouTubeRuleKind.VIDEO) {
+                                state == YouTubeScreenState.WATCH_VIDEO || state == YouTubeScreenState.COMMENTS
+                            } else state == YouTubeScreenState.CHANNEL_OR_PLAYLIST && simpleIds.any { it == "playlist_header" || it == "playlist_list" }
+                            val explicitIdHit = correctSurface && tokenMatches(rawVal, normTitle)
+                            val titleHintHit = correctSurface && isSpecificVideoTitleHint(item.label, item.value) &&
                                 tokenMatches(item.label, normTitle)
                             explicitIdHit || titleHintHit
                         }
@@ -413,7 +417,7 @@ object YouTubeAccessibilityRegistry {
         ) {
             return "youtube_home_blocked"
         }
-        return if (state == YouTubeScreenState.UNKNOWN) "youtube_unapproved_video" else null
+        return "youtube_unapproved_video"
     }
 }
 

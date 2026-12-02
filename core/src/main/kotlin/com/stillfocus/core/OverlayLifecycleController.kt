@@ -17,7 +17,9 @@ data class OverlayObservation(
     val topApplicationPkg: String?,
     val focusedWindowType: ObservedWindowType,
     val systemShadeExpanded: Boolean = false,
-    val nowElapsedMs: Long = 0L
+    val nowElapsedMs: Long = 0L,
+    // A recent event is a hint, not confirmation that an existing blocked window was left.
+    val topApplicationConfirmed: Boolean = true
 )
 
 data class OverlayRestrictionKey(
@@ -165,7 +167,7 @@ class OverlayLifecycleController {
             transientUnknownTicks = 0
             return OverlayResolution.TeardownAll
         }
-        if (obs.ownActivityResumed) {
+        if (obs.ownActivityResumed && (obs.topApplicationPkg.isNullOrBlank() || obs.topApplicationPkg == obs.ownPkg)) {
             transientUnknownTicks = 0
             return OverlayResolution.HideOwnActivity
         }
@@ -193,6 +195,9 @@ class OverlayLifecycleController {
                 return OverlayResolution.HideOwnActivity
             }
             if (topApp.isNotBlank()) {
+                if (currentAttached != null && !obs.topApplicationConfirmed && topApp != currentAttached.pkg) {
+                    return OverlayResolution.HoldTransient(currentAttached.pkg)
+                }
                 transientUnknownTicks = 0
                 return OverlayResolution.EvaluateApp(topApp)
             }
@@ -204,14 +209,18 @@ class OverlayLifecycleController {
             return OverlayResolution.IgnoreUnknown
         }
 
-        if (activePkg == obs.ownPkg) {
+        if (activePkg == obs.ownPkg && topApp.isBlank()) {
+            if (currentAttached != null && !obs.ownActivityResumed) return OverlayResolution.HoldTransient(currentAttached.pkg)
             transientUnknownTicks = 0
             return OverlayResolution.HideOwnActivity
         }
 
+        if (currentAttached != null && !obs.topApplicationConfirmed && topApp != currentAttached.pkg) {
+            return OverlayResolution.HoldTransient(currentAttached.pkg)
+        }
         val candidatePkg = when {
-            activePkg.isNotBlank() -> activePkg
             topApp.isNotBlank() -> topApp
+            activePkg.isNotBlank() && obs.focusedWindowType == ObservedWindowType.APPLICATION -> activePkg
             else -> ""
         }
         if (candidatePkg.isBlank()) {
