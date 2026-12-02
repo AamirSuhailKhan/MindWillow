@@ -1,6 +1,6 @@
 # Verification Evidence — FocusUp (`versionName = 2.3.0`, `versionCode = 4`, SQLite `v9`, Backup `schema = 6`)
 
-> **Verification Honesty Rule:** Automated checks, exact APK checksums, Lint XML counts, and `apkanalyzer.bat` DEX checks below reflect direct observations after integrating ChatGPT's enforcement recovery patch (`FocusUp-Enforcement-Recovery-source.zip`) into `C:\Users\aamir\FocusUp` on **`2026-12-02`** (while preserving the local Gradle wrapper and Infinix XOS `NotificationShade` height-based suspension without requiring `isFocused`/`isActive`). **Physical device installation and the 12-item hardware acceptance suite on this merged APK remain `DEVICE_UNVERIFIED`** (`adb devices -l` and `adb mdns services` returned empty). Prior hardware install proof (`16:33 IST` on `23b3266`) predates these merged enforcement and UI changes and does not verify them.
+> **Verification Honesty Rule:** Automated checks, exact APK checksums, Lint XML counts, and `apkanalyzer.bat` DEX checks below reflect direct observations after integrating ChatGPT's enforcement recovery patch (`FocusUp-Enforcement-Recovery-source.zip`) into `C:\Users\aamir\FocusUp` on **`2026-12-02`** (while preserving the local Gradle wrapper and Infinix XOS `NotificationShade` height-based suspension without requiring `isFocused`/`isActive`). At **`17:57 IST`**, the rebuilt `58deb33` `app-adfree-debug.apk` (`SHA256=541E2261...`) was installed in place via `adb install -r` onto **Infinix NOTE 50X 5G** (`INSTALL_AND_BIND_VERIFIED`, preserving `stillfocus.db`, PIN vault, and Accessibility binding) for live owner QA (`OWNER_QA_PENDING`). Feature-level hardware acceptance items in Section 3 are unexecuted until interactive QA completes.
 
 ---
 
@@ -21,7 +21,7 @@
 
 | Artifact | Byte Size | SHA-256 | Notes (`apkanalyzer.bat`) |
 |---|---|---|---|
-| `app\build\outputs\apk\adfree\debug\app-adfree-debug.apk` | `22,244,485` bytes | `6CEA117BAC5D0B74DAE5363BE31C17D05FD91C9B3361DC129FD94EA1696D9632` | Target build for `adb install -r` (`gms.ads = 0`, `play.core = 0`, `androidx.work = 0` in DEX) |
+| `app\build\outputs\apk\adfree\debug\app-adfree-debug.apk` (`58deb33`, installed) | `22,244,485` bytes | `541E22613E22E580DBD050F6AEAA6A2D93F90AFE9EDC55661F437B9213346FC4` | Target build installed in place via `adb install -r` at `17:57 IST` (`gms.ads = 0`, `play.core = 0`, `androidx.work = 0` in DEX) |
 | `app\build\outputs\apk\adfree\release\app-adfree-release-unsigned.apk` | `3,243,434` bytes | `80FF1855C2881B217C6D35B06FDC1DB4C17893A14DC0920EA84DA4B79A0F6123` | R8 minified unsigned release APK |
 | `app\build\outputs\apk\monetized\debug\app-monetized-debug.apk` | `26,236,346` bytes | `059C537379ECAD8C565F160FA6EB0869BF59EA7E826677E433615D6EFE69E240` | Monetized variant (`gms.ads`, UMP & Billing included for adult `18+` gating) |
 
@@ -30,11 +30,11 @@
 
 ---
 
-## 3. Physical Hardware Status (`DEVICE_UNVERIFIED`) & Required 12-Item Acceptance
+## 3. Physical Hardware Status (`INSTALL_AND_BIND_VERIFIED` · `OWNER_TESTING_READY`)
 
-- **Current ADB State (`2026-12-02`):** `adb devices -l` and `adb mdns services` returned empty. Once Wireless ADB reconnects, install in place with `adb install -r app\build\outputs\apk\adfree\debug\app-adfree-debug.apk` (preserving `stillfocus.db`, Keystore PIN vault, and permissions — NEVER uninstall or `pm clear`).
-- **Prior Baseline Reference (`2026-12-02 16:33 IST`, pre-merge `23b3266`):** In-place `adb -s 192.168.1.2:43791 install -r` succeeded on **Infinix NOTE 50X 5G** (`Infinix_X6857B`, Android 16), preserving `stillfocus.db` (`v9`) and Accessibility binding.
-- **Pending On-Device Acceptance Checklist (Must be executed with screen recordings on APK `6CEA117BAC...`):**
+- **In-Place Hardware Install (`2026-12-02 17:57 IST`):** Installed `app-adfree-debug.apk` (`SHA256=541E22613E22E580DBD050F6AEAA6A2D93F90AFE9EDC55661F437B9213346FC4`) onto **Infinix NOTE 50X 5G** (`adb-141303153C025110-ND8CNC._adb-tls-connect._tcp`, `192.168.1.2:45183`, `Infinix_X6857B`, Android 16) via `adb install -r` (`Success`, `versionCode=4`, `versionName=2.3.0`, `firstInstallTime=2026-12-01 17:05:56`, `lastUpdateTime=2026-12-02 17:57:14`).
+- **Preserved State & Service Bind:** `stillfocus.db` (`192,512` bytes + `-shm`/`-wal`), `stillfocus_vault.xml` (`958` bytes), `settings.xml` (`1,288` bytes), and `enabled_accessibility_services = com.stillfocus.app/com.stillfocus.app.FocusAccessibility` preserved intact; `dumpsys accessibility` shows `Bound services: FocusUp blocking` and `Crashed services: {}`.
+- **Owner Interactive Verification Ready (`OWNER_QA_PENDING`):** Feature-level runtime acceptance checklist below is handed over to the owner for live testing on device:
   1. Block `FourPlayers` (`com.JindoBlu.FourPlayers`) for `15` minutes and open/reopen `30` times during the active restriction.
   2. Verify ordinary **Study Mode** with blocked apps.
   3. Verify **YouTube Study** across `30` repeated launches and app-switching cycles.
