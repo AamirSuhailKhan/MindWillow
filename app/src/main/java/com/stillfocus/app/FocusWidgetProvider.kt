@@ -55,8 +55,7 @@ class FocusWidgetProvider : AppWidgetProvider() {
                 activeMode != null -> {
                     val modeObj = if (isStandaloneSessionId(activeMode.modeId)) null
                     else snap.modes.firstOrNull { it.id == activeMode.modeId }
-                    val modeName = when {
-                        modeObj != null -> LocaleHelper.localizedModeName(localized, modeObj)
+                    val modeName = LocaleHelper.resolveActiveLabel(localized, activeMode, modeObj) ?: when {
                         activeMode.clock.stopwatchMode -> localized.getString(R.string.focus_stopwatch_title)
                         else -> activeMode.subject.ifBlank { localized.getString(R.string.focus_session_label_default) }
                     }

@@ -33,6 +33,8 @@ import androidx.core.view.ViewCompat
 import com.stillfocus.core.ActiveModeClock
 import com.stillfocus.core.AppearanceMode
 import com.stillfocus.core.BlockAction
+import com.stillfocus.core.BlockingDiagnosticLog
+import com.stillfocus.core.BlockingDiagnosticRecord
 import com.stillfocus.core.BROWSER_URL_VIEW_IDS
 import com.stillfocus.core.BrowserObservationResult
 import com.stillfocus.core.BrowserSessionTracker
@@ -52,6 +54,7 @@ import com.stillfocus.core.OverlayRestrictionKey
 import com.stillfocus.core.PolicyContext
 import com.stillfocus.core.PolicyDecision
 import com.stillfocus.core.ScreenBounds
+import com.stillfocus.core.TimedAppBlock
 import com.stillfocus.core.UserAgeContext
 import com.stillfocus.core.YOUTUBE_KIDS_PKG
 import com.stillfocus.core.YOUTUBE_PKG
@@ -136,8 +139,15 @@ class FocusAccessibility : AccessibilityService() {
     private var screenInteractive = true
     private var lastHomeRequestElapsed = -10_000L
     private var lastOverlayPaneBounds: Rect? = null
+    @Volatile
+    private var windowEvaluationQueued = false
+    @Volatile
+    private var lastWindowStatePkg: String? = null
+    @Volatile
+    private var lastWindowStateElapsedMs: Long = 0L
 
     private val windowEvalCoalescer = Runnable {
+        windowEvaluationQueued = false
         runCatching { evaluate() }.onFailure {
             android.util.Log.w("FocusShield", "Coalesced evaluation failed; retrying (${it.javaClass.simpleName})")
         }
@@ -155,6 +165,10 @@ class FocusAccessibility : AccessibilityService() {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
                     screenInteractive = false
+                    ytWatchGraceStartedElapsed = 0L
+                    lastWindowStatePkg = null
+                    windowEvaluationQueued = false
+                    handler.removeCallbacks(windowEvalCoalescer)
                     handler.removeCallbacks(pulse)
                     teardownAllOverlays()
                 }
@@ -240,29 +254,55 @@ class FocusAccessibility : AccessibilityService() {
 
         val isWindowState = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
         val isWindowsList = event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED
+        if (isWindowState && eventPkg.isNotBlank() && eventPkg != "com.android.systemui") {
+            if (eventPkg == packageName && AppRuntimeState.isMainActivityForeground) {
+                lastWindowStatePkg = null
+            } else if (eventPkg != packageName) {
+                lastWindowStatePkg = eventPkg
+                lastWindowStateElapsedMs = SystemClock.elapsedRealtime()
+            }
+        }
         if (!isWindowState && !isWindowsList) {
             val now = SystemClock.elapsedRealtime()
             val needsContentScan = needsContentScanForPkg(eventPkg, snap)
-            if (!needsContentScan || now - lastContentScanMs < CONTENT_SCAN_DEBOUNCE_MS) {
+            val elapsedSinceScan = now - lastContentScanMs
+            if (!needsContentScan) {
+                return
+            }
+            if (elapsedSinceScan < CONTENT_SCAN_DEBOUNCE_MS) {
+                if (!windowEvaluationQueued) {
+                    windowEvaluationQueued = true
+                    val remainingDelay = (CONTENT_SCAN_DEBOUNCE_MS - elapsedSinceScan).coerceIn(25L, CONTENT_SCAN_DEBOUNCE_MS)
+                    handler.postDelayed(windowEvalCoalescer, remainingDelay)
+                }
                 return
             }
         }
         if (isWindowsList) {
-            handler.removeCallbacks(windowEvalCoalescer)
-            handler.postDelayed(windowEvalCoalescer, WINDOW_LIST_COALESCE_MS)
+            // Non-starving coalescing: do not reschedule away an already pending window evaluation during animations.
+            if (!windowEvaluationQueued) {
+                windowEvaluationQueued = true
+                handler.postDelayed(windowEvalCoalescer, WINDOW_LIST_COALESCE_MS)
+            }
             return
         }
         handler.removeCallbacks(windowEvalCoalescer)
+        windowEvaluationQueued = false
 
         runCatching { evaluate() }.onFailure { android.util.Log.w("FocusShield", "Evaluation failed; retrying (${it.javaClass.simpleName})") }
     }
 
     private fun hasActiveWork(snap: StoreSnapshot): Boolean {
         val nowLocal = LocalDateTime.now()
+        val nowWall = System.currentTimeMillis()
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val boot = bootCount(this)
         val kidsActive = snap.parentConfig.kidsModeActive ||
             snap.parentConfig.toKidsPolicyConfig().schoolSchedule?.active(nowLocal) == true ||
             snap.parentConfig.toKidsPolicyConfig().bedtimeSchedule?.active(nowLocal) == true
         if (kidsActive) return true
+        val timedActive = store.readTimedAppBlock()?.isActive(nowWall, nowElapsed, boot) == true
+        if (timedActive) return true
         if (AppRuntimeState.isShieldTemporarilyPaused && !snap.isStrictActive()) return false
         if (snap.activeMode != null) return true
         if (snap.active != null && snap.active.remaining(this) > 0L) return true
@@ -286,11 +326,15 @@ class FocusAccessibility : AccessibilityService() {
         if (!screenInteractive) return
         val snap = store.snapshot.value
         val nowLocal = LocalDateTime.now()
+        val nowWall = System.currentTimeMillis()
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val boot = bootCount(this)
         val kidsActive = snap.parentConfig.kidsModeActive ||
             snap.parentConfig.toKidsPolicyConfig().schoolSchedule?.active(nowLocal) == true ||
             snap.parentConfig.toKidsPolicyConfig().bedtimeSchedule?.active(nowLocal) == true
         val activeTiming = snap.activeMode != null ||
             (snap.active != null && snap.active.remaining(this) > 0L) ||
+            (store.readTimedAppBlock()?.isActive(nowWall, nowElapsed, boot) == true) ||
             snap.modes.any { it.isScheduledActive(nowLocal) } ||
             Store.isScheduleActive(snap.plans, nowLocal)
 
@@ -347,6 +391,7 @@ class FocusAccessibility : AccessibilityService() {
         val winRect = Rect()
         var fallbackAppWin: AccessibilityWindowInfo? = null
         var fallbackAppPkg: String? = null
+        var hasRootlessAppWindow = false
         for (win in allWindows) {
             val type = runCatching { win.type }.getOrDefault(-1)
             val winRoot = runCatching { win.root }.getOrNull()
@@ -358,25 +403,29 @@ class FocusAccessibility : AccessibilityService() {
                     ownOverlayVisible = true
                 }
             }
-            if (type == AccessibilityWindowInfo.TYPE_APPLICATION && winPkg != null) {
-                val ignoreOwnBg = winPkg == packageName && !AppRuntimeState.isMainActivityForeground
-                val focusedOrActive = runCatching { win.isFocused || win.isActive }.getOrDefault(false)
-                if (!ignoreOwnBg) {
-                    val paneBounds = Rect()
-                    runCatching { win.getBoundsInScreen(paneBounds) }
-                    if (paneBounds.width() > 0 && paneBounds.height() > 0) {
-                        visiblePanes.add(VisibleAppPane(winPkg, win, winRoot, focusedOrActive, paneBounds))
-                    } else {
-                        visiblePanes.add(
-                            VisibleAppPane(winPkg, win, winRoot, focusedOrActive, Rect(0, 0, screenWidthPx, screenHeightPx))
-                        )
-                    }
-                    if (focusedOrActive && topAppPkg == null) {
-                        topAppPkg = winPkg
-                        topAppWindow = win
-                    } else if (fallbackAppPkg == null) {
-                        fallbackAppPkg = winPkg
-                        fallbackAppWin = win
+            if (type == AccessibilityWindowInfo.TYPE_APPLICATION) {
+                if (winPkg == null) {
+                    hasRootlessAppWindow = true
+                } else {
+                    val ignoreOwnBg = winPkg == packageName && !AppRuntimeState.isMainActivityForeground
+                    val focusedOrActive = runCatching { win.isFocused || win.isActive }.getOrDefault(false)
+                    if (!ignoreOwnBg) {
+                        val paneBounds = Rect()
+                        runCatching { win.getBoundsInScreen(paneBounds) }
+                        if (paneBounds.width() > 0 && paneBounds.height() > 0) {
+                            visiblePanes.add(VisibleAppPane(winPkg, win, winRoot, focusedOrActive, paneBounds))
+                        } else {
+                            visiblePanes.add(
+                                VisibleAppPane(winPkg, win, winRoot, focusedOrActive, Rect(0, 0, screenWidthPx, screenHeightPx))
+                            )
+                        }
+                        if (focusedOrActive && topAppPkg == null) {
+                            topAppPkg = winPkg
+                            topAppWindow = win
+                        } else if (fallbackAppPkg == null) {
+                            fallbackAppPkg = winPkg
+                            fallbackAppWin = win
+                        }
                     }
                 }
             }
@@ -412,6 +461,12 @@ class FocusAccessibility : AccessibilityService() {
             topAppPkg = fallbackAppPkg
             topAppWindow = fallbackAppWin
         }
+        if (topAppPkg == null && !systemShadeExpanded && (hasRootlessAppWindow || activeRootPkg == null)) {
+            val fallbackPkg = lastWindowStatePkg
+            if (fallbackPkg != null && fallbackPkg != packageName && nowElapsed - lastWindowStateElapsedMs <= 5_000L) {
+                topAppPkg = fallbackPkg
+            }
+        }
 
         val focusedWindowType = when {
             systemShadeExpanded -> ObservedWindowType.SYSTEM_SHADE_OR_LOCKSCREEN
@@ -420,7 +475,7 @@ class FocusAccessibility : AccessibilityService() {
                 (activeWinType == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY && ownOverlayVisible) -> {
                 ObservedWindowType.OWN_ACCESSIBILITY_OVERLAY
             }
-            activeRootPkg != null -> ObservedWindowType.APPLICATION
+            activeRootPkg != null || topAppPkg != null -> ObservedWindowType.APPLICATION
             else -> ObservedWindowType.UNKNOWN
         }
 
@@ -524,6 +579,7 @@ class FocusAccessibility : AccessibilityService() {
         }
 
         val dm = resources.displayMetrics
+        val timedBlock = store.readTimedAppBlock()
         val evaluatedPanes = candidateTargets.mapIndexed { idx, (candPkg, candPane) ->
             val bypassUntil = bypassUntilByPkg[candPkg] ?: 0L
             if (bypassUntil in 1..nowElapsed) {
@@ -537,6 +593,7 @@ class FocusAccessibility : AccessibilityService() {
                 activeModeObj = activeModeObj,
                 activeScheduleModes = activeScheduleModes,
                 legacySession = legacySession,
+                timedBlock = timedBlock,
                 nowWall = nowWall,
                 nowElapsed = nowElapsed,
                 nowLocal = nowLocal,
@@ -595,6 +652,7 @@ class FocusAccessibility : AccessibilityService() {
             removeOverlayOnly()
             overlayController.clearMindfulCountdown()
             updateFloatingTimerPill(uiCtx, snap, nowWall, nowElapsed, boot)
+            recordDiagnostic(nowElapsed, pkg, decision, "Allow", timedBlock, snap)
             return
         }
         if (overlayController.attachedKey?.pkg != pkg) {
@@ -621,6 +679,7 @@ class FocusAccessibility : AccessibilityService() {
             is OverlayActionDirective.Remove -> {
                 overlayController.onAppLeftOrSessionEnded()
                 removeOverlayOnly()
+                recordDiagnostic(nowElapsed, pkg, decision, "Remove", timedBlock, snap)
             }
             is OverlayActionDirective.KeepOrUpdateRemaining -> {
                 val existing = overlayHandles
@@ -637,6 +696,7 @@ class FocusAccessibility : AccessibilityService() {
                         overlayController.onOverlayAttached(newKey, directive.remainingText)
                     }
                 }
+                recordDiagnostic(nowElapsed, pkg, decision, "KeepOrUpdateRemaining", timedBlock, snap)
             }
             is OverlayActionDirective.UpdateContentInPlace -> {
                 val existing = overlayHandles
@@ -670,12 +730,14 @@ class FocusAccessibility : AccessibilityService() {
                     }
                     attachOverlayForDirective(uiCtx, pkg, decision, newKey, remainingLabel, nowElapsed, isDarkOverlay, selectedPaneBounds)
                 }
+                recordDiagnostic(nowElapsed, pkg, decision, "UpdateContentInPlace", timedBlock, snap)
             }
             is OverlayActionDirective.ShowNew -> {
                 if (overlayController.shouldRecordRestrictionEpisode(newKey)) {
                     store.recordBlockEventAsync(pkg, decision.reasonCode, decision.modeName)
                 }
                 attachOverlayForDirective(uiCtx, pkg, decision, directive.key, directive.remainingText, nowElapsed, isDarkOverlay, selectedPaneBounds)
+                recordDiagnostic(nowElapsed, pkg, decision, "ShowNew", timedBlock, snap)
             }
         }
 
@@ -686,6 +748,49 @@ class FocusAccessibility : AccessibilityService() {
         syncSecondaryRestrictedPanes(uiCtx, snap, secondaryTargets)
     }
 
+    private fun recordDiagnostic(
+        nowElapsed: Long,
+        pkg: String,
+        decision: PolicyDecision,
+        overlayState: String,
+        timedBlock: TimedAppBlock?,
+        snap: StoreSnapshot
+    ) {
+        val (ruleId, ruleSource, expiresAt) = when (decision.reasonCode) {
+            "timed_app_block" -> Triple(
+                "timed_app_block",
+                "TimedAppBlock",
+                timedBlock?.clock?.let { it.startWall + it.durationMs }
+            )
+            "mode_app_blocked" -> Triple(
+                snap.activeMode?.modeId ?: "scheduled_mode",
+                decision.modeName ?: "Mode",
+                snap.activeMode?.clock?.let { it.startWall + it.durationMs }
+            )
+            "focus_boundary", "schedule_boundary" -> Triple(
+                "legacy_focus",
+                decision.modeName ?: "Focus",
+                null
+            )
+            else -> Triple(decision.reasonCode, decision.modeName ?: "PolicyEngine", null)
+        }
+        BlockingDiagnosticLog.record(
+            BlockingDiagnosticRecord(
+                timestampElapsedMs = nowElapsed,
+                foregroundPkg = pkg,
+                ruleId = ruleId,
+                ruleSource = ruleSource,
+                ruleExpiresAtWallMs = expiresAt,
+                policyGeneration = snap.revision.toLong(),
+                serviceBound = AppRuntimeState.isAccessibilityBound,
+                bypassActive = (bypassUntilByPkg[pkg] ?: 0L) > nowElapsed,
+                decisionAction = decision.action,
+                overlayState = overlayState,
+                reasonCode = decision.reasonCode
+            )
+        )
+    }
+
     private fun evaluateCandidatePackage(
         snap: StoreSnapshot,
         pkg: String,
@@ -693,6 +798,7 @@ class FocusAccessibility : AccessibilityService() {
         activeModeObj: ModeConfig?,
         activeScheduleModes: List<ModeConfig>,
         legacySession: Session?,
+        timedBlock: TimedAppBlock?,
         nowWall: Long,
         nowElapsed: Long,
         nowLocal: LocalDateTime,
@@ -710,9 +816,23 @@ class FocusAccessibility : AccessibilityService() {
             lastContentScanMs = nowElapsed
             val collectYtText = activeModeObj?.youtubeStudyOnly == true ||
                 activeScheduleModes.any { it.youtubeStudyOnly }
+            val selectedNavTokens = ArrayList<String>(2)
+            if (pkg == YOUTUBE_PKG) {
+                for (anchor in YouTubeAccessibilityRegistry.FAST_ANCHOR_IDS) {
+                    val found = runCatching {
+                        contentRoot.findAccessibilityNodeInfosByViewId("com.google.android.youtube:id/$anchor")
+                    }.getOrNull().orEmpty()
+                    if (found.isNotEmpty()) {
+                        ids.add("com.google.android.youtube:id/$anchor")
+                        if (anchor == "pivot_bar") {
+                            collectSelectedPivotNavTokens(found.first(), selectedNavTokens)
+                        }
+                    }
+                }
+            }
             var sawCommentsTitle = false
             var sawCommentsControls = false
-            scanNodes(contentRoot, maxNodes = 200) { node ->
+            scanNodes(contentRoot, maxNodes = 260) { node ->
                 val fullId = node.viewIdResourceName
                 val simpleId = fullId?.substringAfterLast('/')
                 if (fullId != null) {
@@ -749,6 +869,15 @@ class FocusAccessibility : AccessibilityService() {
                     if (desc.length in 2..120 && targetBuilder.length < 300) targetBuilder.append(' ').append(desc)
                 }
                 false
+            }
+            if (pkg == YOUTUBE_PKG &&
+                selectedNavTokens.isNotEmpty() &&
+                ids.none {
+                    val s = it.substringAfterLast('/')
+                    s == "collapsing_header_container" || s == "channel_header" || s == "playlist_header" || s == "tabs_bar_view"
+                }
+            ) {
+                ids.addAll(selectedNavTokens)
             }
             if (sawCommentsTitle && sawCommentsControls) {
                 ids.add("yt_comments_sheet_open")
@@ -823,12 +952,16 @@ class FocusAccessibility : AccessibilityService() {
             approvedYouTubeItems = snap.youtubeItems,
             blockYouTubeHomeRecommendations = snap.ytBlockHome,
             blockYouTubeComments = snap.ytBlockComments,
-            installedUserPackages = cachedInstalledUserPkgs
+            installedUserPackages = cachedInstalledUserPkgs,
+            timedAppBlock = timedBlock,
+            activeStrict = snap.isStrictActive(),
+            policyGeneration = snap.revision.toLong()
         )
         val decision = ModePolicyEngine.evaluate(policyCtx)
         val ytScreen = if (pkg == YOUTUBE_PKG) YouTubeAccessibilityRegistry.classifyYouTubeScreen(ids) else null
         val ytMetaEmpty = ytSnippet.isBlank() && ytChannelMeta.isBlank() && ytTitleMeta.isBlank()
-        if (decision.action == BlockAction.BLOCK_YOUTUBE_NON_STUDY &&
+        if (pkg == YOUTUBE_PKG &&
+            decision.action == BlockAction.BLOCK_YOUTUBE_NON_STUDY &&
             decision.reasonCode == "youtube_unapproved_video" &&
             ytScreen == com.stillfocus.core.YouTubeScreenState.WATCH_VIDEO &&
             ytMetaEmpty
@@ -837,14 +970,41 @@ class FocusAccessibility : AccessibilityService() {
                 ytWatchGraceStartedElapsed = nowElapsed
             }
             if (nowElapsed - ytWatchGraceStartedElapsed < 1200L) {
-                handler.removeCallbacks(windowEvalCoalescer)
-                handler.postDelayed(windowEvalCoalescer, 300L)
+                if (!windowEvaluationQueued) {
+                    windowEvaluationQueued = true
+                    handler.postDelayed(windowEvalCoalescer, 300L)
+                }
                 return PolicyDecision(BlockAction.ALLOW, "yt_loading_grace", decision.modeName, decision.remainingMs)
             }
         } else {
             ytWatchGraceStartedElapsed = 0L
         }
         return decision
+    }
+
+    private fun collectSelectedPivotNavTokens(pivotRoot: AccessibilityNodeInfo, out: MutableList<String>) {
+        val stack = ArrayDeque<Pair<AccessibilityNodeInfo, Int>>()
+        stack.add(pivotRoot to 0)
+        var visited = 0
+        while (stack.isNotEmpty() && visited++ < 32) {
+            val (node, depth) = stack.removeFirst()
+            val selected = node.isSelected ||
+                (node.contentDescription?.toString()?.contains("selected", ignoreCase = true) == true)
+            if (selected) {
+                val combined = "${node.text?.toString().orEmpty()} ${node.contentDescription?.toString().orEmpty()}".lowercase()
+                when {
+                    "home" in combined || "होम" in combined || "मुख्य" in combined -> out.add("yt_nav_home_selected")
+                    "subscription" in combined || "सदस्य" in combined -> out.add("yt_nav_subscriptions_selected")
+                    "explore" in combined || "trending" in combined || "एक्सप्लोर" in combined -> out.add("yt_nav_explore_selected")
+                }
+            }
+            if (depth < 3) {
+                val cc = minOf(node.childCount, 8)
+                for (i in 0 until cc) {
+                    node.getChild(i)?.let { stack.add(it to (depth + 1)) }
+                }
+            }
+        }
     }
 
     private fun isDarkOverlayTheme(ctx: Context): Boolean {
@@ -913,6 +1073,7 @@ class FocusAccessibility : AccessibilityService() {
         lastWarmedRevision = snap.revision
         val targetPkgs = buildSet {
             snap.rules.forEach { if (it.blocked || it.limit > 0 || it.pause) add(it.pkg) }
+            snap.timedAppBlock?.packages?.let { addAll(it) }
             snap.activeMode?.let { am ->
                 snap.modes.firstOrNull { it.id == am.modeId }?.apps?.let { addAll(it) }
             }
@@ -985,8 +1146,7 @@ class FocusAccessibility : AccessibilityService() {
                     activeState.clock.remaining(nowWall, nowElapsed, boot)
                 }
                 val modeObj = if (isStandaloneSessionId(activeState.modeId)) null else snap.modes.firstOrNull { it.id == activeState.modeId }
-                val label = when {
-                    modeObj != null -> LocaleHelper.localizedModeName(uiCtx, modeObj).take(12)
+                val label = LocaleHelper.resolveActiveLabel(uiCtx, activeState, modeObj)?.take(12) ?: when {
                     activeState.clock.stopwatchMode -> uiCtx.getString(R.string.focus_stopwatch_title).take(12)
                     else -> activeState.subject.ifBlank { uiCtx.getString(R.string.focus_session_label_default) }.take(12)
                 }
@@ -1261,6 +1421,7 @@ class FocusAccessibility : AccessibilityService() {
             "youtube_no_approved_items" -> uiCtx.getString(R.string.reason_yt_no_items)
             "youtube_unapproved_video" -> uiCtx.getString(R.string.reason_yt_unapproved)
             "kids_browser_restricted", "kids_unapproved_app", "kids_schedule_block" -> uiCtx.getString(R.string.reason_kids_mode)
+            "timed_app_block" -> uiCtx.getString(R.string.reason_timed_app_block)
             "schedule_boundary" -> uiCtx.getString(R.string.reason_schedule)
             else -> uiCtx.getString(R.string.reason_focus)
         }

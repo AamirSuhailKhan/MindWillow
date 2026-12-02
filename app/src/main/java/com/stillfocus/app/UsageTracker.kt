@@ -22,6 +22,8 @@ import com.stillfocus.core.aggregateUsageDetails
 import com.stillfocus.core.safePackage
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 data class InstalledAppInfo(
     val pkg: String,
@@ -45,6 +47,21 @@ object AppIconCache {
     private val cache = object : LruCache<String, Bitmap>(MAX_CACHE_KB) {
         override fun sizeOf(key: String, value: Bitmap): Int =
             (value.allocationByteCount / 1024).coerceAtLeast(1)
+    }
+
+    fun getCachedBitmap(context: Context, pkg: String, sizePx: Int = 0): Bitmap? {
+        val targetPx = if (sizePx > 0) sizePx.coerceIn(1, 256) else {
+            (44f * context.resources.displayMetrics.density).toInt().coerceIn(64, 144)
+        }
+        val key = "$pkg:$targetPx:${context.resources.displayMetrics.densityDpi}"
+        return cache.get(key)
+    }
+
+    suspend fun loadBitmap(context: Context, pkg: String, sizePx: Int = 0): Bitmap? {
+        getCachedBitmap(context, pkg, sizePx)?.let { return it }
+        return withContext(Dispatchers.IO) {
+            getBitmap(context, pkg, sizePx)
+        }
     }
 
     fun getBitmap(context: Context, pkg: String, sizePx: Int = 0): Bitmap? {

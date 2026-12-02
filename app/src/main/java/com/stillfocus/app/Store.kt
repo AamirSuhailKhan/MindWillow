@@ -44,6 +44,7 @@ import com.stillfocus.core.StudyCatalog
 import com.stillfocus.core.StudyCategory
 import com.stillfocus.core.StudyItemMeta
 import com.stillfocus.core.StudyPreferences
+import com.stillfocus.core.TimedAppBlock
 import com.stillfocus.core.TransitionAction
 import com.stillfocus.core.TransitionRequest
 import com.stillfocus.core.TransitionResult
@@ -94,7 +95,8 @@ data class ActiveModeState(
     val clock: ActiveModeClock,
     val subject: String,
     val strict: Boolean = false,
-    val intention: String = ""
+    val intention: String = "",
+    val sessionLabel: String = ""
 )
 
 data class Task(
@@ -243,6 +245,8 @@ data class StoreSnapshot(
     val blockEvents: List<BlockEvent> = emptyList(),
     val customOverlayMessage: String = "",
     val gentleBedtimeReminder: Boolean = false,
+    val timedAppBlock: TimedAppBlock? = null,
+    val focusBlockSelection: Set<String> = emptySet(),
     val revision: Int = 0
 ) {
     fun effectiveRemainingMs(context: Context, nowWallMs: Long = System.currentTimeMillis(), nowElapsedMs: Long = SystemClock.elapsedRealtime()): Long {
@@ -307,7 +311,7 @@ fun maskFromDays(days: Set<DayOfWeek>): Int =
 
 fun bootCount(c: Context): Int = Settings.Global.getInt(c.contentResolver, Settings.Global.BOOT_COUNT, -1)
 
-class Store private constructor(context: Context) : SQLiteOpenHelper(context.applicationContext, "stillfocus.db", null, 8) {
+class Store private constructor(context: Context) : SQLiteOpenHelper(context.applicationContext, "stillfocus.db", null, 9) {
     private val appContext: Context = context.applicationContext
     val prefs: SharedPreferences = appContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
     val vault: SecureVault by lazy { SecureVault(appContext, prefs) }
@@ -354,6 +358,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         createV2Tables(db)
         createV4Tables(db)
         createV8Tables(db)
+        createV9Tables(db)
         seedModesIfEmpty(db)
         seedTemplatesIfEmpty(db)
         ensureParentConfigRow(db)
@@ -400,7 +405,12 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
             ModeCatalog.defaultModes().firstOrNull { it.id == "digital_minimalist" }?.let { fixedMinimalist ->
                 db.rawQuery("SELECT allowlist, apps_csv FROM modes WHERE id='digital_minimalist'", null).use { c ->
                     if (c.moveToFirst() && c.getInt(0) == 1 && c.getString(1).isNullOrBlank()) {
-                        db.insertWithOnConflict("modes", null, modeToValues(fixedMinimalist), SQLiteDatabase.CONFLICT_REPLACE)
+                        db.insertWithOnConflict(
+                            "modes",
+                            null,
+                            modeToValues(fixedMinimalist, includeDisplayOrder = false),
+                            SQLiteDatabase.CONFLICT_REPLACE
+                        )
                     }
                 }
             }
@@ -437,6 +447,9 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
             createV8Tables(db)
             seedTemplatesIfEmpty(db)
         }
+        if (oldVersion < 9) {
+            createV9Tables(db)
+        }
     }
 
     private fun hasColumn(db: SQLiteDatabase, table: String, column: String): Boolean =
@@ -465,14 +478,15 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                 "strict INTEGER NOT NULL,allow_emergency INTEGER NOT NULL,allow_pause_resume INTEGER NOT NULL,pause_apps_csv TEXT NOT NULL," +
                 "dnd INTEGER NOT NULL,sched_start INTEGER NOT NULL,sched_end INTEGER NOT NULL,sched_days INTEGER NOT NULL," +
                 "sched_enabled INTEGER NOT NULL,favorite INTEGER NOT NULL,enabled INTEGER NOT NULL,future_scoped INTEGER NOT NULL," +
-                "kids_pin_exit INTEGER NOT NULL)"
+                "kids_pin_exit INTEGER NOT NULL,display_order INTEGER NOT NULL DEFAULT 0)"
         )
         db.execSQL(
             "CREATE TABLE IF NOT EXISTS active_mode(" +
                 "id INTEGER PRIMARY KEY CHECK(id=1),mode_id TEXT NOT NULL,start_wall INTEGER NOT NULL,start_elapsed INTEGER NOT NULL," +
                 "duration_ms INTEGER NOT NULL,boot_count INTEGER NOT NULL,paused INTEGER NOT NULL DEFAULT 0," +
                 "paused_at_elapsed INTEGER NOT NULL DEFAULT 0,accumulated_pause_ms INTEGER NOT NULL DEFAULT 0," +
-                "stopwatch INTEGER NOT NULL DEFAULT 0,subject TEXT NOT NULL DEFAULT 'General',strict INTEGER NOT NULL DEFAULT 0)"
+                "stopwatch INTEGER NOT NULL DEFAULT 0,subject TEXT NOT NULL DEFAULT 'General',strict INTEGER NOT NULL DEFAULT 0," +
+                "session_label TEXT NOT NULL DEFAULT '')"
         )
         db.execSQL(
             "CREATE TABLE IF NOT EXISTS parent_config(" +
@@ -553,6 +567,33 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                 "reason_code TEXT NOT NULL," +
                 "mode_name TEXT NOT NULL DEFAULT '')"
         )
+    }
+
+    private fun createV9Tables(db: SQLiteDatabase) {
+        if (!hasColumn(db, "modes", "display_order")) {
+            db.execSQL("ALTER TABLE modes ADD COLUMN display_order INTEGER NOT NULL DEFAULT 0")
+            val existingIds = ArrayList<String>()
+            db.rawQuery("SELECT id FROM modes ORDER BY rowid ASC", null).use { c ->
+                while (c.moveToNext()) existingIds.add(c.getString(0))
+            }
+            var customIdx = 0
+            for (id in existingIds) {
+                val orderVal = if (id.startsWith("custom_")) {
+                    1000 + customIdx++
+                } else {
+                    ModeCatalog.defaultOrderFor(id)
+                }
+                db.update(
+                    "modes",
+                    ContentValues().apply { put("display_order", orderVal) },
+                    "id=?",
+                    arrayOf(id)
+                )
+            }
+        }
+        if (!hasColumn(db, "active_mode", "session_label")) {
+            db.execSQL("ALTER TABLE active_mode ADD COLUMN session_label TEXT NOT NULL DEFAULT ''")
+        }
     }
 
     private fun seedTemplatesIfEmpty(db: SQLiteDatabase) {
@@ -735,20 +776,25 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
             blockEvents = recentBlockEvents(),
             customOverlayMessage = prefs.getString("custom_overlay_msg", "").orEmpty(),
             gentleBedtimeReminder = prefs.getBoolean("gentle_bedtime_reminder", false),
+            timedAppBlock = readTimedAppBlock(),
+            focusBlockSelection = readFocusBlockSelection(),
             revision = _snapshot.value.revision + 1
         )
         _snapshot.value = snap
-        syncExternalSurfacesLocked(snap)
+        syncExternalSurfacesAsync(snap)
     }
 
-    private fun syncExternalSurfacesLocked(snap: StoreSnapshot) {
-        runCatching { FocusWidgetProvider.updateAll(appContext) }
-        runCatching { FocusScheduler.syncOngoingSessionNotification(appContext, snap) }
-        runCatching {
-            TileService.requestListeningState(
-                appContext,
-                ComponentName(appContext, FocusQuickTileService::class.java)
-            )
+    private fun syncExternalSurfacesAsync(snap: StoreSnapshot) {
+        // Dispatch widget, notification, and Quick Tile binder updates off Store's monitor lock to prevent main-thread ANRs.
+        ioScope.launch {
+            runCatching { FocusWidgetProvider.updateAll(appContext) }
+            runCatching { FocusScheduler.syncOngoingSessionNotification(appContext, snap) }
+            runCatching {
+                TileService.requestListeningState(
+                    appContext,
+                    ComponentName(appContext, FocusQuickTileService::class.java)
+                )
+            }
         }
     }
 
@@ -917,7 +963,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
     @Synchronized
     private fun readActiveModeStateRaw(): ActiveModeState? =
         readableDatabase.rawQuery(
-            "SELECT mode_id,start_wall,start_elapsed,duration_ms,boot_count,paused,paused_at_elapsed,accumulated_pause_ms,stopwatch,subject,strict,intention FROM active_mode WHERE id=1",
+            "SELECT mode_id,start_wall,start_elapsed,duration_ms,boot_count,paused,paused_at_elapsed,accumulated_pause_ms,stopwatch,subject,strict,intention,session_label FROM active_mode WHERE id=1",
             null
         ).use {
             if (!it.moveToFirst()) null else ActiveModeState(
@@ -935,7 +981,8 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                 ),
                 subject = it.getString(9),
                 strict = it.getInt(10) == 1,
-                intention = if (it.columnCount > 11 && !it.isNull(11)) it.getString(11) else ""
+                intention = if (it.columnCount > 11 && !it.isNull(11)) it.getString(11) else "",
+                sessionLabel = if (it.columnCount > 12 && !it.isNull(12)) it.getString(12) else ""
             )
         }
 
@@ -1198,6 +1245,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         strictExitProof: StrictExitProof? = null,
         caregiverAuthenticated: Boolean = false,
         intention: String = "",
+        sessionLabel: String = "",
         onResult: ((TransitionResult) -> Unit)? = null
     ) {
         ioScope.launch {
@@ -1210,7 +1258,8 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                 replaceActiveConfirmed = replaceActiveConfirmed,
                 strictExitProof = strictExitProof,
                 caregiverAuthenticated = caregiverAuthenticated,
-                intention = intention
+                intention = intention,
+                sessionLabel = sessionLabel
             )
             onResult?.invoke(res)
         }
@@ -1227,7 +1276,8 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         strictExitProof: StrictExitProof? = null,
         caregiverAuthenticated: Boolean = false,
         installedPackagesOverride: Set<String>? = installedUserPackageSet(),
-        intention: String = ""
+        intention: String = "",
+        sessionLabel: String = ""
     ): TransitionResult {
         val rawMode = modes().firstOrNull { it.id == modeId } ?: return TransitionResult.ModeNotFound
         active()
@@ -1265,6 +1315,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         val boot = bootCount(appContext)
         val cleanSubject = subject.trim().ifBlank { "General" }.take(60)
         val cleanIntention = intention.trim().take(120)
+        val cleanLabel = sessionLabel.trim().take(60)
         val durationMs = minutes * MINUTE_MS
         val effectiveStrict = strictOverride ?: mode.strictMode
         writableDatabase.transaction {
@@ -1286,6 +1337,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                     put("subject", cleanSubject)
                     put("strict", if (effectiveStrict) 1 else 0)
                     put("intention", cleanIntention)
+                    put("session_label", cleanLabel)
                 },
                 SQLiteDatabase.CONFLICT_REPLACE
             )
@@ -1466,18 +1518,27 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         return if (list.isEmpty()) ModeCatalog.defaultModes() else list
     }
 
-    private fun readModesFromDb(db: SQLiteDatabase): List<ModeConfig> =
-        db.rawQuery(
+    private fun readModesFromDb(db: SQLiteDatabase): List<ModeConfig> {
+        val hasOrderCol = hasColumn(db, "modes", "display_order")
+        val sql = if (hasOrderCol) {
             "SELECT id,template_key,name,icon_key,color_hex,category,duration_min,allowlist,apps_csv,limits_json,launches_json," +
                 "block_shorts,block_reels,block_unsafe,yt_study,browser_allow,domains_csv,strict,allow_emergency,allow_pause_resume," +
-                "pause_apps_csv,dnd,sched_start,sched_end,sched_days,sched_enabled,favorite,enabled,future_scoped,kids_pin_exit FROM modes",
-            null
-        ).use {
+                "pause_apps_csv,dnd,sched_start,sched_end,sched_days,sched_enabled,favorite,enabled,future_scoped,kids_pin_exit,display_order " +
+                "FROM modes ORDER BY CASE WHEN id LIKE 'custom_%' THEN 1 ELSE 0 END ASC, " +
+                "CASE WHEN display_order >= 0 THEN display_order ELSE 999999 END ASC, rowid ASC"
+        } else {
+            "SELECT id,template_key,name,icon_key,color_hex,category,duration_min,allowlist,apps_csv,limits_json,launches_json," +
+                "block_shorts,block_reels,block_unsafe,yt_study,browser_allow,domains_csv,strict,allow_emergency,allow_pause_resume," +
+                "pause_apps_csv,dnd,sched_start,sched_end,sched_days,sched_enabled,favorite,enabled,future_scoped,kids_pin_exit FROM modes"
+        }
+        return db.rawQuery(sql, null).use {
             buildList {
                 while (it.moveToNext()) {
+                    val id = it.getString(0)
+                    val orderVal = if (hasOrderCol && it.columnCount > 30) it.getInt(30) else ModeCatalog.defaultOrderFor(id)
                     add(
                         ModeConfig(
-                            id = it.getString(0),
+                            id = id,
                             templateKey = it.getString(1),
                             name = it.getString(2),
                             iconKey = it.getString(3),
@@ -1506,12 +1567,54 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                             favorite = it.getInt(26) == 1,
                             enabled = it.getInt(27) == 1,
                             futureScoped = it.getInt(28) == 1,
-                            requiresKidsPinToExit = it.getInt(29) == 1
+                            requiresKidsPinToExit = it.getInt(29) == 1,
+                            displayOrder = orderVal
                         )
                     )
                 }
             }
         }
+    }
+
+    private fun nextCustomDisplayOrderLocked(db: SQLiteDatabase): Int {
+        val maxExisting = db.rawQuery("SELECT COALESCE(MAX(display_order), 999) FROM modes WHERE id LIKE 'custom_%'", null).use {
+            if (it.moveToFirst()) it.getInt(0) else 999
+        }
+        return maxOf(maxExisting + 1, 1000)
+    }
+
+    private fun upsertModePreservingOrderLocked(db: SQLiteDatabase, mode: ModeConfig) {
+        val hasOrderCol = hasColumn(db, "modes", "display_order")
+        var existingOrder: Int? = null
+        if (hasOrderCol) {
+            db.rawQuery("SELECT display_order FROM modes WHERE id=? LIMIT 1", arrayOf(mode.id)).use { c ->
+                if (c.moveToFirst()) existingOrder = c.getInt(0)
+            }
+        } else {
+            db.rawQuery("SELECT 1 FROM modes WHERE id=? LIMIT 1", arrayOf(mode.id)).use { c ->
+                if (c.moveToFirst()) existingOrder = ModeCatalog.defaultOrderFor(mode.id)
+            }
+        }
+        val resolvedOrder = when {
+            existingOrder != null -> {
+                val cur = existingOrder!!
+                when {
+                    mode.id.startsWith("custom_") -> if (cur >= 1000) cur else nextCustomDisplayOrderLocked(db)
+                    cur > 0 || mode.id == "study" -> cur
+                    else -> ModeCatalog.defaultOrderFor(mode.id)
+                }
+            }
+            mode.id.startsWith("custom_") -> if (mode.displayOrder >= 1000) mode.displayOrder else nextCustomDisplayOrderLocked(db)
+            mode.displayOrder >= 0 -> mode.displayOrder
+            else -> ModeCatalog.defaultOrderFor(mode.id)
+        }
+        val values = modeToValues(mode, orderOverride = resolvedOrder, includeDisplayOrder = hasOrderCol)
+        if (existingOrder != null) {
+            db.update("modes", values, "id=?", arrayOf(mode.id))
+        } else {
+            db.insertWithOnConflict("modes", null, values, SQLiteDatabase.CONFLICT_ABORT)
+        }
+    }
 
     fun modePresetStates(db: SQLiteDatabase = readableDatabase): Map<String, ModePresetState> =
         db.rawQuery(
@@ -1546,7 +1649,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         val latestDefault = ModeCatalog.defaultModes().firstOrNull { it.id == safeMode.id }
         val prevState = modePresetStates()[safeMode.id]
         writableDatabase.transaction {
-            insertWithOnConflict("modes", null, modeToValues(safeMode), SQLiteDatabase.CONFLICT_REPLACE)
+            upsertModePreservingOrderLocked(this, safeMode)
             if (!safeMode.id.startsWith("custom_") && !safeMode.futureScoped) {
                 val nextState = PresetSyncEngine.trackManualEdit(before ?: safeMode, safeMode, latestDefault, prevState)
                 insertWithOnConflict("mode_preset_state", null, presetStateToValues(nextState), SQLiteDatabase.CONFLICT_REPLACE)
@@ -1571,7 +1674,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                 val def = defaultsById[cur.id] ?: continue
                 val prev = states[cur.id]
                 val (updated, nextState) = PresetSyncEngine.applyPresetUpdate(cur, def, prev)
-                insertWithOnConflict("modes", null, modeToValues(updated), SQLiteDatabase.CONFLICT_REPLACE)
+                upsertModePreservingOrderLocked(this, updated)
                 insertWithOnConflict("mode_preset_state", null, presetStateToValues(nextState), SQLiteDatabase.CONFLICT_REPLACE)
             }
         }
@@ -1613,7 +1716,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         if (modeId.startsWith("custom_")) return
         val def = ModeCatalog.defaultModes().firstOrNull { it.id == modeId && !it.futureScoped } ?: return
         writableDatabase.transaction {
-            insertWithOnConflict("modes", null, modeToValues(def), SQLiteDatabase.CONFLICT_REPLACE)
+            upsertModePreservingOrderLocked(this, def)
             insertWithOnConflict(
                 "mode_preset_state",
                 null,
@@ -2246,21 +2349,26 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
             buildList { while (it.moveToNext()) add(it.getString(0)) }
         }
 
-    fun addSubject(s: String) {
-        ioScope.launch { addSubjectSync(s) }
+    fun addSubject(s: String, onAdded: ((String) -> Unit)? = null) {
+        val trimmed = s.trim().take(60)
+        if (trimmed.isBlank()) return
+        ioScope.launch {
+            val saved = addSubjectSync(trimmed)
+            if (saved != null) onAdded?.invoke(saved)
+        }
     }
 
     @Synchronized
-    private fun addSubjectSync(s: String) {
-        if (s.isNotBlank()) {
-            writableDatabase.insertWithOnConflict(
-                "subjects",
-                null,
-                ContentValues().apply { put("name", s.trim().take(60)) },
-                SQLiteDatabase.CONFLICT_IGNORE
-            )
-            emitSnapshot()
-        }
+    private fun addSubjectSync(clean: String): String? {
+        if (clean.isBlank()) return null
+        writableDatabase.insertWithOnConflict(
+            "subjects",
+            null,
+            ContentValues().apply { put("name", clean) },
+            SQLiteDatabase.CONFLICT_IGNORE
+        )
+        emitSnapshot()
+        return clean
     }
 
     fun deleteSubject(s: String) {
@@ -2568,7 +2676,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                 val mode = rawMode.copy(
                     scheduleEnabled = rawMode.scheduleEnabled && importMode == BackupImportMode.REPLACE
                 ).sanitizeForSave()
-                insertWithOnConflict("modes", null, modeToValues(mode), SQLiteDatabase.CONFLICT_REPLACE)
+                upsertModePreservingOrderLocked(this, mode)
                 if (!mode.id.startsWith("custom_")) {
                     defaultsById[mode.id]?.let { def ->
                         val migratedState = PresetSyncEngine.deriveStateForLegacyMigration(mode, def)
@@ -2785,7 +2893,11 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         emitSnapshot()
     }
 
-    private fun modeToValues(m: ModeConfig) = ContentValues().apply {
+    private fun modeToValues(
+        m: ModeConfig,
+        orderOverride: Int? = null,
+        includeDisplayOrder: Boolean = true
+    ) = ContentValues().apply {
         put("id", m.id)
         put("template_key", m.templateKey)
         put("name", m.name)
@@ -2816,6 +2928,128 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         put("enabled", if (m.enabled) 1 else 0)
         put("future_scoped", if (m.futureScoped) 1 else 0)
         put("kids_pin_exit", if (m.requiresKidsPinToExit) 1 else 0)
+        if (includeDisplayOrder) {
+            val resolved = orderOverride ?: if (m.displayOrder >= 0) m.displayOrder else ModeCatalog.defaultOrderFor(m.id)
+            put("display_order", resolved)
+        }
+    }
+
+    fun readTimedAppBlock(): TimedAppBlock? {
+        val pkgs = csvToSet(prefs.getString("timed_block_pkgs", ""))
+        if (pkgs.isEmpty()) return null
+        val untilStopped = prefs.getBoolean("timed_block_until_stopped", false)
+        val updatedWall = prefs.getLong("timed_block_updated_wall", 0L)
+        val clock = if (untilStopped) {
+            null
+        } else {
+            val durMs = prefs.getLong("timed_block_duration_ms", 0L)
+            if (durMs <= 0L) return null
+            FocusClock(
+                startWall = prefs.getLong("timed_block_start_wall", 0L),
+                startElapsed = prefs.getLong("timed_block_start_elapsed", 0L),
+                durationMs = durMs,
+                bootCount = prefs.getInt("timed_block_boot", -1)
+            )
+        }
+        val block = TimedAppBlock(pkgs, clock, updatedWall)
+        val nowWall = System.currentTimeMillis()
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val boot = bootCount(appContext)
+        return block.takeIf { it.isActive(nowWall, nowElapsed, boot) }
+    }
+
+    fun canEditTimedBlocks(): Boolean {
+        val pc = parentConfig()
+        val nowLocal = LocalDateTime.now()
+        val kidsLocked = pc.toKidsPolicyConfig().let { kp ->
+            kp.kidsModeActive || kp.schoolSchedule?.active(nowLocal) == true || kp.bedtimeSchedule?.active(nowLocal) == true
+        }
+        return !kidsLocked
+    }
+
+    fun readFocusBlockSelection(): Set<String> =
+        csvToSet(prefs.getString("focus_block_selection", ""))
+
+    fun setFocusBlockSelectionAsync(packages: Set<String>, onResult: ((Boolean) -> Unit)? = null) {
+        ioScope.launch {
+            val safe = protectedPackages(appContext)
+            val clean = packages.map { it.trim() }.filter { it.isNotBlank() && it !in safe && it != appContext.packageName }.toSet()
+            prefs.edit(commit = true) { putString("focus_block_selection", setToCsv(clean)) }
+            emitSnapshot()
+            onResult?.invoke(true)
+        }
+    }
+
+    fun setTimedAppBlockAsync(
+        packages: Set<String>,
+        durationMinutes: Int?,
+        caregiverAuthenticated: Boolean = false,
+        onResult: ((Boolean) -> Unit)? = null
+    ) {
+        ioScope.launch {
+            val res = setTimedAppBlockSync(packages, durationMinutes, caregiverAuthenticated)
+            onResult?.invoke(res)
+        }
+    }
+
+    @Synchronized
+    fun setTimedAppBlockSync(
+        packages: Set<String>,
+        durationMinutes: Int?,
+        caregiverAuthenticated: Boolean = false
+    ): Boolean {
+        if (!canEditTimedBlocks() && !caregiverAuthenticated) return false
+        val safe = protectedPackages(appContext)
+        val clean = packages.map { it.trim() }.filter { it.isNotBlank() && it !in safe && it != appContext.packageName }.toSet()
+        if (clean.isEmpty()) {
+            return clearTimedAppBlockSync(caregiverAuthenticated)
+        }
+        val nowWall = System.currentTimeMillis()
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val boot = bootCount(appContext)
+        val untilStopped = durationMinutes == null
+        val durMs = (durationMinutes ?: 0).coerceIn(1, 1440) * MINUTE_MS
+        prefs.edit(commit = true) {
+            putString("timed_block_pkgs", setToCsv(clean))
+            putBoolean("timed_block_until_stopped", untilStopped)
+            putLong("timed_block_updated_wall", nowWall)
+            if (untilStopped) {
+                remove("timed_block_start_wall")
+                remove("timed_block_start_elapsed")
+                remove("timed_block_duration_ms")
+                remove("timed_block_boot")
+            } else {
+                putLong("timed_block_start_wall", nowWall)
+                putLong("timed_block_start_elapsed", nowElapsed)
+                putLong("timed_block_duration_ms", durMs)
+                putInt("timed_block_boot", boot)
+            }
+        }
+        emitSnapshot()
+        return true
+    }
+
+    fun clearTimedAppBlockAsync(caregiverAuthenticated: Boolean = false, onResult: ((Boolean) -> Unit)? = null) {
+        ioScope.launch {
+            val res = clearTimedAppBlockSync(caregiverAuthenticated)
+            onResult?.invoke(res)
+        }
+    }
+
+    @Synchronized
+    fun clearTimedAppBlockSync(caregiverAuthenticated: Boolean = false): Boolean {
+        if (!canEditTimedBlocks() && !caregiverAuthenticated) return false
+        prefs.edit(commit = true) {
+            remove("timed_block_pkgs")
+            remove("timed_block_until_stopped")
+            remove("timed_block_updated_wall")
+            remove("timed_block_start_wall")
+            remove("timed_block_start_elapsed")
+            remove("timed_block_duration_ms")
+            remove("timed_block_boot")
+        }
+        emitSnapshot()
+        return true
     }
 
     private fun presetStateToValues(s: ModePresetState) = ContentValues().apply {

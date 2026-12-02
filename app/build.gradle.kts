@@ -1,3 +1,5 @@
+import java.time.Instant
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -45,7 +47,19 @@ android {
         }
     }
     buildTypes {
+        debug {
+            val gitCommit = runCatching {
+                ProcessBuilder("git", "rev-parse", "--short", "HEAD")
+                    .directory(rootProject.projectDir)
+                    .start()
+                    .inputStream.bufferedReader().readText().trim()
+            }.getOrDefault("").ifBlank { "unknown" }
+            buildConfigField("String", "BUILD_COMMIT", quoted(gitCommit))
+            buildConfigField("String", "BUILD_TIME_UTC", quoted(Instant.now().toString()))
+        }
         release {
+            buildConfigField("String", "BUILD_COMMIT", quoted("release"))
+            buildConfigField("String", "BUILD_TIME_UTC", quoted(""))
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

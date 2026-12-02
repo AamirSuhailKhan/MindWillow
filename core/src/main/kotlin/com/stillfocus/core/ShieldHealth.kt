@@ -97,7 +97,8 @@ object ShieldStatusEvaluator {
         activeScheduledModes: List<ModeConfig> = emptyList(),
         shieldSchedules: List<Schedule> = emptyList(),
         scheduledModeCandidates: List<ModeConfig> = emptyList(),
-        kidsPolicy: KidsPolicyConfig = KidsPolicyConfig()
+        kidsPolicy: KidsPolicyConfig = KidsPolicyConfig(),
+        timedBlockedApps: Int = 0
     ): ShieldStatusSummary {
         val activeSession = activeModeConfig != null || !activeSessionOrModeLabel.isNullOrBlank()
         val kidsActiveNow = kidsPolicy.kidsModeActive ||
@@ -109,12 +110,12 @@ object ShieldStatusEvaluator {
 
         val alwaysOnLimitsEffective = (configuredLimitsCount > 0 || hasAnyModeDailyLimits) && health.usageStatsGranted
         val alwaysOnMonitors = configuredShortsEnabled || configuredPauseCount > 0 || alwaysOnLimitsEffective
-        val enforcingNow = kidsActiveNow || activeSession || enforcingSchedule || alwaysOnMonitors
+        val enforcingNow = kidsActiveNow || timedBlockedApps > 0 || activeSession || enforcingSchedule || alwaysOnMonitors
 
         val stage = when {
             !health.accessibilitySettingEnabled -> ShieldProtectionStage.TURNED_OFF
             !health.serviceBound || health.serviceInterrupted -> ShieldProtectionStage.INTERRUPTED
-            health.temporarilyPaused && activeModeConfig?.strictMode != true && !kidsActiveNow -> ShieldProtectionStage.PAUSED
+            health.temporarilyPaused && activeModeConfig?.strictMode != true && !kidsActiveNow && timedBlockedApps == 0 -> ShieldProtectionStage.PAUSED
             enforcingNow -> ShieldProtectionStage.ACTIVE_ENFORCING
             else -> ShieldProtectionStage.READY_ARMED
         }
@@ -135,7 +136,7 @@ object ShieldStatusEvaluator {
             activeSession || shieldSchedActiveNow -> maxOf(configuredBlockedApps, enforcedAppsNow.size)
             enforcingSchedule -> enforcedAppsNow.size
             else -> 0
-        }
+        }.let { maxOf(it, timedBlockedApps) }
 
         val activeLabel = when {
             kidsPolicy.bedtimeSchedule?.active(nowLocal) == true -> "Kids Bedtime"

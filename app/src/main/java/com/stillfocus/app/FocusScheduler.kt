@@ -131,8 +131,7 @@ object FocusScheduler {
         val titleLabel = when {
             am != null -> {
                 val modeObj = if (isStandaloneSessionId(am.modeId)) null else snap.modes.firstOrNull { it.id == am.modeId }
-                when {
-                    modeObj != null -> LocaleHelper.localizedModeName(localized, modeObj)
+                LocaleHelper.resolveActiveLabel(localized, am, modeObj) ?: when {
                     am.clock.stopwatchMode -> localized.getString(R.string.focus_stopwatch_title)
                     am.modeId == STANDALONE_BREAK_ID -> localized.getString(R.string.focus_break_label)
                     else -> am.subject.ifBlank { localized.getString(R.string.focus_session_label_default) }

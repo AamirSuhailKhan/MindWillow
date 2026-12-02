@@ -182,7 +182,33 @@ object YouTubeAccessibilityRegistry {
         "explore_tab",
         "subscriptions_tab",
         "feed_filter_bar",
-        "rich_grid_recycler"
+        "rich_grid_recycler",
+        "yt_nav_home_selected",
+        "yt_nav_subscriptions_selected",
+        "yt_nav_explore_selected"
+    )
+
+    val FAST_ANCHOR_IDS = listOf(
+        "pivot_bar",
+        "home_tab",
+        "explore_tab",
+        "subscriptions_tab",
+        "feed_filter_bar",
+        "rich_grid_recycler",
+        "watch_panel",
+        "watch_list",
+        "next_gen_watch_layout",
+        "reel_recycler",
+        "reel_watch_fragment_root",
+        "shorts_player_view_pager",
+        "search_edit_text",
+        "search_results_list",
+        "collapsing_header_container",
+        "channel_header",
+        "playlist_header",
+        "tabs_bar_view",
+        "comments_section",
+        "engagement_panel_comments"
     )
 
     private val SEARCH_VIEW_IDS = setOf(
@@ -269,12 +295,23 @@ object YouTubeAccessibilityRegistry {
         val simpleIds = ids.map { it.substringAfterLast('/') }.toSet()
         val fullWatchOpen = simpleIds.any { it in WATCH_CONTAINER_IDS }
         val isMiniPlayerOnly = !fullWatchOpen && simpleIds.any { it in MINI_PLAYER_IDS }
+        val explicitFeedSelected = simpleIds.any {
+            it == "yt_nav_home_selected" ||
+                it == "yt_nav_subscriptions_selected" ||
+                it == "yt_nav_explore_selected"
+        }
+        val hasChannelHeader = simpleIds.any { it in CHANNEL_PLAYLIST_IDS } && !explicitFeedSelected
         return when {
             shortVideo(YOUTUBE_PKG, ids) -> YouTubeScreenState.SHORTS
             simpleIds.any { it in COMMENTS_VIEW_IDS } -> YouTubeScreenState.COMMENTS
-            simpleIds.any { it in SEARCH_VIEW_IDS } -> YouTubeScreenState.SEARCH
+            // Preserve approved Channel/Playlist browsing when YouTube shows bottom pivot_bar + miniplayer.
+            !fullWatchOpen && hasChannelHeader -> YouTubeScreenState.CHANNEL_OR_PLAYLIST
+            // An inline autoplay preview on the Home/Search feed must never masquerade as full Watch playback.
+            !fullWatchOpen && simpleIds.any { it in HOME_FEED_TAB_IDS } -> YouTubeScreenState.HOME_FEED
+            !fullWatchOpen && simpleIds.any { it in SEARCH_VIEW_IDS } -> YouTubeScreenState.SEARCH
             !isMiniPlayerOnly && simpleIds.any { it in PLAYER_VIEW_IDS } -> YouTubeScreenState.WATCH_VIDEO
             simpleIds.any { it in CHANNEL_PLAYLIST_IDS } -> YouTubeScreenState.CHANNEL_OR_PLAYLIST
+            simpleIds.any { it in SEARCH_VIEW_IDS } -> YouTubeScreenState.SEARCH
             simpleIds.any { it in HOME_FEED_TAB_IDS } -> YouTubeScreenState.HOME_FEED
             else -> YouTubeScreenState.UNKNOWN
         }

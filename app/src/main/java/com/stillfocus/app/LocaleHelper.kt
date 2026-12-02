@@ -61,4 +61,14 @@ object LocaleHelper {
         }
         return if (resId != 0) context.getString(resId) else mode.name
     }
+
+    fun resolveActiveLabel(
+        context: Context,
+        activeMode: ActiveModeState?,
+        modeObj: ModeConfig?
+    ): String? = when {
+        activeMode?.sessionLabel?.isNotBlank() == true -> activeMode.sessionLabel
+        modeObj != null -> localizedModeName(context, modeObj)
+        else -> null
+    }
 }

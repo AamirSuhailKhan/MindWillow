@@ -43,7 +43,9 @@ object AppRuntimeState {
             }
 
             override fun onActivityPaused(activity: Activity) {
-                // Do not clear foreground on transient permission dialogs or rotation pause.
+                if (activity is MainActivity && !activity.isChangingConfigurations) {
+                    isMainActivityForeground = false
+                }
             }
 
             override fun onActivityStopped(activity: Activity) {

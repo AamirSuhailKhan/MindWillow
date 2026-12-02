@@ -141,6 +141,7 @@ private fun resolveShieldStyle(
     val badgeRes = when {
         reasonCode in setOf("daily_limit_reached", "kids_app_limit") -> R.string.overlay_badge_daily_limit
         reasonCode == "launch_limit_reached" -> R.string.overlay_badge_launch_limit
+        reasonCode == "timed_app_block" -> R.string.overlay_badge_timed_block
         reasonCode in setOf("shorts_blocked", "reels_blocked") -> R.string.overlay_badge_short_video
         reasonCode.startsWith("youtube_") -> R.string.overlay_badge_yt_study
         reasonCode == "website_unverified" -> R.string.overlay_badge_unknown_site
@@ -152,6 +153,7 @@ private fun resolveShieldStyle(
     }
     val guidanceRes = when {
         reasonCode.startsWith("kids_") -> R.string.overlay_guidance_kids
+        reasonCode == "timed_app_block" -> R.string.overlay_guidance_timed_block
         reasonCode == "website_unverified" -> R.string.overlay_guidance_unknown_site
         reasonCode.startsWith("youtube_") -> R.string.overlay_guidance_yt_study
         reasonCode in setOf("shorts_blocked", "reels_blocked") -> R.string.overlay_guidance_short_video
@@ -159,6 +161,14 @@ private fun resolveShieldStyle(
         else -> R.string.overlay_guidance_default
     }
     return when {
+        reasonCode == "timed_app_block" -> BlockingShieldStyle(
+            cardBg = if (darkTheme) "#1A1B16" else "#FFFDF9",
+            cardStroke = if (darkTheme) "#4E3A2B" else "#E9D2C0",
+            accentBg = if (darkTheme) "#38261B" else "#F7E4D5",
+            accentInk = if (darkTheme) "#F1BEA0" else "#743B21",
+            badgeText = context.getString(badgeRes),
+            guidanceText = context.getString(guidanceRes)
+        )
         reasonCode in setOf("daily_limit_reached", "launch_limit_reached", "kids_app_limit") -> BlockingShieldStyle(
             cardBg = if (darkTheme) "#1C1A17" else "#FFFCFA",
             cardStroke = if (darkTheme) "#4D3327" else "#ECCFC1",
@@ -317,6 +327,24 @@ object BlockingOverlay {
         headerRow.addView(brandPill)
         headerRow.addView(badgeView)
         card.addView(headerRow)
+
+        if (!isMicro && !isCompact) {
+            val artVariant = when {
+                reasonCode.startsWith("kids_") -> ShieldArtVariant.KIDS_WOODLAND
+                reasonCode == "timed_app_block" -> ShieldArtVariant.TIMED_BLOCK
+                reasonCode in setOf("shorts_blocked", "reels_blocked") -> ShieldArtVariant.SHORTS_GUARD
+                reasonCode.startsWith("youtube_") || reasonCode in setOf("website_blocked", "website_unverified", "safe_browsing_blocked", "unsupported_browser") -> ShieldArtVariant.STUDY_MODE
+                else -> ShieldArtVariant.SANCTUARY
+            }
+            card.addView(
+                GardenShieldArtView(context, darkTheme, artVariant).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        px(64)
+                    ).apply { topMargin = px(12) }
+                }
+            )
+        }
 
         val iconDp = if (isCompact) 48 else 88
         val haloDp = if (isCompact) 44 else 64
@@ -667,7 +695,17 @@ object BlockingOverlay {
                 iconTintHex = skyInk
             )
         } else null to null
-        halo?.let { card.addView(it) }
+        if (!isMicro && !isCompact) {
+            card.addView(
+                GardenShieldArtView(context, darkTheme, ShieldArtVariant.KIDS_WOODLAND).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        px(64)
+                    ).apply { bottomMargin = px(12) }
+                }
+            )
+        }
+        halo?.let { if (isCompact) card.addView(it) else haloAnimator?.cancel() }
 
         card.addView(createLabel(context, ::px, context.getString(R.string.overlay_brand), 11f, skyInk, bold = true))
         card.addView(createLabel(context, ::px, context.getString(R.string.kids_yt_redirect_title), if (isCompact) 17f else 24f, skyInk, topMarginDp = if (isCompact) 4 else 8, bold = true))
@@ -774,17 +812,30 @@ object BlockingOverlay {
             cornerDp = if (isCompact) 20 else 28
         )
 
-        val (halo, haloAnimator) = createBreathingHalo(
-            context = context,
-            px = ::px,
-            sizeDp = if (isCompact) 46 else 84,
-            durationMs = 2500L,
-            reduceMotion = reduceMotion,
-            fillHex = haloFill,
-            strokeHex = amberInk,
-            iconTintHex = amberInk
-        )
-        card.addView(halo)
+        if (!isCompact) {
+            card.addView(
+                GardenShieldArtView(context, darkTheme, ShieldArtVariant.MINDFUL_PAUSE).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        px(64)
+                    ).apply { bottomMargin = px(12) }
+                }
+            )
+        }
+        val (halo, haloAnimator) = if (isCompact) {
+            createBreathingHalo(
+                context = context,
+                px = ::px,
+                sizeDp = 46,
+                durationMs = 2500L,
+                reduceMotion = reduceMotion,
+                fillHex = haloFill,
+                strokeHex = amberInk,
+                iconTintHex = amberInk
+            ).also { it.first.let { h -> card.addView(h) } }
+        } else {
+            null to null
+        }
 
         val displayApp = appName.ifBlank { context.getString(R.string.app_name) }
         card.addView(createLabel(context, ::px, context.getString(R.string.overlay_brand), 11f, amberInk, bold = true))

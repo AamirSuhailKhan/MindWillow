@@ -212,7 +212,8 @@ data class ModeConfig(
     val favorite: Boolean = false,
     val enabled: Boolean = true,
     val futureScoped: Boolean = false,
-    val requiresKidsPinToExit: Boolean = false
+    val requiresKidsPinToExit: Boolean = false,
+    val displayOrder: Int = -1
 ) {
     fun isScheduledActive(at: LocalDateTime): Boolean {
         if (!enabled || !scheduleEnabled || futureScoped) return false
@@ -279,7 +280,10 @@ data class PolicyContext(
     val approvedYouTubeItems: List<YouTubeStudyItem> = emptyList(),
     val blockYouTubeHomeRecommendations: Boolean = false,
     val blockYouTubeComments: Boolean = false,
-    val installedUserPackages: Set<String>? = null
+    val installedUserPackages: Set<String>? = null,
+    val timedAppBlock: TimedAppBlock? = null,
+    val activeStrict: Boolean = false,
+    val policyGeneration: Long = 0L
 )
 
 data class PolicyDecision(
@@ -691,6 +695,13 @@ object ModeCatalog {
             enabled = false
         )
     )
+
+    private val canonicalOrderById: Map<String, Int> by lazy {
+        defaultModes().withIndex().associate { (idx, m) -> m.id to idx }
+    }
+
+    fun defaultOrderFor(modeId: String): Int =
+        canonicalOrderById[modeId] ?: Int.MAX_VALUE
 }
 
 object ModePolicyEngine {
@@ -805,10 +816,15 @@ object ModePolicyEngine {
             }
         }
 
-        // 3. Adult per-package emergency bypass (60 seconds)
-        if (ctx.nowElapsedMs < ctx.emergencyBypassUntilElapsed) {
-            return PolicyDecision(BlockAction.ALLOW, "emergency_bypass")
-        }
+        // 3. Independent user-configured timed/manual app blocks (cannot be skipped by stale adult emergency pass)
+        ctx.timedAppBlock?.decision(
+            pkg = pkg,
+            own = ctx.ownPkg,
+            protected = ctx.protectedPackages,
+            nowWall = ctx.nowWallMs,
+            nowElapsed = ctx.nowElapsedMs,
+            boot = ctx.currentBoot
+        )?.let { return it }
 
         // 4. Merge active Focus/Mode + Concurrent Scheduled Modes via Conflict Resolution (strictest wins)
         val runningMode = ctx.activeMode?.takeIf { !it.futureScoped && it.enabled }?.let { mode ->
@@ -830,8 +846,8 @@ object ModePolicyEngine {
         }
 
         val effectiveEnforcement = activeModes.isNotEmpty() || ctx.legacySessionActive || ctx.legacyScheduleActive
-        val strict = activeModes.any { it.strictMode }
-        val modeDisablesEmergency = activeModes.any { !it.allowEmergency }
+        val strict = ctx.activeStrict || activeModes.any { it.strictMode }
+        val modeDisablesEmergency = strict || activeModes.any { !it.allowEmergency }
 
         // Check app daily limits & daily launch limits across legacy rule + all active modes
         val candidateMinuteLimits = buildList {
@@ -899,11 +915,21 @@ object ModePolicyEngine {
                 reasonCode = if (ctx.legacySessionActive) "focus_boundary" else "schedule_boundary",
                 modeName = runningMode?.name,
                 remainingMs = activeRemainingMs,
-                strict = strict
+                strict = strict,
+                enforceWithoutEmergency = modeDisablesEmergency
             )
         }
 
-        // 5. Content-level filters (YouTube Study / Shorts / Reels / Safe Browsing / Browser Study)
+        // 5. Adult emergency bypass applies ONLY when non-strict, non-Kids, and not overridden by independent TimedAppBlock
+        if (!modeDisablesEmergency &&
+            !kids.kidsModeActive &&
+            !parentScheduleActive &&
+            ctx.nowElapsedMs < ctx.emergencyBypassUntilElapsed
+        ) {
+            return PolicyDecision(BlockAction.ALLOW, "emergency_bypass")
+        }
+
+        // 6. Content-level filters (YouTube Study / Shorts / Reels / Safe Browsing / Browser Study)
         val shortsRequested = ctx.legacyShortsEnabled ||
             activeModes.any { it.blockShorts || it.youtubeStudyOnly }
         val reelsRequested = ctx.legacyShortsEnabled ||
@@ -927,7 +953,7 @@ object ModePolicyEngine {
                     channelMetaText = ctx.detectedYouTubeChannelText,
                     titleMetaText = ctx.detectedYouTubeTitleText,
                     approvedItems = ctx.approvedYouTubeItems,
-                    blockHomeAndRecs = strict || ctx.blockYouTubeHomeRecommendations,
+                    blockHomeAndRecs = strict || ctx.blockYouTubeHomeRecommendations || youtubeStudyMode.youtubeStudyOnly,
                     blockComments = strict || ctx.blockYouTubeComments
                 )
                 if (ytRestricted != null) {
@@ -1065,9 +1091,9 @@ fun generateStudyTimetable(
     val scored = candidates.map { s ->
         val examBoost = when (s.nearestExamDate?.let { ChronoUnit.DAYS.between(today, it) }) {
             null -> 0
-            in Long.MIN_VALUE..0 -> 1
-            in 1..7 -> 6
-            in 8..21 -> 4
+            in Long.MIN_VALUE..0L -> 1
+            in 1L..7L -> 6
+            in 8L..21L -> 4
             else -> 2
         }
         val chapterEffort = (s.unfinishedChapterMinutes.coerceAtLeast(0) / 45).coerceIn(0, 4)
