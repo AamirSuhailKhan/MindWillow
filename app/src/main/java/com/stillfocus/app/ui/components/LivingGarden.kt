@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,6 +38,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -47,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.clip
 import com.stillfocus.app.R
 import com.stillfocus.app.Session
 import com.stillfocus.app.ui.theme.LocalFocusExtras
@@ -87,7 +90,8 @@ fun PlantSpeciesArtwork(
     growth: Float,
     reduceMotion: Boolean,
     modifier: Modifier = Modifier,
-    size: Dp = 120.dp
+    size: Dp = 120.dp,
+    showHalo: Boolean = true
 ) {
     val targetGrowth = growth.coerceIn(0f, 1f)
     val smoothGrowth by animateFloatAsState(
@@ -95,8 +99,8 @@ fun PlantSpeciesArtwork(
         animationSpec = tween(durationMillis = if (reduceMotion) 0 else 450, easing = FastOutSlowInEasing),
         label = "plantGrowth"
     )
-    val swayTransition = rememberInfiniteTransition(label = "leafSway")
-    val swayDeg by if (!reduceMotion && smoothGrowth > 0.05f) {
+    val swayDeg by if (!reduceMotion && targetGrowth > 0.005f) {
+        val swayTransition = rememberInfiniteTransition(label = "leafSway")
         swayTransition.animateFloat(
             initialValue = -1.8f,
             targetValue = 1.8f,
@@ -118,7 +122,7 @@ fun PlantSpeciesArtwork(
         val cx = w * 0.5f
         val groundY = h * 0.86f
         val haloColor = if (dark) Color(0xFF234736) else Color(0xFFE7F0E0)
-        drawCircle(color = haloColor, radius = minOf(w, h) * 0.44f, center = Offset(cx, h * 0.50f))
+        if (showHalo) drawCircle(color = haloColor, radius = minOf(w, h) * 0.44f, center = Offset(cx, h * 0.50f))
         drawSoilBed(cx, groundY, w * 0.34f, h * 0.08f, dark)
         rotate(degrees = swayDeg, pivot = Offset(cx, groundY)) {
             drawSpeciesSpecimen(
@@ -131,6 +135,60 @@ fun PlantSpeciesArtwork(
                 dark = dark
             )
         }
+    }
+}
+
+/** An original local illustration. The specimen uses the authoritative timer fraction. */
+@Composable
+fun LivingFocusLandscape(
+    species: PlantSpecies,
+    growth: Float,
+    reduceMotion: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val dark = LocalFocusExtras.current.isDark
+    BoxWithConstraints(modifier.fillMaxWidth().height(218.dp).clip(RoundedCornerShape(24.dp)),
+        contentAlignment = Alignment.Center) {
+        val plantSize = minOf(maxWidth, 210.dp)
+        Canvas(Modifier.matchParentSize()) {
+            val w = size.width
+            val h = size.height
+            drawRect(brush = Brush.verticalGradient(
+                if (dark) listOf(Color(0xFF19362D), Color(0xFF344F3B))
+                else listOf(Color(0xFFDAECE7), Color(0xFFFCF1D8))
+            ))
+            drawCircle(if (dark) Color(0xFFB7C7AE) else Color(0xFFF0D29A),
+                radius = h * .12f, center = Offset(w * .82f, h * .18f))
+            val far = Path().apply {
+                moveTo(0f, h * .60f)
+                quadraticTo(w * .22f, h * .29f, w * .48f, h * .60f)
+                quadraticTo(w * .77f, h * .77f, w, h * .45f)
+                lineTo(w, h); lineTo(0f, h); close()
+            }
+            drawPath(far, if (dark) Color(0xFF2C4C38) else Color(0xFFC4D8BA))
+            val meadow = Path().apply {
+                moveTo(0f, h * .78f); quadraticTo(w * .50f, h * .56f, w, h * .78f)
+                lineTo(w, h); lineTo(0f, h); close()
+            }
+            drawPath(meadow, if (dark) Color(0xFF385A40) else Color(0xFFA9C69E))
+            for (x in listOf(.09f, .18f, .84f, .94f)) {
+                val px = w * x
+                drawLine(Color(0xFF668A66), Offset(px, h * .85f), Offset(px, h * .49f), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+                drawOval(if (dark) Color(0xFF52785A) else Color(0xFF7EA47B),
+                    topLeft = Offset(px - w * .035f, h * .43f), size = Size(w * .07f, h * .24f))
+            }
+            val potY = h * .83f
+            drawOval(Color.Black.copy(alpha = .12f), Offset(w * .35f, h * .92f), Size(w * .30f, h * .045f))
+            val pot = Path().apply {
+                moveTo(w * .36f, potY); lineTo(w * .64f, potY)
+                lineTo(w * .60f, h * .95f); quadraticTo(w * .50f, h * .98f, w * .40f, h * .95f); close()
+            }
+            drawPath(pot, if (dark) Color(0xFF9F7058) else Color(0xFFC68B68))
+            drawOval(if (dark) Color(0xFF745848) else Color(0xFF80644E),
+                Offset(w * .36f, potY - h * .02f), Size(w * .28f, h * .04f))
+        }
+        PlantSpeciesArtwork(species = species, growth = growth, reduceMotion = reduceMotion,
+            size = plantSize, showHalo = false, modifier = Modifier.align(Alignment.TopCenter))
     }
 }
 
@@ -172,7 +230,7 @@ private fun DrawScope.drawSpeciesSpecimen(
         else -> if (dark) Color(0xFF77B98E) else Color(0xFF3B6F52)
     }
 
-    if (growth <= 0.03f) {
+    if (growth <= 0.005f) {
         val seedColor = if (dark) Color(0xFFD9AE7E) else Color(0xFF946435)
         drawOval(
             color = seedColor,
@@ -351,12 +409,12 @@ fun LivingGardenSanctuaryCard(
     val extras = LocalFocusExtras.current
     val dark = extras.isDark
     val completedPlants = remember(sessions) {
-        sessions.filter { it.kind == "focus" && it.actual >= MINUTE_MS }
+        sessions.filter { it.kind == "focus" && it.finished != null && it.duration > 0L && it.actual >= it.duration }
+            .distinctBy { it.id }
             .sortedByDescending { it.start }
-            .take(18)
             .map { s ->
                 val sp = LivingPlantGrowth.speciesForSession(s.id, s.subject, s.intention)
-                Triple(s, sp, ((s.actual.toFloat() / (25f * MINUTE_MS)).coerceIn(0.45f, 1.0f)))
+                Triple(s, sp, 1f)
             }
     }
     var selectedIdx by remember(completedPlants.size) { mutableIntStateOf(0) }
@@ -430,9 +488,9 @@ fun LivingGardenSanctuaryCard(
 
             if (completedPlants.isEmpty()) {
                 drawSoilBed(w * 0.50f, h * 0.82f, 34f, 12f, dark)
-                drawSpeciesSpecimen(PlantSpecies.SUNFLOWER, w * 0.50f, h * 0.82f, h * 0.28f, 32f, 0.14f, dark)
+                // Empty garden: prepared soil, not an unearned plant.
             } else {
-                completedPlants.forEachIndexed { idx, (_, species, scaleFactor) ->
+                completedPlants.take(18).forEachIndexed { idx, (_, species, scaleFactor) ->
                     val col = idx % 6
                     val row = idx / 6
                     val px = w * (0.12f + col * 0.152f + (if (row % 2 == 1) 0.04f else 0f))

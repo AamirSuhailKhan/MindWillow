@@ -658,6 +658,8 @@ class MainActivity : ComponentActivity() {
                                     shieldSubTab = 3
                                     tab = 2
                                 },
+                                onOpenFocus = { tab = 1 },
+                                onOpenBlockApps = { shieldSubTab = 0; tab = 2 },
                                 onNotice = { notice = it },
                                 goalMinutes = goalMinutes,
                                 reduceMotion = effectiveReduceMotion,

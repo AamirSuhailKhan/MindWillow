@@ -66,7 +66,8 @@ fun GardenQuickBlockSection(
     snap: StoreSnapshot,
     apps: List<InstalledAppInfo>,
     resumeTick: Int,
-    onNotice: (String) -> Unit
+    onNotice: (String) -> Unit,
+    protectionAvailable: Boolean = false
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -87,6 +88,8 @@ fun GardenQuickBlockSection(
     var customMinText by rememberSaveable { mutableStateOf("45") }
     var categoryIdx by rememberSaveable { mutableIntStateOf(0) }
     var quickSearch by rememberSaveable { mutableStateOf("") }
+    var visibleAppCount by remember(quickSearch, categoryIdx) { mutableIntStateOf(12) }
+    var applying by remember { mutableStateOf(false) }
 
     val nowWall = remember(resumeTick, snap.revision) { System.currentTimeMillis() }
     val nowElapsed = remember(resumeTick, snap.revision) { SystemClock.elapsedRealtime() }
@@ -142,7 +145,7 @@ fun GardenQuickBlockSection(
                     Icon(Icons.Default.LockClock, contentDescription = null, tint = extras.peachInk)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = stringResource(R.string.block_active_rules_title),
+                            text = stringResource(if (protectionAvailable) R.string.block_active_rules_title else R.string.recovery_rule_saved_unavailable),
                             style = MaterialTheme.typography.labelMedium,
                             color = extras.peachInk
                         )
@@ -222,7 +225,7 @@ fun GardenQuickBlockSection(
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                quickFilteredApps.take(12).forEach { app ->
+                quickFilteredApps.take(visibleAppCount).forEach { app ->
                     val checked = app.pkg in selectedPkgs
                     Surface(
                         shape = RoundedCornerShape(14.dp),
@@ -268,6 +271,14 @@ fun GardenQuickBlockSection(
                 }
             }
 
+            if (quickFilteredApps.size > visibleAppCount) {
+                OutlinedButton(onClick = { visibleAppCount += 12 }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.recovery_more_apps))
+                }
+            }
+            if (quickFilteredApps.isEmpty()) Text(stringResource(R.string.recovery_no_apps), style = MaterialTheme.typography.bodyMedium)
+            if (!protectionAvailable) Text(stringResource(R.string.recovery_enable_protection), color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyMedium)
             Text(
                 text = stringResource(R.string.block_step2_title),
                 style = MaterialTheme.typography.titleMedium,
@@ -331,7 +342,7 @@ fun GardenQuickBlockSection(
                 )
             }
             Button(
-                enabled = selectedPkgs.isNotEmpty() && !kidsLocked,
+                enabled = selectedPkgs.isNotEmpty() && !kidsLocked && protectionAvailable && !applying,
                 shape = RoundedCornerShape(28.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
@@ -340,14 +351,16 @@ fun GardenQuickBlockSection(
                 onClick = {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     val targetPkgs = selectedPkgs
+                    applying = true
                     store.setTimedAppBlockAsync(targetPkgs, chosenDurationMin) { ok ->
+                        applying = false
                         onNotice(
                             if (ok) context.resources.getQuantityString(
                                 R.plurals.block_started_notice_fmt,
                                 targetPkgs.size,
                                 targetPkgs.size,
                                 durLabel
-                            ) else context.getString(R.string.block_kids_edit_locked)
+                            ) else context.getString(R.string.recovery_block_save_failed)
                         )
                     }
                 },

@@ -267,9 +267,9 @@
     <string name="widget_cta">Open Focus</string>
 
     <!-- V2 Navigation & Multi-Mode -->
-    <string name="nav_modes">Modes</string>
-    <string name="nav_shield">Shield</string>
-    <string name="nav_insights">Insights</string>
+    <string name="nav_modes">Home</string>
+    <string name="nav_shield">Block</string>
+    <string name="nav_insights">Progress</string>
     <string name="modes_search_hint">Search modes (Study, Kids, Sleep…)</string>
     <string name="modes_active_title">Active Mode</string>
     <string name="modes_pause">Pause</string>
@@ -581,7 +581,7 @@
     <string name="focus_tab_stopwatch">Stopwatch</string>
     <string name="focus_tab_pomodoro">Pomodoro</string>
     <string name="focus_more_options">More session options</string>
-    <string name="shield_title">Digital Shield</string>
+    <string name="shield_title">Block apps</string>
     <string name="shield_sub">Stay protected from distractions.</string>
     <string name="shield_protection_on">Protection active</string>
     <string name="shield_protection_ready">Protection ready</string>
@@ -988,4 +988,12 @@
     <string name="plant_stage_budding">Budding</string>
     <string name="plant_stage_flourish">Flourishing</string>
     <string name="plant_stage_bloom">Full bloom</string>
+
+    <string name="recovery_start_focus">Start focus</string>
+    <string name="recovery_block_apps">Block apps</string>
+    <string name="recovery_more_apps">Show more apps</string>
+    <string name="recovery_no_apps">No apps match this search. Try another name or category.</string>
+    <string name="recovery_enable_protection">Turn on protection above before starting a block.</string>
+    <string name="recovery_rule_saved_unavailable">Rule saved — protection unavailable</string>
+    <string name="recovery_block_save_failed">Could not start the block. Check protection and selected apps.</string>
 </resources>

@@ -175,7 +175,9 @@ fun ModesScreen(
     onNotice: (String) -> Unit,
     goalMinutes: Int = snap.dailyGoalMin,
     reduceMotion: Boolean = false,
-    onOpenSettings: () -> Unit = {}
+    onOpenSettings: () -> Unit = {},
+    onOpenFocus: () -> Unit = {},
+    onOpenBlockApps: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -343,29 +345,27 @@ fun ModesScreen(
             }
         }
 
-        // Welcome Editorial Hero + Desk Illustration
+        // The two most important actions are available above the long mode catalogue.
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f).padding(end = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = stringResource(greeting),
-                        style = MaterialTheme.typography.headlineLarge,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Text(
-                        text = stringResource(R.string.modes_welcome_sub),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+            BotanicalCard(containerColor = extras.matchaSoft) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(stringResource(greeting), style = MaterialTheme.typography.headlineMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text(stringResource(R.string.modes_welcome_sub), style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    }
+                    SanctuaryHeroDeskArt()
                 }
-                SanctuaryHeroDeskArt()
+                SanctuaryPrimaryButton(text = stringResource(R.string.recovery_start_focus),
+                    leadingIcon = Icons.Default.PlayArrow, reduceMotion = reduceMotion, onClick = onOpenFocus)
+                OutlinedButton(onClick = onOpenBlockApps,
+                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 52.dp),
+                    shape = RoundedCornerShape(18.dp)) {
+                    Icon(Icons.Default.Shield, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.recovery_block_apps))
+                }
             }
         }
 

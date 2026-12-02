@@ -74,6 +74,8 @@ import com.stillfocus.app.ui.components.AccessibleSwitchRow
 import com.stillfocus.app.ui.components.BotanicalCard
 import com.stillfocus.app.ui.components.FocusRing
 import com.stillfocus.app.ui.components.PlantSpeciesArtwork
+import com.stillfocus.app.ui.components.LivingFocusLandscape
+import androidx.compose.material3.LinearProgressIndicator
 import com.stillfocus.app.ui.components.RecoveryBanner
 import com.stillfocus.app.ui.components.SanctuaryDividerListCard
 import com.stillfocus.app.ui.components.SanctuaryDurationSlider
@@ -371,7 +373,7 @@ fun FocusScreen(
                             intentionLabel = if (isRunningSession && activeIntention.isNotBlank()) activeIntention else "",
                             plantSpecies = activeSpecies,
                             plantGrowth = plantGrowth,
-                            showLivingPlant = isRunningSession && !isBreakSession
+                            showLivingPlant = !isBreakSession
                         )
                     }
                     Column(Modifier.weight(1.1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -439,7 +441,7 @@ fun FocusScreen(
                             intentionLabel = if (isRunningSession && activeIntention.isNotBlank()) activeIntention else "",
                             plantSpecies = activeSpecies,
                             plantGrowth = plantGrowth,
-                            showLivingPlant = isRunningSession && !isBreakSession
+                            showLivingPlant = !isBreakSession
                         )
                     }
                     FocusControlsSection(
@@ -656,7 +658,7 @@ private fun TimerRingBlock(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        if (metadataOutside) {
+        if (metadataOutside && !showLivingPlant) {
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant
@@ -670,36 +672,24 @@ private fun TimerRingBlock(
             }
         }
         if (showLivingPlant) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                PlantSpeciesArtwork(
-                    species = plantSpecies,
-                    growth = plantGrowth,
-                    reduceMotion = reduceMotion,
-                    size = 96.dp
-                )
-                Spacer(Modifier.width(12.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = plantSpeciesLabel(plantSpecies),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                    Text(
-                        text = stringResource(
-                            R.string.garden_growth_stage_fmt,
-                            plantStageLabel(stageIdx),
-                            (plantGrowth * 100f).roundToInt().coerceIn(0, 100)
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-        }
+            LivingFocusLandscape(plantSpecies, plantGrowth, reduceMotion || !isRunning)
+            Text(
+                text = formatted,
+                style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.semantics { contentDescription = formatted }
+            )
+            Text(kindLabel, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            Text(subjectLabel, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+            Text(
+                stringResource(R.string.garden_growth_stage_fmt, plantStageLabel(stageIdx), (plantGrowth * 100f).roundToInt().coerceIn(0, 100)),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            LinearProgressIndicator(progress = { plantGrowth.coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(8.dp)))
+        } else {
         FocusRing(
             progress = progress,
             isRunning = isRunning,
@@ -745,7 +735,8 @@ private fun TimerRingBlock(
                 )
             }
         }
-        if (metadataOutside) {
+        }
+        if (metadataOutside && !showLivingPlant) {
             Text(
                 text = subjectLabel,
                 style = MaterialTheme.typography.titleMedium,

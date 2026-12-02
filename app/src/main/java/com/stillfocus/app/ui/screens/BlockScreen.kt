@@ -731,7 +731,8 @@ fun BlockScreen(
                     snap = snap,
                     apps = apps,
                     resumeTick = resumeTick,
-                    onNotice = onNotice
+                    onNotice = onNotice,
+                    protectionAvailable = health.accessibilitySettingEnabled && health.serviceBound && !health.serviceInterrupted
                 )
             }
 

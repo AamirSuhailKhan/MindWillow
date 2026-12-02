@@ -267,8 +267,8 @@
     <string name="widget_cta">फ़ोकस खोलें</string>
 
     <!-- V2 Navigation & Multi-Mode -->
-    <string name="nav_modes">मोड्स</string>
-    <string name="nav_shield">सुरक्षा</string>
+    <string name="nav_modes">होम</string>
+    <string name="nav_shield">ब्लॉक</string>
     <string name="nav_insights">प्रगति</string>
     <string name="modes_search_hint">मोड खोजें (Study, Kids, Sleep…)</string>
     <string name="modes_active_title">सक्रिय मोड</string>
@@ -581,7 +581,7 @@
     <string name="focus_tab_stopwatch">स्टॉपवॉच</string>
     <string name="focus_tab_pomodoro">पोमोडोरो</string>
     <string name="focus_more_options">अन्य सत्र विकल्प</string>
-    <string name="shield_title">डिजिटल शील्ड</string>
+    <string name="shield_title">ऐप ब्लॉक करें</string>
     <string name="shield_sub">ध्यान भटकाने से सुरक्षित रहें।</string>
     <string name="shield_protection_on">सुरक्षा सक्रिय है</string>
     <string name="shield_protection_ready">सुरक्षा तैयार है</string>
@@ -983,4 +983,12 @@
     <string name="plant_stage_budding">कली</string>
     <string name="plant_stage_flourish">हरा-भरा</string>
     <string name="plant_stage_bloom">पूर्ण पुष्प</string>
+
+    <string name="recovery_start_focus">ध्यान लगाना शुरू करें</string>
+    <string name="recovery_block_apps">ऐप ब्लॉक करें</string>
+    <string name="recovery_more_apps">और ऐप दिखाएँ</string>
+    <string name="recovery_no_apps">इस खोज में कोई ऐप नहीं मिला। दूसरा नाम या श्रेणी चुनें।</string>
+    <string name="recovery_enable_protection">ऐप ब्लॉक करने से पहले ऊपर सुरक्षा चालू करें।</string>
+    <string name="recovery_rule_saved_unavailable">नियम सेव है — सुरक्षा उपलब्ध नहीं है</string>
+    <string name="recovery_block_save_failed">ब्लॉक शुरू नहीं हुआ। सुरक्षा और चुने गए ऐप जाँचें।</string>
 </resources>
