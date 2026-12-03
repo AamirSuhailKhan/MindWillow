@@ -147,9 +147,9 @@ fun LivingFocusLandscape(
     modifier: Modifier = Modifier
 ) {
     val dark = LocalFocusExtras.current.isDark
-    BoxWithConstraints(modifier.fillMaxWidth().height(218.dp).clip(RoundedCornerShape(24.dp)),
+    BoxWithConstraints(modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(24.dp)),
         contentAlignment = Alignment.Center) {
-        val plantSize = minOf(maxWidth, 210.dp)
+        val plantSize = minOf(maxWidth, 250.dp)
         Canvas(Modifier.matchParentSize()) {
             val w = size.width
             val h = size.height

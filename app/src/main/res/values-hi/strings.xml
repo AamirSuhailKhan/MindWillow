@@ -947,7 +947,7 @@
         <item quantity="one">%1$d ऐप को बंद होने तक ब्लॉक करें</item>
         <item quantity="other">%1$d ऐप्स को बंद होने तक ब्लॉक करें</item>
     </plurals>
-    <string name="block_activate_select_hint">तुरंत टाइम्ड ब्लॉक शुरू करने के लिए ऊपर से एक या अधिक ऐप चुनें</string>
+    <string name="block_activate_select_hint">आगे बढ़ने के लिए ऐप चुनें</string>
     <string name="block_active_rules_title">अभी सक्रिय नियम</string>
     <string name="block_saved_rules_title">सहेजे गए नियमित फ़ोकस नियम</string>
     <plurals name="block_timed_active_fmt">
@@ -991,4 +991,12 @@
     <string name="recovery_enable_protection">ऐप ब्लॉक करने से पहले ऊपर सुरक्षा चालू करें।</string>
     <string name="recovery_rule_saved_unavailable">नियम सेव है — सुरक्षा उपलब्ध नहीं है</string>
     <string name="recovery_block_save_failed">ब्लॉक शुरू नहीं हुआ। सुरक्षा और चुने गए ऐप जाँचें।</string>
+    <string name="recovery_block_setup_title">ऐप ब्लॉकिंग सेट करें</string>
+    <string name="recovery_draft_explanation">ऐप चुनें, अवधि तय करें, फिर ब्लॉक बटन दबाएँ। केवल चयन करने से सुरक्षा चालू नहीं होती।</string>
+    <string name="recovery_duration_label">ब्लॉक करने की अवधि</string>
+    <string name="recovery_apply_label">चुने गए ऐप पर लागू करें</string>
+    <plurals name="recovery_selected_count"><item quantity="one">%d ऐप चुना गया</item><item quantity="other">%d ऐप चुने गए</item></plurals>
+    <string name="recovery_choose_apps">ऐप चुनें</string>
+    <string name="recovery_picker_done">हो गया</string>
+    <string name="recovery_replaces_timed_rule">लागू करने पर मौजूदा समयबद्ध ब्लॉक बदलेगा। आपका फोकस सत्र नहीं बदलेगा।</string>
 </resources>

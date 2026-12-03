@@ -952,7 +952,7 @@
         <item quantity="one">Block %1$d app until turned off</item>
         <item quantity="other">Block %1$d apps until turned off</item>
     </plurals>
-    <string name="block_activate_select_hint">Pick one or more apps above to start an immediate timed block</string>
+    <string name="block_activate_select_hint">Choose apps to continue</string>
     <string name="block_active_rules_title">Active enforcement now</string>
     <string name="block_saved_rules_title">Saved always-on focus rules</string>
     <plurals name="block_timed_active_fmt">
@@ -996,4 +996,12 @@
     <string name="recovery_enable_protection">Turn on protection above before starting a block.</string>
     <string name="recovery_rule_saved_unavailable">Rule saved — protection unavailable</string>
     <string name="recovery_block_save_failed">Could not start the block. Check protection and selected apps.</string>
+    <string name="recovery_block_setup_title">Set up app blocking</string>
+    <string name="recovery_draft_explanation">Choose apps, set a duration, then press Block. Selection alone does not activate protection.</string>
+    <string name="recovery_duration_label">Blocking duration</string>
+    <string name="recovery_apply_label">Apply to selected apps</string>
+    <plurals name="recovery_selected_count"><item quantity="one">%d app selected</item><item quantity="other">%d apps selected</item></plurals>
+    <string name="recovery_choose_apps">Choose apps</string>
+    <string name="recovery_picker_done">Done</string>
+    <string name="recovery_replaces_timed_rule">Applying replaces the current timed block. Your focus session is unchanged.</string>
 </resources>

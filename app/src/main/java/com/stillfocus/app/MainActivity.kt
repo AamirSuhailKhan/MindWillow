@@ -520,7 +520,7 @@ class MainActivity : ComponentActivity() {
                     }
 
                     // Active session mini-strip when browsing other tabs
-                    val showMiniStrip = snap.isSessionActive() && tab != 1 && !(tab == 0 && snap.activeMode != null)
+                    val showMiniStrip = snap.isSessionActive() && tab != 1 && tab != 2 && !showSettings && !(tab == 0 && snap.activeMode != null)
                     AnimatedVisibility(visible = showMiniStrip) {
                         val ms = snap.effectiveRemainingMs(this@MainActivity, tick)
                         val secs = ((ms + if (snap.isStopwatch()) 0L else 999L) / 1000L).coerceAtLeast(0L)
@@ -578,7 +578,7 @@ class MainActivity : ComponentActivity() {
                     AnimatedContent(
                         targetState = if (showSettings) -1 else tab,
                         modifier = Modifier.weight(1f),
-                        transitionSpec = { fadeIn() togetherWith fadeOut() },
+                        transitionSpec = { if (effectiveReduceMotion) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None else fadeIn() togetherWith fadeOut() },
                         label = "mainTabContent"
                     ) { currentTab ->
                         when (currentTab) {

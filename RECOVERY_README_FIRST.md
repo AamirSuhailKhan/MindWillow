@@ -1,3 +1,5 @@
+> **Superseded for this candidate:** read [DEC02_RECOVERY_README.md](DEC02_RECOVERY_README.md) for the latest input, repairs and verification. The report below is historical.
+
 # FocusUp / MindWillow — enforcement recovery candidate (2 Dec 2026)
 
 **Status: source repair candidate. NOT Android-build-verified, NOT device-verified, NOT launch-ready.**

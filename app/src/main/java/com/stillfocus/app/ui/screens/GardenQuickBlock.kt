@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,6 +25,8 @@ import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -88,7 +93,7 @@ fun GardenQuickBlockSection(
     var customMinText by rememberSaveable { mutableStateOf("45") }
     var categoryIdx by rememberSaveable { mutableIntStateOf(0) }
     var quickSearch by rememberSaveable { mutableStateOf("") }
-    var visibleAppCount by remember(quickSearch, categoryIdx) { mutableIntStateOf(12) }
+    var pickerOpen by rememberSaveable { mutableStateOf(false) }
     var applying by remember { mutableStateOf(false) }
 
     val nowWall = remember(resumeTick, snap.revision) { System.currentTimeMillis() }
@@ -96,7 +101,7 @@ fun GardenQuickBlockSection(
     val boot = remember { bootCount(context) }
     val kidsLocked = remember(snap.parentConfig, resumeTick) { !store.canEditTimedBlocks() }
 
-    val quickFilteredApps = remember(apps, quickSearch, categoryIdx, selectedPkgs) {
+    val quickFilteredApps = remember(apps, quickSearch, categoryIdx) {
         apps.filter { app ->
             val matchQuery = quickSearch.isBlank() ||
                 app.label.contains(quickSearch, ignoreCase = true) ||
@@ -109,10 +114,7 @@ fun GardenQuickBlockSection(
                 else -> true
             }
             matchQuery && matchCat
-        }.sortedWith(
-            compareByDescending<InstalledAppInfo> { it.pkg in selectedPkgs }
-                .thenBy { it.label.lowercase() }
-        )
+        }.sortedWith(compareBy<InstalledAppInfo> { it.label.lowercase() }.thenBy { it.pkg })
     }
 
     val chosenDurationMin: Int? = when {
@@ -191,96 +193,27 @@ fun GardenQuickBlockSection(
         // 3-Step Quick Block Apps Builder
         BotanicalCard {
             Text(
-                text = stringResource(R.string.block_step1_title),
+                text = stringResource(R.string.recovery_block_setup_title),
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface
             )
-            OutlinedTextField(
-                value = quickSearch,
-                onValueChange = { quickSearch = it },
-                label = { Text(stringResource(R.string.block_search_hint)) },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
-            val cats = listOf(
-                0 to stringResource(R.string.block_cat_all),
-                1 to stringResource(R.string.block_cat_games),
-                2 to stringResource(R.string.block_cat_social),
-                3 to stringResource(R.string.block_cat_video),
-                4 to stringResource(R.string.block_cat_study)
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                cats.forEach { (idx, label) ->
-                    FilterChip(
-                        selected = categoryIdx == idx,
-                        onClick = { categoryIdx = idx },
-                        label = { Text(label) }
-                    )
-                }
+            Text(stringResource(R.string.recovery_draft_explanation), style = MaterialTheme.typography.bodyMedium)
+            Text(pluralStringResource(R.plurals.recovery_selected_count, selectedPkgs.size, selectedPkgs.size),
+                style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            OutlinedButton(
+                onClick = { pickerOpen = true },
+                enabled = !applying && !kidsLocked,
+                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 52.dp)
+            ) { Text(stringResource(R.string.recovery_choose_apps)) }
+            val selectedLabels = remember(selectedPkgs, apps) {
+                apps.filter { it.pkg in selectedPkgs }.map { it.label }.take(4)
             }
-
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                quickFilteredApps.take(visibleAppCount).forEach { app ->
-                    val checked = app.pkg in selectedPkgs
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (checked) extras.matchaSoft else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                        border = BorderStroke(
-                            1.dp,
-                            if (checked) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                            else extras.hairlineBorder
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                selectedPkgs = if (checked) selectedPkgs - app.pkg else selectedPkgs + app.pkg
-                                store.setFocusBlockSelectionAsync(selectedPkgs)
-                            }
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            AppIconBadge(pkg = app.pkg, size = 34.dp)
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    text = app.label,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Icon(
-                                imageVector = if (checked) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-                                contentDescription = null,
-                                tint = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (quickFilteredApps.size > visibleAppCount) {
-                OutlinedButton(onClick = { visibleAppCount += 12 }, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.recovery_more_apps))
-                }
-            }
-            if (quickFilteredApps.isEmpty()) Text(stringResource(R.string.recovery_no_apps), style = MaterialTheme.typography.bodyMedium)
+            if (selectedLabels.isNotEmpty()) Text(selectedLabels.joinToString(", ") + if (selectedPkgs.size > 4) " …" else "",
+                style = MaterialTheme.typography.bodyMedium)
             if (!protectionAvailable) Text(stringResource(R.string.recovery_enable_protection), color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodyMedium)
             Text(
-                text = stringResource(R.string.block_step2_title),
+                text = stringResource(R.string.recovery_duration_label),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(top = 4.dp)
@@ -320,11 +253,12 @@ fun GardenQuickBlockSection(
             }
 
             Text(
-                text = stringResource(R.string.block_step3_title),
+                text = stringResource(R.string.recovery_apply_label),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(top = 4.dp)
             )
+            if (activeTimed != null) Text(stringResource(R.string.recovery_replaces_timed_rule), style = MaterialTheme.typography.bodySmall)
             val durLabel = chosenDurationMin?.let { localizedCompactMinutes(it) }
                 ?: stringResource(R.string.block_until_stopped)
             val ctaText = when {
@@ -372,4 +306,94 @@ fun GardenQuickBlockSection(
             }
         }
     }
+    if (pickerOpen) {
+        AlertDialog(
+            onDismissRequest = { pickerOpen = false },
+            title = { Text(stringResource(R.string.recovery_choose_apps)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(pluralStringResource(R.plurals.recovery_selected_count, selectedPkgs.size, selectedPkgs.size))
+                    OutlinedTextField(
+                        value = quickSearch,
+                        onValueChange = { quickSearch = it },
+                        label = { Text(stringResource(R.string.block_search_hint)) },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    val cats = listOf(
+                        0 to stringResource(R.string.block_cat_all),
+                        1 to stringResource(R.string.block_cat_games),
+                        2 to stringResource(R.string.block_cat_social),
+                        3 to stringResource(R.string.block_cat_video),
+                        4 to stringResource(R.string.block_cat_study)
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        cats.forEach { (idx, label) ->
+                            FilterChip(
+                                selected = categoryIdx == idx,
+                                onClick = { categoryIdx = idx },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
+
+                    LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(quickFilteredApps, key = { it.pkg }) { app ->
+                            val checked = app.pkg in selectedPkgs
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (checked) extras.matchaSoft else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (checked) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                                    else extras.hairlineBorder
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        selectedPkgs = if (checked) selectedPkgs - app.pkg else selectedPkgs + app.pkg
+                                        // Draft selection only. Apply persists the exact selected rule atomically.
+                                    }
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    AppIconBadge(pkg = app.pkg, size = 34.dp)
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            text = app.label,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = if (checked) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                                        contentDescription = null,
+                                        tint = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (quickFilteredApps.isEmpty()) Text(stringResource(R.string.recovery_no_apps), style = MaterialTheme.typography.bodyMedium)
+                }
+            },
+            confirmButton = { TextButton(onClick = { pickerOpen = false }) { Text(stringResource(R.string.recovery_picker_done)) } }
+        )
+    }
+
 }
