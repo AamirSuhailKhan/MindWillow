@@ -2976,9 +2976,9 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         ioScope.launch {
             val safe = protectedPackages(appContext)
             val clean = packages.map { it.trim() }.filter { it.isNotBlank() && it !in safe && it != appContext.packageName }.toSet()
-            prefs.edit(commit = true) { putString("focus_block_selection", setToCsv(clean)) }
-            emitSnapshot()
-            onResult?.invoke(true)
+            val committed = prefs.edit().putString("focus_block_selection", setToCsv(clean)).commit()
+            if (committed) emitSnapshot()
+            if (onResult != null) kotlinx.coroutines.withContext(Dispatchers.Main) { onResult(committed) }
         }
     }
 

@@ -21,7 +21,7 @@
 
 | Artifact | Byte Size | SHA-256 | Notes (`apkanalyzer.bat`) |
 |---|---|---|---|
-| `app\build\outputs\apk\adfree\debug\app-adfree-debug.apk` | `22,248,393` bytes | `99E54743FD7346636441A0C2646C01FEFEAFDD95C5C17C3225728E48FC569073` | Target build ready for `adb install -r` once Wireless ADB reconnects |
+| `app\build\outputs\apk\adfree\debug\app-adfree-debug.apk` | `22,248,393` bytes | `6AF8A66D31FA76F0E3E75A8DD02D6B654635680CAA1C0081263E1265BA3647BC` | Target build ready for `adb install -r` once Wireless ADB reconnects (includes `setFocusBlockSelectionAsync` commit fix) |
 | `app\build\outputs\apk\adfree\release\app-adfree-release-unsigned.apk` | `3,246,790` bytes | `1618B227E978A3D3B19A1BC97ED5AE9A2DA4844BE53B856639B6AC3DDC204835` | R8 minified unsigned release APK |
 | `app\build\outputs\apk\monetized\debug\app-monetized-debug.apk` | `26,240,258` bytes | `0489DD0A7A3C8CE6E60C01818642FF8193BAA3F9A2E2BC471DEBE75016C90FB7` | Monetized variant (`gms.ads`, UMP & Billing included for adult `18+` gating) |
 
