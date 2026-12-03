@@ -139,6 +139,7 @@ class FocusAccessibility : AccessibilityService() {
 
     private var lastContentScanMs = 0L
     private var lastEvaluatedForegroundPkg: String? = null
+    private var ytAllowStreak = 0
     private var lastNewAppSignalMs = -10_000L
     private var lastDndRequest: Pair<Boolean, Boolean>? = null
     private val browserTracker = BrowserSessionTracker(hiddenToolbarCacheTtlMs = BROWSER_HOST_CACHE_MS)
@@ -173,6 +174,7 @@ class FocusAccessibility : AccessibilityService() {
                 Intent.ACTION_SCREEN_OFF -> {
                     screenInteractive = false
                     lastWindowStatePkg = null
+                    ytAllowStreak = 0
                     windowEvaluationQueued = false
                     handler.removeCallbacks(windowEvalCoalescer)
                     handler.removeCallbacks(pulse)
@@ -527,6 +529,17 @@ class FocusAccessibility : AccessibilityService() {
                 topApplicationConfirmed = false
             }
         }
+        val recentLaunch = lastWindowStatePkg
+        if (!systemShadeExpanded &&
+            recentLaunch != null &&
+            recentLaunch != packageName &&
+            nowElapsed - lastWindowStateElapsedMs in 0L..800L &&
+            (topAppPkg == null || topAppPkg == packageName) &&
+            snap.timedAppBlock?.packages?.contains(recentLaunch) == true
+        ) {
+            topAppPkg = recentLaunch
+            topApplicationConfirmed = true
+        }
 
         val focusedWindowType = when {
             systemShadeExpanded -> ObservedWindowType.SYSTEM_SHADE_OR_LOCKSCREEN
@@ -739,6 +752,11 @@ class FocusAccessibility : AccessibilityService() {
             if (overlayController.shouldHoldObscuredContentBlock(decision.action, pkg, ownOverlayActive)) {
                 return
             }
+            if (pkg == YOUTUBE_PKG && overlayController.attachedKey?.reasonCode?.startsWith("youtube_") == true) {
+                ytAllowStreak++
+                if (ytAllowStreak < 2) return
+            }
+            ytAllowStreak = 0
             overlayController.clearHomeTransition()
             overlayController.onAppLeftOrSessionEnded()
             removeOverlayOnly()
@@ -747,6 +765,7 @@ class FocusAccessibility : AccessibilityService() {
             recordDiagnostic(nowElapsed, pkg, decision, "Allow", timedBlock, snap)
             return
         }
+        ytAllowStreak = 0
         if (overlayController.attachedKey?.pkg != pkg) {
             overlayController.clearHomeTransition()
         }
@@ -2056,6 +2075,7 @@ class FocusAccessibility : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         AppRuntimeState.isAccessibilityBound = false
+        ytAllowStreak = 0
         handler.removeCallbacks(pulse)
         handler.removeCallbacks(windowEvalCoalescer)
         windowEvaluationQueued = false
