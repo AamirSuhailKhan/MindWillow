@@ -49,6 +49,7 @@ import com.stillfocus.core.ObservedWindowType
 import com.stillfocus.core.OverlayActionDirective
 import com.stillfocus.core.OverlayLifecycleController
 import com.stillfocus.core.OverlayObservation
+import com.stillfocus.core.WindowEvidencePolicy
 import com.stillfocus.core.OverlayResolution
 import com.stillfocus.core.OverlayRestrictionKey
 import com.stillfocus.core.PolicyContext
@@ -121,7 +122,7 @@ class FocusAccessibility : AccessibilityService() {
     private val appIconCache = LruCache<String, Drawable>(48)
 
     @Volatile
-    private var lastWarmedRevision: Int = -1
+    private var lastWarmedPackages: Set<String> = emptySet()
 
     @Volatile
     private var cachedInstalledUserPkgs: Set<String>? = null
@@ -137,6 +138,9 @@ class FocusAccessibility : AccessibilityService() {
     private val usageRefreshing = AtomicBoolean(false)
 
     private var lastContentScanMs = 0L
+    private var lastEvaluatedForegroundPkg: String? = null
+    private var lastNewAppSignalMs = -10_000L
+    private var lastDndRequest: Pair<Boolean, Boolean>? = null
     private val browserTracker = BrowserSessionTracker(hiddenToolbarCacheTtlMs = BROWSER_HOST_CACHE_MS)
     private var screenInteractive = true
     private var lastHomeRequestElapsed = -10_000L
@@ -147,6 +151,7 @@ class FocusAccessibility : AccessibilityService() {
     private var lastWindowStatePkg: String? = null
     @Volatile
     private var lastWindowStateElapsedMs: Long = 0L
+    private var lastWindowStateId: Int = -1
 
     private val windowEvalCoalescer = Runnable {
         windowEvaluationQueued = false
@@ -237,15 +242,20 @@ class FocusAccessibility : AccessibilityService() {
     }
 
     private fun syncDnd(snap: StoreSnapshot) {
-        if (!snap.autoDndEnabled) return
         val mode = snap.activeMode?.let { am -> snap.modes.firstOrNull { it.id == am.modeId } }
         val isPaused = snap.activeMode?.clock?.paused == true
         val shouldDnd = mode?.dndSuggested == true && !isPaused
-        DndHelper.applyFocusDnd(this, store, enable = shouldDnd)
+        val request = snap.autoDndEnabled to shouldDnd
+        if (request == lastDndRequest) return
+        val previouslyEnabled = lastDndRequest?.first == true
+        lastDndRequest = request
+        if (snap.autoDndEnabled || previouslyEnabled) {
+            DndHelper.applyFocusDnd(this, store, enable = snap.autoDndEnabled && shouldDnd)
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event == null || !screenInteractive) return
+        if (event == null || !screenInteractive || !AppRuntimeState.isAccessibilityBound) return
         AppRuntimeState.isAccessibilityInterrupted = false
         val eventPkg = event.packageName?.toString().orEmpty()
         // When FocusUp's own foreground Activity comes up, allow evaluation so overlays hide immediately,
@@ -270,16 +280,21 @@ class FocusAccessibility : AccessibilityService() {
             } else if (eventPkg != packageName) {
                 lastWindowStatePkg = eventPkg
                 lastWindowStateElapsedMs = SystemClock.elapsedRealtime()
+                lastWindowStateId = event.windowId
             }
         }
         if (!isWindowState && !isWindowsList) {
             val now = SystemClock.elapsedRealtime()
             val needsContentScan = needsContentScanForPkg(eventPkg, snap)
             val elapsedSinceScan = now - lastContentScanMs
-            if (!needsContentScan) {
-                return
-            }
-            if (elapsedSinceScan < CONTENT_SCAN_DEBOUNCE_MS) {
+            // A new application's first content event can be the only usable transition signal on OEM builds.
+            // Re-observe windows, never authorize a package using the event hint alone.
+            val newAppSignal = eventPkg.isNotBlank() && eventPkg != packageName &&
+                eventPkg != "com.android.systemui" && eventPkg != lastEvaluatedForegroundPkg &&
+                now - lastNewAppSignalMs >= 120L
+            if (newAppSignal) lastNewAppSignalMs = now
+            if (!needsContentScan && !newAppSignal) return
+            if (!newAppSignal && elapsedSinceScan < CONTENT_SCAN_DEBOUNCE_MS) {
                 if (!windowEvaluationQueued) {
                     windowEvaluationQueued = true
                     val remainingDelay = (CONTENT_SCAN_DEBOUNCE_MS - elapsedSinceScan).coerceIn(25L, CONTENT_SCAN_DEBOUNCE_MS)
@@ -384,7 +399,9 @@ class FocusAccessibility : AccessibilityService() {
     ): ObservedWindowBundle {
         val activeRoot = runCatching { rootInActiveWindow }.getOrNull()
         val activeRootPkg = activeRoot?.packageName?.toString()?.trim()?.takeIf { it.isNotBlank() }
-        val activeWinType = runCatching { activeRoot?.window?.type }.getOrNull()
+        val activeWindow = runCatching { activeRoot?.window }.getOrNull()
+        val activeWinType = runCatching { activeWindow?.type }.getOrNull()
+        val activeWindowId = runCatching { activeRoot?.windowId }.getOrNull()
 
         val allWindows = runCatching { windows }.getOrNull().orEmpty()
             .sortedByDescending { runCatching { it.layer }.getOrDefault(0) }
@@ -403,9 +420,14 @@ class FocusAccessibility : AccessibilityService() {
         var fallbackAppPkg: String? = null
         var hasRootlessAppWindow = false
         var focusedRootlessAppWindow = false
+        var rootlessForegroundWindowId: Int? = null
         var topApplicationConfirmed = true
         for (win in allWindows) {
             val type = runCatching { win.type }.getOrDefault(-1)
+            // Only query roots for window types that can provide application/system identity.
+            if (type != AccessibilityWindowInfo.TYPE_APPLICATION &&
+                type != AccessibilityWindowInfo.TYPE_SYSTEM &&
+                type != AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) continue
             val winRoot = runCatching { win.root }.getOrNull()
             val winPkg = winRoot?.packageName?.toString()?.trim()?.takeIf { it.isNotBlank() }
 
@@ -418,10 +440,13 @@ class FocusAccessibility : AccessibilityService() {
             if (type == AccessibilityWindowInfo.TYPE_APPLICATION) {
                 if (winPkg == null) {
                     hasRootlessAppWindow = true
-                    if (runCatching { win.isFocused || win.isActive }.getOrDefault(false)) focusedRootlessAppWindow = true
+                    if (runCatching { win.isFocused || win.isActive }.getOrDefault(false)) {
+                        focusedRootlessAppWindow = true
+                        if (rootlessForegroundWindowId == null) rootlessForegroundWindowId = win.id
+                    }
                 } else {
                     val focusedOrActive = runCatching { win.isFocused || win.isActive }.getOrDefault(false)
-                    val ignoreOwnBg = winPkg == packageName && !focusedOrActive && !AppRuntimeState.isMainActivityForeground
+                    val ignoreOwnBg = winPkg == packageName && !focusedOrActive
                     if (!ignoreOwnBg) {
                         val paneBounds = Rect()
                         runCatching { win.getBoundsInScreen(paneBounds) }
@@ -444,9 +469,10 @@ class FocusAccessibility : AccessibilityService() {
             }
             if (type == AccessibilityWindowInfo.TYPE_SYSTEM) {
                 val winTitle = runCatching { win.title?.toString().orEmpty() }.getOrDefault("")
-                val looksLikeShadeOrKeyguard = winPkg == "com.android.systemui" ||
+                val looksLikeShadeOrKeyguard = (activeWindowId == win.id && activeWinType == AccessibilityWindowInfo.TYPE_SYSTEM &&
+                    (activeRootPkg == "com.android.systemui" || activeRootPkg == "android")) ||
+                    winPkg == "com.android.systemui" ||
                     winPkg == "android" ||
-                    winPkg == null ||
                     winTitle.contains("notification", ignoreCase = true) ||
                     winTitle.contains("shade", ignoreCase = true) ||
                     winTitle.contains("statusbar", ignoreCase = true) ||
@@ -455,28 +481,44 @@ class FocusAccessibility : AccessibilityService() {
                     winTitle.contains("quicksettings", ignoreCase = true)
                 if (looksLikeShadeOrKeyguard) {
                     runCatching { win.getBoundsInScreen(winRect) }
-                    if (winRect.height() >= (screenHeightPx * 0.35f).toInt()) {
-                        systemShadeExpanded = true
-                    }
+                    if (WindowEvidencePolicy.suspendsOverlay(
+                            isSystemWindow = true,
+                            isFocused = runCatching { win.isFocused }.getOrDefault(false),
+                            isActive = runCatching { win.isActive }.getOrDefault(false),
+                            isActiveRootWindow = activeWinType == AccessibilityWindowInfo.TYPE_SYSTEM && activeWindowId == win.id,
+                            systemIdentity = looksLikeShadeOrKeyguard,
+                            heightFraction = winRect.height().toFloat() / screenHeightPx
+                        )) systemShadeExpanded = true
                 }
             }
         }
-        if (!systemShadeExpanded &&
-            activeWinType == AccessibilityWindowInfo.TYPE_SYSTEM &&
-            (activeRootPkg == "com.android.systemui" || activeRootPkg == "android")
-        ) {
-            runCatching { activeRoot?.window?.getBoundsInScreen(winRect) }
-            if (winRect.height() >= (screenHeightPx * 0.35f).toInt()) {
-                systemShadeExpanded = true
+        if (topAppPkg == null && activeWinType == AccessibilityWindowInfo.TYPE_APPLICATION && activeRootPkg != null && !focusedRootlessAppWindow) {
+            val rootPane = visiblePanes.firstOrNull { it.window.id == activeWindowId && it.pkg == activeRootPkg }
+            if (rootPane != null) {
+                topAppPkg = activeRootPkg
+                topAppWindow = rootPane.window
+            } else if (activeWindow != null && runCatching { activeWindow.isFocused || activeWindow.isActive }.getOrDefault(false)) {
+                // Some OEMs momentarily omit the active window from getWindows(). A typed,
+                // focused/active root is still stronger evidence than a cached event package.
+                topAppPkg = activeRootPkg
+                topAppWindow = activeWindow
             }
         }
-        if (topAppPkg == null && activeWinType == AccessibilityWindowInfo.TYPE_APPLICATION && activeRootPkg != null) {
-            topAppPkg = activeRootPkg
-            topAppWindow = visiblePanes.firstOrNull { it.pkg == activeRootPkg }?.window
+        if (focusedRootlessAppWindow && rootlessForegroundWindowId == lastWindowStateId &&
+            nowElapsed - lastWindowStateElapsedMs in 0L..500L && !lastWindowStatePkg.isNullOrBlank()) {
+            // The event belongs to the exact currently visible rootless foreground window.
+            // Use as a restrictive hint, never as proof of permission or app departure.
+            topAppPkg = lastWindowStatePkg
+            topAppWindow = null
+            topApplicationConfirmed = false
+        } else if (focusedRootlessAppWindow && topAppPkg != null) {
+            topApplicationConfirmed = false
         }
         if (topAppPkg == null && fallbackAppPkg != null && !focusedRootlessAppWindow) {
             topAppPkg = fallbackAppPkg
             topAppWindow = fallbackAppWin
+            // Unfocused visible task windows can survive a transition. They are not authorization to dismiss.
+            topApplicationConfirmed = false
         }
         if (topAppPkg == null && !systemShadeExpanded && (hasRootlessAppWindow || activeRootPkg == null)) {
             val fallbackPkg = lastWindowStatePkg
@@ -513,6 +555,7 @@ class FocusAccessibility : AccessibilityService() {
         )
 
         val contentRoot = when {
+            !topApplicationConfirmed -> null
             activeRoot != null && activeRootPkg == topAppPkg && activeRootPkg != packageName &&
                 activeWinType == AccessibilityWindowInfo.TYPE_APPLICATION -> activeRoot
             else -> visiblePanes.firstOrNull { it.window == topAppWindow }?.root
@@ -521,7 +564,7 @@ class FocusAccessibility : AccessibilityService() {
         val distinctPanes = visiblePanes.sortedByDescending { it.window == topAppWindow }
             .distinctBy { it.pkg }
             .filter { pane ->
-                if (primaryPane == null || pane.pkg == primaryPane.pkg) true
+                if (primaryPane == null || pane.window.id == primaryPane.window.id) true
                 else {
                     val intersection = Rect(pane.bounds)
                     val overlaps = intersection.intersect(primaryPane.bounds)
@@ -536,13 +579,23 @@ class FocusAccessibility : AccessibilityService() {
     }
 
     private fun evaluate() {
+        if (!AppRuntimeState.isAccessibilityBound) return
         val snap = store.snapshot.value
+        if (!screenInteractive || !hasActiveWork(snap)) {
+            lastEvaluatedForegroundPkg = null
+            overlayController.onAppLeftOrSessionEnded()
+            teardownAllOverlays()
+            return
+        }
         val nowElapsed = SystemClock.elapsedRealtime()
         val nowWall = System.currentTimeMillis()
         val nowLocal = LocalDateTime.now()
         val boot = serviceBootCount
         val bundle = observeCurrentWindows(snap, nowElapsed)
         val obs = bundle.observation
+        if (obs.topApplicationConfirmed && !obs.topApplicationPkg.isNullOrBlank()) {
+            lastEvaluatedForegroundPkg = obs.topApplicationPkg
+        }
 
         val rawModeState = snap.activeMode
         if (rawModeState != null &&
@@ -585,7 +638,7 @@ class FocusAccessibility : AccessibilityService() {
                 val primaryPane = bundle.visiblePanes.firstOrNull { it.pkg == resolution.targetPkg }
                 ordered.add(resolution.targetPkg to primaryPane)
                 for (pane in bundle.visiblePanes) {
-                    if (pane.pkg != resolution.targetPkg && pane.pkg != packageName) {
+                    if (obs.topApplicationConfirmed && pane.pkg != resolution.targetPkg && pane.pkg != packageName) {
                         ordered.add(pane.pkg to pane)
                     }
                 }
@@ -620,8 +673,9 @@ class FocusAccessibility : AccessibilityService() {
             if (bypassUntil in 1..nowElapsed) {
                 bypassUntilByPkg.remove(candPkg)
             }
-            val candRoot = (if (candPkg == obs.topApplicationPkg) bundle.primaryContentRoot ?: candPane?.root else candPane?.root)
-                ?.takeIf { it.packageName?.toString() == candPkg }
+            val candRoot = (if (candPkg == obs.topApplicationPkg) {
+                if (obs.topApplicationConfirmed) bundle.primaryContentRoot ?: candPane?.root else null
+            } else candPane?.root)?.takeIf { it.packageName?.toString() == candPkg }
             val candDecision = evaluateCandidatePackage(
                 snap = snap,
                 pkg = candPkg,
@@ -676,6 +730,8 @@ class FocusAccessibility : AccessibilityService() {
         val isDarkOverlay = isDarkOverlayTheme(uiCtx)
 
         if (decision.action == BlockAction.ALLOW) {
+            if (!obs.topApplicationConfirmed && overlayController.attachedKey != null &&
+                obs.topApplicationPkg != overlayController.attachedKey?.pkg) return
             if (overlayController.shouldHoldDuringHomeTransition(pkg, nowElapsed)) {
                 return
             }
@@ -1004,7 +1060,7 @@ class FocusAccessibility : AccessibilityService() {
             val (node, depth) = stack.removeFirst()
             val selected = node.isSelected ||
                 (node.contentDescription?.toString()?.contains("selected", ignoreCase = true) == true)
-            if (selected) {
+            if (selected && node.isVisibleToUser) {
                 val combined = "${node.text?.toString().orEmpty()} ${node.contentDescription?.toString().orEmpty()}".lowercase()
                 when {
                     "home" in combined || "होम" in combined || "मुख्य" in combined -> out.add("yt_nav_home_selected")
@@ -1083,8 +1139,6 @@ class FocusAccessibility : AccessibilityService() {
     }
 
     private fun prewarmBlockedAppCachesAsync(snap: StoreSnapshot) {
-        if (lastWarmedRevision == snap.revision) return
-        lastWarmedRevision = snap.revision
         val targetPkgs = buildSet {
             snap.rules.forEach { if (it.blocked || it.limit > 0 || it.pause) add(it.pkg) }
             snap.timedAppBlock?.packages?.let { addAll(it) }
@@ -1094,7 +1148,9 @@ class FocusAccessibility : AccessibilityService() {
             snap.modes.filter { it.favorite && !it.futureScoped }.forEach { addAll(it.apps) }
             add(YOUTUBE_PKG)
             add("com.instagram.android")
-        }.take(24)
+        }.take(24).toSet()
+        if (targetPkgs == lastWarmedPackages) return
+        lastWarmedPackages = targetPkgs
         serviceScope.launch(Dispatchers.IO) {
             for (pkg in targetPkgs) {
                 if (appLabelCache.get(pkg) == null) resolveAppLabel(pkg)
@@ -1439,7 +1495,7 @@ class FocusAccessibility : AccessibilityService() {
             "schedule_boundary" -> uiCtx.getString(R.string.reason_schedule)
             else -> uiCtx.getString(R.string.reason_focus)
         }
-        return if (!decision.modeName.isNullOrBlank()) "${decision.modeName} \u00B7 $base" else base
+        return base
     }
 
     private fun isReducedMotion(): Boolean {
@@ -2000,6 +2056,12 @@ class FocusAccessibility : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         AppRuntimeState.isAccessibilityBound = false
+        handler.removeCallbacks(pulse)
+        handler.removeCallbacks(windowEvalCoalescer)
+        windowEvaluationQueued = false
+        stateCollector?.cancel()
+        appsCollector?.cancel()
+        runCatching { unregisterReceiver(screenReceiver) }
         overlayController.onAppLeftOrSessionEnded()
         teardownAllOverlays()
         return super.onUnbind(intent)

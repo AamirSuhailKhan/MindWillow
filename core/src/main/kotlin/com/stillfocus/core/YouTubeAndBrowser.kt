@@ -304,6 +304,7 @@ object YouTubeAccessibilityRegistry {
         return when {
             shortVideo(YOUTUBE_PKG, ids) -> YouTubeScreenState.SHORTS
             simpleIds.any { it in COMMENTS_VIEW_IDS } -> YouTubeScreenState.COMMENTS
+            explicitFeedSelected -> YouTubeScreenState.HOME_FEED
             // Preserve approved Channel/Playlist browsing when YouTube shows bottom pivot_bar + miniplayer.
             !fullWatchOpen && hasChannelHeader -> YouTubeScreenState.CHANNEL_OR_PLAYLIST
             // An inline autoplay preview on the Home/Search feed must never masquerade as full Watch playback.

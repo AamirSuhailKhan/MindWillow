@@ -322,7 +322,7 @@ object BlockingOverlay {
                 setColor(style.accentBg.toColorInt())
                 cornerRadius = px(999).toFloat()
             }
-            visibility = if (isMicro) View.GONE else View.VISIBLE
+            visibility = View.GONE
         }
         headerRow.addView(brandPill)
         headerRow.addView(badgeView)
@@ -508,7 +508,7 @@ object BlockingOverlay {
             textSp = if (isCompact) 14f else 15f,
             onClick = onOpenSettings
         ).apply {
-            if (isMicro) visibility = View.GONE
+            visibility = if (!isMicro && reasonCode.startsWith("kids_")) View.VISIBLE else View.GONE
         }
         card.addView(settingsButton)
 
@@ -593,7 +593,7 @@ object BlockingOverlay {
                 setColor(style.accentBg.toColorInt())
                 cornerRadius = 999f * resources.displayMetrics.density
             }
-            visibility = if (isMicro) View.GONE else View.VISIBLE
+            visibility = View.GONE
         }
         if (isMicro) {
             handles.headlineView?.text = appName.ifBlank { context.getString(R.string.overlay_compact_blocked) }
@@ -636,7 +636,7 @@ object BlockingOverlay {
             } else {
                 context.getString(R.string.overlay_open_parent_area)
             }
-            visibility = if (isMicro) View.GONE else View.VISIBLE
+            visibility = if (!isMicro && reasonCode.startsWith("kids_")) View.VISIBLE else View.GONE
         }
         handles.emergencyButton?.visibility = if (!isMicro && showEmergency) View.VISIBLE else View.GONE
         ViewCompat.setAccessibilityPaneTitle(handles.root, "${style.badgeText}: $reasonText")
@@ -998,8 +998,7 @@ object BlockingOverlay {
             setBackgroundColor((if (darkTheme) "#102019" else "#F8F7F2").toColorInt())
             isClickable = true
             isFocusable = true
-            isFocusableInTouchMode = true
-            requestFocus()
+            isFocusableInTouchMode = false
         }
 
     private fun createScrollContainer(context: Context): ScrollView =

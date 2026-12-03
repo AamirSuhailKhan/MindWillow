@@ -22,7 +22,7 @@ object V240RegressionCases {
             check(controller.resolveObservation(observation.copy(topApplicationPkg = "allowed.app")) == OverlayResolution.EvaluateApp("allowed.app"))
         }
         verify("actual own activity and system shade remain accessible") {
-            check(controller.resolveObservation(observation.copy(ownActivityResumed = true)) == OverlayResolution.HideOwnActivity)
+            check(controller.resolveObservation(observation.copy(ownActivityResumed = true, topApplicationPkg = "own.app", focusedWindowType = ObservedWindowType.APPLICATION)) == OverlayResolution.HideOwnActivity)
             check(controller.resolveObservation(observation.copy(systemShadeExpanded = true)) == OverlayResolution.HideSystemWindow)
         }
         verify("inactive protection can teardown") {

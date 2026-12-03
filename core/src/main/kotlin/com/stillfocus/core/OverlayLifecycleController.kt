@@ -167,7 +167,7 @@ class OverlayLifecycleController {
             transientUnknownTicks = 0
             return OverlayResolution.TeardownAll
         }
-        if (obs.ownActivityResumed && (obs.topApplicationPkg.isNullOrBlank() || obs.topApplicationPkg == obs.ownPkg)) {
+        if (obs.ownActivityResumed && obs.topApplicationConfirmed && obs.topApplicationPkg == obs.ownPkg) {
             transientUnknownTicks = 0
             return OverlayResolution.HideOwnActivity
         }
@@ -183,7 +183,10 @@ class OverlayLifecycleController {
         // Keyboard (IME) focused inside a host app: keep evaluating the underlying application
         if (obs.focusedWindowType == ObservedWindowType.INPUT_METHOD && topApp.isNotBlank()) {
             transientUnknownTicks = 0
-            return if (topApp == obs.ownPkg) OverlayResolution.HideOwnActivity else OverlayResolution.EvaluateApp(topApp)
+            if (currentAttached != null && !obs.topApplicationConfirmed && topApp != currentAttached.pkg) {
+                return OverlayResolution.HoldTransient(currentAttached.pkg)
+            }
+            return if (topApp == obs.ownPkg && obs.topApplicationConfirmed) OverlayResolution.HideOwnActivity else OverlayResolution.EvaluateApp(topApp)
         }
 
         // Our own TYPE_ACCESSIBILITY_OVERLAY currently owns rootInActiveWindow: evaluate the underlying app
@@ -191,8 +194,9 @@ class OverlayLifecycleController {
             (currentAttached != null && activePkg == obs.ownPkg && !obs.ownActivityResumed)
         if (isOwnOverlayActive) {
             if (topApp == obs.ownPkg) {
+                if (currentAttached != null && !obs.topApplicationConfirmed) return OverlayResolution.HoldTransient(currentAttached.pkg)
                 transientUnknownTicks = 0
-                return OverlayResolution.HideOwnActivity
+                return if (obs.topApplicationConfirmed) OverlayResolution.HideOwnActivity else OverlayResolution.IgnoreUnknown
             }
             if (topApp.isNotBlank()) {
                 if (currentAttached != null && !obs.topApplicationConfirmed && topApp != currentAttached.pkg) {
@@ -210,7 +214,7 @@ class OverlayLifecycleController {
         }
 
         if (activePkg == obs.ownPkg && topApp.isBlank()) {
-            if (currentAttached != null && !obs.ownActivityResumed) return OverlayResolution.HoldTransient(currentAttached.pkg)
+            if (currentAttached != null) return OverlayResolution.HoldTransient(currentAttached.pkg)
             transientUnknownTicks = 0
             return OverlayResolution.HideOwnActivity
         }

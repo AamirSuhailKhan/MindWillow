@@ -3011,6 +3011,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         val untilStopped = durationMinutes == null
         val durMs = (durationMinutes ?: 0).coerceIn(1, 1440) * MINUTE_MS
         val committed = prefs.edit().apply {
+            putString("focus_block_selection", setToCsv(clean))
             putString("timed_block_pkgs", setToCsv(clean))
             putBoolean("timed_block_until_stopped", untilStopped)
             putLong("timed_block_updated_wall", nowWall)
