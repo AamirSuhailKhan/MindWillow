@@ -432,3 +432,34 @@ test('/spend/status never calls Play lookup, is rate-limited, and /state cooldow
 
   db.close();
 });
+
+test('atomic rate limiter enforces strict cap under concurrent burst and resets cleanly after window', async () => {
+  const db = makeDb();
+  const env = { DB: d1(db), PRODUCT_ID: 'monthly' };
+  const token = 'e'.repeat(64);
+  const reqClaim = () =>
+    worker.fetch(
+      new Request('https://example.test/claim', {
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer ' + token,
+          'content-type': 'application/json',
+          'cf-connecting-ip': '9.9.9.9'
+        },
+        body: '{}'
+      }),
+      env
+    );
+
+  // /claim per-install limit is 12/hour; 16 concurrent calls must yield 12 x 200 and 4 x 429
+  const burst = await Promise.all(Array.from({ length: 16 }, () => reqClaim()));
+  assert.equal(burst.filter((r) => r.status === 200).length, 12);
+  assert.equal(burst.filter((r) => r.status === 429).length, 4);
+
+  // Backdate rate_limits window_start by >1 hour and verify reset
+  db.prepare('UPDATE rate_limits SET window_start = window_start - 3600001').run();
+  const afterReset = await reqClaim();
+  assert.equal(afterReset.status, 200);
+
+  db.close();
+});

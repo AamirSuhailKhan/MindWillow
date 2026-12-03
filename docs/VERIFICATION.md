@@ -13,7 +13,7 @@
 | **App Flavor Unit Tests (`monetized`)** | `.\gradlew.bat :app:testMonetizedDebugUnitTest --no-daemon --console=plain` | **`23 / 23` PASSED** (`0` failures, `0` errors, `0` skipped) |
 | **Android Lint (`adfreeDebug` & `monetizedDebug`)** | `.\gradlew.bat :app:lintAdfreeDebug :app:lintMonetizedDebug` | **`0` Errors · `15` Warnings** in both `lint-results-adfreeDebug.xml` and `lint-results-monetizedDebug.xml` |
 | **Variant Assemblies & R8 Release** | `.\gradlew.bat :app:assembleAdfreeDebug :app:assembleMonetizedDebug :app:assembleAdfreeRelease` | **`BUILD SUCCESSFUL`** (`162` actionable tasks across `verify-recovery.ps1`) |
-| **Cloudflare Worker Backend Suite** | `node --test backend\test\*.test.mjs` | **`10 / 10` PASSED** (`602.9994 ms`, `0` fail, `0` skipped) |
+| **Cloudflare Worker Backend Suite** | `node --test backend\test\*.test.mjs` | **`11 / 11` PASSED** (`625.1713 ms`, `0` fail, `0` skipped; includes atomic `checkRateLimit` concurrent burst + window reset test) |
 
 ---
 

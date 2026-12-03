@@ -77,18 +77,16 @@ async function acknowledge(env, token) {
 }
 
 async function checkRateLimit(env, key, maxHits, windowMs, now = Date.now()) {
-  const row = await env.DB.prepare('SELECT count, window_start FROM rate_limits WHERE k=?').bind(key).first();
-  if (!row || now - row.window_start >= windowMs) {
-    await env.DB.prepare(
-      'INSERT INTO rate_limits(k,count,window_start) VALUES(?,1,?) ON CONFLICT(k) DO UPDATE SET count=1, window_start=excluded.window_start'
-    )
-      .bind(key, now)
-      .run();
-    return true;
-  }
-  if (row.count >= maxHits) return false;
-  await env.DB.prepare('UPDATE rate_limits SET count=count+1 WHERE k=?').bind(key).run();
-  return true;
+  const row = await env.DB.prepare(
+    `INSERT INTO rate_limits(k,count,window_start) VALUES(?,1,?)
+     ON CONFLICT(k) DO UPDATE SET
+       count = CASE WHEN ? - window_start >= ? THEN 1 ELSE count + 1 END,
+       window_start = CASE WHEN ? - window_start >= ? THEN ? ELSE window_start END
+     RETURNING count`
+  )
+    .bind(key, now, now, windowMs, now, windowMs, now)
+    .first();
+  return Boolean(row && row.count <= maxHits);
 }
 
 function ipKey(req, route) {
