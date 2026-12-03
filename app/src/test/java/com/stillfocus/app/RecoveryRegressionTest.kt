@@ -113,4 +113,19 @@ class RecoveryRegressionTest {
             assertTrue(BuildConfig.BUILD_TIME_UTC.isNotBlank())
         }
     }
+
+    @Test
+    fun storeQuickSelectionAndStrictModeInstrumentationFollowSafeContracts() {
+        val storeKt = resolveAppFile("src/main/java/com/stillfocus/app/Store.kt").readText(Charsets.UTF_8)
+        val selBody = storeKt.substringAfter("fun setFocusBlockSelectionAsync").substringBefore("fun setTimedAppBlockAsync")
+        assertTrue(selBody.contains(".commit()"))
+        assertTrue(selBody.contains("onResult(committed)"))
+        assertFalse(selBody.contains("onResult?.invoke(true)"))
+
+        val appKt = resolveAppFile("src/main/java/com/stillfocus/app/StillFocusApp.kt").readText(Charsets.UTF_8)
+        assertTrue(appKt.contains("if (BuildConfig.DEBUG)"))
+        assertTrue(appKt.contains("StrictMode.setThreadPolicy"))
+        assertTrue(appKt.contains("penaltyLog()"))
+        assertFalse(appKt.contains("penaltyDeath()"))
+    }
 }

@@ -1,6 +1,6 @@
 # Verification Evidence — FocusUp (`versionName = 2.3.0`, `versionCode = 4`, SQLite `v9`, Backup `schema = 6`)
 
-> **Verification Honesty Rule:** Automated checks, exact APK checksums, Lint XML counts, and `apkanalyzer.bat` checks below reflect direct observations on **`2026-12-03`** after merging `MindWillow-Dec02-Recovery-source.zip` (`DEC02_RECOVERY_README.md`) into `C:\Users\aamir\FocusUp` (preserving the local Gradle wrapper and repository history). **Physical device installation and all on-device acceptance checks for this newly built APK (`99E54743FD...`) remain `DEVICE_UNVERIFIED`** (`adb devices -l` and `adb mdns services` returned empty). Prior installs (`17:57 IST` on `58deb33`, `16:33 IST` on `23b3266`) predated these Dec 02 window-evidence recovery changes and do not verify them.
+> **Verification Honesty Rule:** Automated checks, exact APK checksums, Lint XML counts, and `apkanalyzer.bat` checks below reflect direct observations on **`2026-12-03`** after merging `MindWillow-Dec02-Recovery-source.zip` (`DEC02_RECOVERY_README.md`) plus atomic `checkRateLimit`, `setFocusBlockSelectionAsync` commit propagation, and debug `StrictMode` instrumentation into `C:\Users\aamir\FocusUp`. **Physical device installation and all on-device acceptance checks for this newly built APK (`9FE6F1F682...`) remain `DEVICE_UNVERIFIED`** (`adb devices -l` returned empty). Prior installs (`17:57 IST` on `58deb33`, `16:33 IST` on `23b3266`) predated these updates and do not verify them.
 
 ---
 
@@ -9,8 +9,8 @@
 | Check | Exact Command / Scope | Observed Result |
 |---|---|---|
 | **Core Unit Tests** | `.\gradlew.bat :core:test --no-daemon --console=plain` | **`60 / 60` PASSED** (`0` failures, `0` errors, `0` skipped; includes `WindowEvidenceRegressionTest` (3 methods), `RecoveryEnforcementTest`, `LivingGardenTest`, `ModeAndSafetyTest`, `V30ChallengeRegressionTest`) |
-| **App Flavor Unit Tests (`adfree`)** | `.\gradlew.bat :app:testAdfreeDebugUnitTest --no-daemon --console=plain` | **`23 / 23` PASSED** (`0` failures, `0` errors, `0` skipped) |
-| **App Flavor Unit Tests (`monetized`)** | `.\gradlew.bat :app:testMonetizedDebugUnitTest --no-daemon --console=plain` | **`23 / 23` PASSED** (`0` failures, `0` errors, `0` skipped) |
+| **App Flavor Unit Tests (`adfree`)** | `.\gradlew.bat :app:testAdfreeDebugUnitTest --no-daemon --console=plain` | **`24 / 24` PASSED** (`0` failures, `0` errors, `0` skipped; includes `RecoveryRegressionTest` with `setFocusBlockSelectionAsync` & `StrictMode` checks) |
+| **App Flavor Unit Tests (`monetized`)** | `.\gradlew.bat :app:testMonetizedDebugUnitTest --no-daemon --console=plain` | **`24 / 24` PASSED** (`0` failures, `0` errors, `0` skipped) |
 | **Android Lint (`adfreeDebug` & `monetizedDebug`)** | `.\gradlew.bat :app:lintAdfreeDebug :app:lintMonetizedDebug` | **`0` Errors · `15` Warnings** in both `lint-results-adfreeDebug.xml` and `lint-results-monetizedDebug.xml` |
 | **Variant Assemblies & R8 Release** | `.\gradlew.bat :app:assembleAdfreeDebug :app:assembleMonetizedDebug :app:assembleAdfreeRelease` | **`BUILD SUCCESSFUL`** (`162` actionable tasks across `verify-recovery.ps1`) |
 | **Cloudflare Worker Backend Suite** | `node --test backend\test\*.test.mjs` | **`11 / 11` PASSED** (`625.1713 ms`, `0` fail, `0` skipped; includes atomic `checkRateLimit` concurrent burst + window reset test) |
@@ -21,7 +21,7 @@
 
 | Artifact | Byte Size | SHA-256 | Notes (`apkanalyzer.bat`) |
 |---|---|---|---|
-| `app\build\outputs\apk\adfree\debug\app-adfree-debug.apk` | `22,248,393` bytes | `6AF8A66D31FA76F0E3E75A8DD02D6B654635680CAA1C0081263E1265BA3647BC` | Target build ready for `adb install -r` once Wireless ADB reconnects (includes `setFocusBlockSelectionAsync` commit fix) |
+| `app\build\outputs\apk\adfree\debug\app-adfree-debug.apk` | `22,248,393` bytes | `9FE6F1F68255D7C62A2537D547761B85DC38E8C1BE69AC57C466E501E748702E` | Latest debug build (includes `setFocusBlockSelectionAsync` commit fix & `BuildConfig.DEBUG` `StrictMode` `penaltyLog()`), ready for `adb install -r` |
 | `app\build\outputs\apk\adfree\release\app-adfree-release-unsigned.apk` | `3,246,790` bytes | `1618B227E978A3D3B19A1BC97ED5AE9A2DA4844BE53B856639B6AC3DDC204835` | R8 minified unsigned release APK |
 | `app\build\outputs\apk\monetized\debug\app-monetized-debug.apk` | `26,240,258` bytes | `0489DD0A7A3C8CE6E60C01818642FF8193BAA3F9A2E2BC471DEBE75016C90FB7` | Monetized variant (`gms.ads`, UMP & Billing included for adult `18+` gating) |
 

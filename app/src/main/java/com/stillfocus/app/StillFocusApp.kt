@@ -2,12 +2,29 @@ package com.stillfocus.app
 
 import android.app.Application
 import android.content.ComponentCallbacks2
+import android.os.StrictMode
 
 class StillFocusApp : Application() {
     val store: Store by lazy { Store.create(this) }
 
     override fun onCreate() {
         super.onCreate()
+        if (BuildConfig.DEBUG) {
+            StrictMode.setThreadPolicy(
+                StrictMode.ThreadPolicy.Builder()
+                    .detectAll()
+                    .penaltyLog()
+                    .build()
+            )
+            StrictMode.setVmPolicy(
+                StrictMode.VmPolicy.Builder()
+                    .detectLeakedSqlLiteObjects()
+                    .detectLeakedClosableObjects()
+                    .detectActivityLeaks()
+                    .penaltyLog()
+                    .build()
+            )
+        }
         AppRuntimeState.registerActivityTracker(this)
     }
 
