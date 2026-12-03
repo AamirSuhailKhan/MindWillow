@@ -311,7 +311,16 @@ fun daysFromMask(mask: Int): Set<DayOfWeek> =
 fun maskFromDays(days: Set<DayOfWeek>): Int =
     days.fold(0) { acc, d -> acc or (1 shl (d.value - 1)) }
 
-fun bootCount(c: Context): Int = Settings.Global.getInt(c.contentResolver, Settings.Global.BOOT_COUNT, -1)
+@Volatile
+private var bootCountCache: Int = Int.MIN_VALUE
+
+fun bootCount(c: Context): Int {
+    val cached = bootCountCache
+    if (cached != Int.MIN_VALUE) return cached
+    val value = Settings.Global.getInt(c.contentResolver, Settings.Global.BOOT_COUNT, -1)
+    if (value >= 0) bootCountCache = value
+    return value
+}
 
 class Store private constructor(context: Context) : SQLiteOpenHelper(context.applicationContext, "stillfocus.db", null, 9) {
     private val appContext: Context = context.applicationContext
@@ -2960,8 +2969,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         return block.takeIf { it.isActive(nowWall, nowElapsed, boot) }
     }
 
-    fun canEditTimedBlocks(): Boolean {
-        val pc = parentConfig()
+    fun canEditTimedBlocks(pc: ParentConfig = parentConfig()): Boolean {
         val nowLocal = LocalDateTime.now()
         val kidsLocked = pc.toKidsPolicyConfig().let { kp ->
             kp.kidsModeActive || kp.schoolSchedule?.active(nowLocal) == true || kp.bedtimeSchedule?.active(nowLocal) == true

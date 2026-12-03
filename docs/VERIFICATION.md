@@ -1,6 +1,6 @@
 # Verification Evidence — FocusUp (`versionName = 2.3.0`, `versionCode = 4`, SQLite `v9`, Backup `schema = 6`)
 
-> **Verification Honesty Rule:** Automated checks, exact APK checksums, Lint XML counts, and `apkanalyzer.bat` checks below reflect direct observations on **`2026-12-03`** after merging `MindWillow-Dec02-Recovery-source.zip` (`DEC02_RECOVERY_README.md`) plus atomic `checkRateLimit`, `setFocusBlockSelectionAsync` commit propagation, and debug `StrictMode` instrumentation into `C:\Users\aamir\FocusUp`. **Physical device installation and all on-device acceptance checks for this newly built APK (`9FE6F1F682...`) remain `DEVICE_UNVERIFIED`** (`adb devices -l` returned empty). Prior installs (`17:57 IST` on `58deb33`, `16:33 IST` on `23b3266`) predated these updates and do not verify them.
+> **Verification Honesty Rule:** Automated checks, exact APK checksums, Lint XML counts, and `apkanalyzer.bat` checks below reflect direct observations on **`2026-12-03`** after merging `MindWillow-Dec02-Recovery-source.zip` (`DEC02_RECOVERY_README.md`) plus atomic `checkRateLimit`, `setFocusBlockSelectionAsync` commit propagation, `StrictMode` debug logging, `bootCount` volatile caching, and UI `produceState`/`Dispatchers.IO` offloading into `C:\Users\aamir\FocusUp`. **Physical device installation and all on-device acceptance checks for this newly built APK (`D12F394047...`) remain `DEVICE_UNVERIFIED`** (`adb devices -l` returned empty). Prior installs (`17:57 IST` on `58deb33`, `16:33 IST` on `23b3266`) predated these updates and do not verify them.
 
 ---
 
@@ -21,7 +21,7 @@
 
 | Artifact | Byte Size | SHA-256 | Notes (`apkanalyzer.bat`) |
 |---|---|---|---|
-| `app\build\outputs\apk\adfree\debug\app-adfree-debug.apk` | `22,248,393` bytes | `9FE6F1F68255D7C62A2537D547761B85DC38E8C1BE69AC57C466E501E748702E` | Latest debug build (includes `setFocusBlockSelectionAsync` commit fix & `BuildConfig.DEBUG` `StrictMode` `penaltyLog()`), ready for `adb install -r` |
+| `app\build\outputs\apk\adfree\debug\app-adfree-debug.apk` | `22,248,393` bytes | `D12F394047474A6BA74748B0B9D4AD1E969A43FA42BE72130559B809020DF138` | Latest debug build (`bootCountCache`, IO `produceState` permission/health reads, `StrictMode` debug `penaltyLog()`, `setFocusBlockSelectionAsync` commit fix), ready for `adb install -r` |
 | `app\build\outputs\apk\adfree\release\app-adfree-release-unsigned.apk` | `3,246,790` bytes | `1618B227E978A3D3B19A1BC97ED5AE9A2DA4844BE53B856639B6AC3DDC204835` | R8 minified unsigned release APK |
 | `app\build\outputs\apk\monetized\debug\app-monetized-debug.apk` | `26,240,258` bytes | `0489DD0A7A3C8CE6E60C01818642FF8193BAA3F9A2E2BC471DEBE75016C90FB7` | Monetized variant (`gms.ads`, UMP & Billing included for adult `18+` gating) |
 

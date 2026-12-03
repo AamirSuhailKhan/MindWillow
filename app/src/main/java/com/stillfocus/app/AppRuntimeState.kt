@@ -28,6 +28,36 @@ object AppRuntimeState {
     @Volatile
     var floatingPillHiddenSessionId: Long? = null
 
+    @Volatile
+    var lastKnownBlockingEnabled: Boolean? = null
+
+    @Volatile
+    var lastKnownUsageGranted: Boolean? = null
+
+    @Volatile
+    var lastKnownShieldHealth: ShieldHealthSnapshot? = null
+
+    fun optimisticShieldHealth(
+        accessibilityEnabled: Boolean,
+        usageGranted: Boolean
+    ): ShieldHealthSnapshot = lastKnownShieldHealth?.copy(
+        accessibilitySettingEnabled = accessibilityEnabled,
+        serviceBound = isAccessibilityBound,
+        serviceInterrupted = isAccessibilityInterrupted,
+        usageStatsGranted = usageGranted,
+        temporarilyPaused = isShieldTemporarilyPaused
+    ) ?: ShieldHealthSnapshot(
+        accessibilitySettingEnabled = accessibilityEnabled,
+        serviceBound = isAccessibilityBound,
+        serviceInterrupted = isAccessibilityInterrupted,
+        usageStatsGranted = usageGranted,
+        notificationsGranted = true,
+        exactAlarmsGranted = true,
+        batteryOptimizationIgnored = true,
+        likelySideloadRestricted = false,
+        temporarilyPaused = isShieldTemporarilyPaused
+    )
+
     fun registerActivityTracker(app: Application) {
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {
@@ -75,6 +105,7 @@ object AppRuntimeState {
 
     fun computeShieldHealth(context: Context): ShieldHealthSnapshot {
         val settingEnabled = hasBlocking(context)
+        val usageGranted = hasUsage(context)
         val notificationsGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         val exactAlarmsGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -85,16 +116,20 @@ object AppRuntimeState {
         val batteryIgnored = context.getSystemService(PowerManager::class.java)
             ?.isIgnoringBatteryOptimizations(context.packageName) == true
 
-        return ShieldHealthSnapshot(
+        val snapshot = ShieldHealthSnapshot(
             accessibilitySettingEnabled = settingEnabled,
             serviceBound = isAccessibilityBound,
             serviceInterrupted = isAccessibilityInterrupted,
-            usageStatsGranted = hasUsage(context),
+            usageStatsGranted = usageGranted,
             notificationsGranted = notificationsGranted,
             exactAlarmsGranted = exactAlarmsGranted,
             batteryOptimizationIgnored = batteryIgnored,
             likelySideloadRestricted = isLikelySideloadRestricted(context),
             temporarilyPaused = isShieldTemporarilyPaused
         )
+        lastKnownBlockingEnabled = settingEnabled
+        lastKnownUsageGranted = usageGranted
+        lastKnownShieldHealth = snapshot
+        return snapshot
     }
 }

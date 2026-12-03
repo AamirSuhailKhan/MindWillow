@@ -127,5 +127,14 @@ class RecoveryRegressionTest {
         assertTrue(appKt.contains("StrictMode.setThreadPolicy"))
         assertTrue(appKt.contains("penaltyLog()"))
         assertFalse(appKt.contains("penaltyDeath()"))
+
+        assertTrue(storeKt.contains("private var bootCountCache: Int"))
+        assertTrue(storeKt.contains("fun canEditTimedBlocks(pc: ParentConfig = parentConfig())"))
+        val gqbKt = resolveAppFile("src/main/java/com/stillfocus/app/ui/screens/GardenQuickBlock.kt").readText(Charsets.UTF_8)
+        assertTrue(gqbKt.contains("store.canEditTimedBlocks(snap.parentConfig)"))
+        val mainKt = resolveAppFile("src/main/java/com/stillfocus/app/MainActivity.kt").readText(Charsets.UTF_8)
+        assertTrue(mainKt.contains("produceState(") && mainKt.contains("hasBlocking(this@MainActivity)"))
+        val blockKt = resolveAppFile("src/main/java/com/stillfocus/app/ui/screens/BlockScreen.kt").readText(Charsets.UTF_8)
+        assertTrue(blockKt.contains("produceState(") && blockKt.contains("AppRuntimeState.computeShieldHealth(context)"))
     }
 }

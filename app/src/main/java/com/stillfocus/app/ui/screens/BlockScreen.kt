@@ -53,6 +53,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -97,6 +98,8 @@ import com.stillfocus.core.ShieldStatusEvaluator
 import com.stillfocus.core.ThirdPartyCompatRegistry
 import com.stillfocus.core.normalizeDomainRule
 import com.stillfocus.core.supportedBrowserNames
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.time.DayOfWeek
 import java.time.LocalDateTime
 import java.time.format.TextStyle
@@ -130,7 +133,8 @@ fun BlockScreen(
     var appFilter by remember { mutableIntStateOf(0) } // 0 = All, 1 = Selected, 2 = Limits/Pause
     val allowlistMode = snap.legacyAllowlistMode
 
-    val health = remember(
+    val health by produceState(
+        initialValue = AppRuntimeState.optimisticShieldHealth(permitted, usageAllowed),
         permitted,
         usageAllowed,
         resumeTick,
@@ -139,7 +143,7 @@ fun BlockScreen(
         AppRuntimeState.isAccessibilityInterrupted,
         AppRuntimeState.isShieldTemporarilyPaused
     ) {
-        AppRuntimeState.computeShieldHealth(context)
+        value = withContext(Dispatchers.IO) { AppRuntimeState.computeShieldHealth(context) }
     }
 
     val batteryOptimized = !health.batteryOptimizationIgnored

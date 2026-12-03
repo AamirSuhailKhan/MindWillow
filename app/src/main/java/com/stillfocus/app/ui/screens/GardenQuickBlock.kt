@@ -99,7 +99,7 @@ fun GardenQuickBlockSection(
     val nowWall = remember(resumeTick, snap.revision) { System.currentTimeMillis() }
     val nowElapsed = remember(resumeTick, snap.revision) { SystemClock.elapsedRealtime() }
     val boot = remember { bootCount(context) }
-    val kidsLocked = remember(snap.parentConfig, resumeTick) { !store.canEditTimedBlocks() }
+    val kidsLocked = remember(snap.parentConfig, resumeTick) { !store.canEditTimedBlocks(snap.parentConfig) }
 
     val quickFilteredApps = remember(apps, quickSearch, categoryIdx) {
         apps.filter { app ->

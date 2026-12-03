@@ -77,6 +77,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -299,8 +300,22 @@ class MainActivity : ComponentActivity() {
         }
 
         var permPollTick by remember { mutableIntStateOf(0) }
-        val permitted = remember(resumeTick, permPollTick) { hasBlocking(this) }
-        val usageAllowed = remember(resumeTick, permPollTick) { hasUsage(this) }
+        val permState by produceState(
+            initialValue = (AppRuntimeState.lastKnownBlockingEnabled ?: AppRuntimeState.isAccessibilityBound) to
+                (AppRuntimeState.lastKnownUsageGranted ?: false),
+            resumeTick,
+            permPollTick
+        ) {
+            value = withContext(Dispatchers.IO) {
+                val blocking = hasBlocking(this@MainActivity)
+                val usage = hasUsage(this@MainActivity)
+                AppRuntimeState.lastKnownBlockingEnabled = blocking
+                AppRuntimeState.lastKnownUsageGranted = usage
+                blocking to usage
+            }
+        }
+        val permitted = permState.first
+        val usageAllowed = permState.second
         LaunchedEffect(permitted, usageAllowed, permPollTick) {
             if (!permitted || !usageAllowed) {
                 delay(5000L)
