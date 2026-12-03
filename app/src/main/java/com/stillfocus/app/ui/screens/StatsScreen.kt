@@ -3,6 +3,7 @@ package com.stillfocus.app.ui.screens
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -79,6 +80,7 @@ import com.stillfocus.app.ui.components.CalmHorizonArt
 import com.stillfocus.app.ui.components.GardenIllustration
 import com.stillfocus.app.ui.components.LivingGardenSanctuaryCard
 import com.stillfocus.app.ui.components.SanctuaryDividerListCard
+import com.stillfocus.app.ui.components.SanctuaryEmptyState
 import com.stillfocus.app.ui.components.SanctuarySettingsRow
 import com.stillfocus.app.ui.components.localizedCompactMinutes
 import com.stillfocus.app.ui.components.localizedDurationHours
@@ -678,7 +680,10 @@ fun StatsScreen(
             BotanicalCard {
                 Text(stringResource(R.string.stats_subjects_title), style = MaterialTheme.typography.titleLarge)
                 if (rangeSessions.isEmpty()) {
-                    Text(stringResource(R.string.stats_subjects_empty), style = MaterialTheme.typography.bodySmall)
+                    SanctuaryEmptyState(
+                        icon = Icons.Default.Spa,
+                        message = stringResource(R.string.stats_subjects_empty)
+                    )
                 } else {
                     val maxSubjMins = rangeSessions.groupBy { it.subject }
                         .maxOfOrNull { it.value.sumOf { s -> s.actual } / MINUTE_MS }?.coerceAtLeast(1L) ?: 1L
@@ -706,14 +711,26 @@ fun StatsScreen(
 
         // Device Screen Time Breakdown
         item {
+            val context = LocalContext.current
             BotanicalCard {
                 Text(stringResource(R.string.stats_screentime_title), style = MaterialTheme.typography.titleLarge)
                 if (!usageAllowed) {
-                    Text(stringResource(R.string.stats_screentime_perm), style = MaterialTheme.typography.bodySmall)
+                    SanctuaryEmptyState(
+                        icon = Icons.Default.PhoneAndroid,
+                        message = stringResource(R.string.stats_screentime_perm),
+                        actionLabel = stringResource(R.string.stats_open_usage_btn),
+                        onAction = {
+                            context.startActivity(
+                                Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                    )
                 } else if (deviceUsage.isEmpty()) {
-                    Text(stringResource(R.string.stats_screentime_empty), style = MaterialTheme.typography.bodySmall)
+                    SanctuaryEmptyState(
+                        icon = Icons.Default.PhoneAndroid,
+                        message = stringResource(R.string.stats_screentime_empty)
+                    )
                 } else {
-                    val context = LocalContext.current
                     val pm = context.packageManager
                     val maxUsageMs = deviceUsage.maxOfOrNull { it.ms }?.coerceAtLeast(1L) ?: 1L
                     deviceUsage.take(12).forEach { entry ->
@@ -777,15 +794,23 @@ fun StatsScreen(
             BotanicalCard {
                 Text(stringResource(R.string.stats_history_title), style = MaterialTheme.typography.titleLarge)
                 if (focusSessions.isEmpty()) {
-                    Text(stringResource(R.string.stats_subjects_empty), style = MaterialTheme.typography.bodySmall)
+                    SanctuaryEmptyState(
+                        icon = Icons.Default.History,
+                        message = stringResource(R.string.stats_subjects_empty)
+                    )
                 } else {
                     focusSessions.take(15).forEach { s ->
                         val d = Instant.ofEpochMilli(s.start).atZone(zone).toLocalDate()
                         val dispSubj = if (s.subject == "General") stringResource(R.string.subject_general) else s.subject
+                        val recentDurText = if (s.actual in 1L until MINUTE_MS) {
+                            stringResource(R.string.duration_lt_one_min)
+                        } else {
+                            localizedCompactMinutes((s.actual / MINUTE_MS).toInt())
+                        }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("$d · $dispSubj", style = MaterialTheme.typography.bodyMedium)
                             Text(
-                                text = localizedCompactMinutes((s.actual / MINUTE_MS).toInt()),
+                                text = recentDurText,
                                 style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.Medium
                             )

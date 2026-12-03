@@ -127,6 +127,7 @@ fun MoreScreen(
     val floatingPill = snap.floatingTimerEnabled
     var showRecovery by remember { mutableStateOf(false) }
     var showFaq by remember { mutableStateOf(false) }
+    var showDevInfo by remember { mutableStateOf(false) }
     var importCode by remember { mutableStateOf("") }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showDeletePinPrompt by remember { mutableStateOf(false) }
@@ -559,34 +560,50 @@ fun MoreScreen(
                     color = cs.onSurfaceVariant
                 )
                 if (BuildConfig.DEBUG) {
-                    Spacer(Modifier.height(6.dp))
-                    SelectionContainer {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = stringResource(R.string.more_build_info_title),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = cs.primary
+                    SanctuarySettingsRow(
+                        title = stringResource(R.string.more_dev_info_title),
+                        leadingIcon = Icons.Default.Shield,
+                        showDividerAfter = showDevInfo,
+                        onClick = { showDevInfo = !showDevInfo },
+                        trailing = {
+                            Icon(
+                                imageVector = if (showDevInfo) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                contentDescription = null
                             )
-                            Text(
-                                text = stringResource(
-                                    R.string.more_build_info_desc_fmt,
-                                    BuildConfig.APPLICATION_ID,
-                                    BuildConfig.VERSION_NAME,
-                                    BuildConfig.VERSION_CODE,
-                                    BuildConfig.BUILD_COMMIT,
-                                    BuildConfig.BUILD_TIME_UTC
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant
-                            )
-                            Text(
-                                text = stringResource(
-                                    R.string.more_build_diag_events_fmt,
-                                    BlockingDiagnosticLog.snapshot().size
-                                ),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant
-                            )
+                        }
+                    )
+                    AnimatedVisibility(visible = showDevInfo) {
+                        SelectionContainer {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.more_build_info_title),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = cs.primary
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.more_build_info_desc_fmt,
+                                        BuildConfig.APPLICATION_ID,
+                                        BuildConfig.VERSION_NAME,
+                                        BuildConfig.VERSION_CODE,
+                                        BuildConfig.BUILD_COMMIT,
+                                        BuildConfig.BUILD_TIME_UTC
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.more_build_diag_events_fmt,
+                                        BlockingDiagnosticLog.snapshot().size
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }

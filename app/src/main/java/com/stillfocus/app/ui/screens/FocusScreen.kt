@@ -81,6 +81,7 @@ import com.stillfocus.app.ui.components.SanctuaryDividerListCard
 import com.stillfocus.app.ui.components.SanctuaryDurationSlider
 import com.stillfocus.app.ui.components.SanctuaryPrimaryButton
 import com.stillfocus.app.ui.components.SanctuarySettingsRow
+import com.stillfocus.app.ui.components.ShieldPermissionRecoveryCard
 import com.stillfocus.app.ui.components.formatClockDuration
 import com.stillfocus.app.ui.components.localizedModeName
 import com.stillfocus.app.ui.components.plantSpeciesLabel
@@ -186,6 +187,14 @@ fun FocusScreen(
                 pending = pendingRecovery,
                 onResume = onResumeRecovery,
                 onRefund = onRefundRecovery
+            )
+        }
+        if (!permitted && !isRunningSession) {
+            ShieldPermissionRecoveryCard(
+                title = stringResource(R.string.focus_shield_off_title),
+                body = stringResource(R.string.focus_shield_off_desc),
+                actionLabel = stringResource(R.string.focus_shield_open_btn),
+                onAction = onSetupBlocking
             )
         }
 
@@ -354,27 +363,30 @@ fun FocusScreen(
         )
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val wide = maxWidth >= 600.dp
+            val renderTimerBlock: @Composable () -> Unit = {
+                TimerRingBlock(
+                    isRunning = isRunningSession && !isPaused,
+                    isBreak = isBreakSession,
+                    reduceMotion = reduceMotion,
+                    subjectLabel = ringSubjectLabel,
+                    kindLabel = ringKindLabel,
+                    seconds = seconds,
+                    progress = ringProgress,
+                    ringSize = layoutSpec.ringDiameterDp.dp,
+                    metadataOutside = layoutSpec.showMetadataOutsideRing,
+                    intentionLabel = if (isRunningSession && activeIntention.isNotBlank()) activeIntention else "",
+                    plantSpecies = activeSpecies,
+                    plantGrowth = plantGrowth,
+                    showLivingPlant = !isBreakSession
+                )
+            }
             if (wide) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     BotanicalCard(
                         modifier = Modifier.weight(1f),
                         containerColor = if (isBreakSession) extras.honeyTint else extras.matchaSoft
                     ) {
-                        TimerRingBlock(
-                            isRunning = isRunningSession && !isPaused,
-                            isBreak = isBreakSession,
-                            reduceMotion = reduceMotion,
-                            subjectLabel = ringSubjectLabel,
-                            kindLabel = ringKindLabel,
-                            seconds = seconds,
-                            progress = ringProgress,
-                            ringSize = layoutSpec.ringDiameterDp.dp,
-                            metadataOutside = layoutSpec.showMetadataOutsideRing,
-                            intentionLabel = if (isRunningSession && activeIntention.isNotBlank()) activeIntention else "",
-                            plantSpecies = activeSpecies,
-                            plantGrowth = plantGrowth,
-                            showLivingPlant = !isBreakSession
-                        )
+                        renderTimerBlock()
                     }
                     Column(Modifier.weight(1.1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         FocusControlsSection(
@@ -425,24 +437,14 @@ fun FocusScreen(
                 }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    BotanicalCard(
-                        containerColor = if (isBreakSession) extras.honeyTint else extras.matchaSoft
-                    ) {
-                        TimerRingBlock(
-                            isRunning = isRunningSession && !isPaused,
-                            isBreak = isBreakSession,
-                            reduceMotion = reduceMotion,
-                            subjectLabel = ringSubjectLabel,
-                            kindLabel = ringKindLabel,
-                            seconds = seconds,
-                            progress = ringProgress,
-                            ringSize = layoutSpec.ringDiameterDp.dp,
-                            metadataOutside = layoutSpec.showMetadataOutsideRing,
-                            intentionLabel = if (isRunningSession && activeIntention.isNotBlank()) activeIntention else "",
-                            plantSpecies = activeSpecies,
-                            plantGrowth = plantGrowth,
-                            showLivingPlant = !isBreakSession
-                        )
+                    if (isRunningSession && !isBreakSession) {
+                        renderTimerBlock()
+                    } else {
+                        BotanicalCard(
+                            containerColor = if (isBreakSession) extras.honeyTint else extras.matchaSoft
+                        ) {
+                            renderTimerBlock()
+                        }
                     }
                     FocusControlsSection(
                         snap = snap,
@@ -805,34 +807,78 @@ private fun FocusControlsSection(
 
     val displaySubject = if (selectedSubject == "General") stringResource(R.string.subject_general) else selectedSubject
 
+    // Hoisted so the advanced custom intention field stays in scope below.
+    val pickedSpecies = remember(selectedSubject, focusIntention) {
+        LivingPlantGrowth.speciesForSession(0L, selectedSubject, focusIntention)
+    }
     if (!isRunningSession) {
-        if (!stopwatchMode) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(15, 25, 50, 90, 180, 360).chunked(presetColumns.coerceIn(2, 3)).forEach { rowPresets ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        rowPresets.forEach { preset ->
-                            FilterChip(
-                                selected = selectedMinutes == preset,
-                                onClick = {
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onMinutesChange(preset)
-                                },
-                                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
-                                label = {
-                                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                        Text(
-                                            text = stringResource(R.string.focus_min_short_fmt, preset),
-                                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                                            textAlign = TextAlign.Center,
-                                            maxLines = 2
-                                        )
+        SanctuaryDividerListCard {
+            if (!stopwatchMode) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(15, 25, 50, 90, 180, 360).chunked(presetColumns.coerceIn(2, 3)).forEach { rowPresets ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowPresets.forEach { preset ->
+                                FilterChip(
+                                    selected = selectedMinutes == preset,
+                                    onClick = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onMinutesChange(preset)
+                                    },
+                                    modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                                    label = {
+                                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = stringResource(R.string.focus_min_short_fmt, preset),
+                                                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                                                textAlign = TextAlign.Center,
+                                                maxLines = 2
+                                            )
+                                        }
                                     }
-                                }
-                            )
+                                )
+                            }
                         }
+                    }
+                }
+                androidx.compose.material3.HorizontalDivider(color = LocalFocusExtras.current.hairlineBorder)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    PlantSpeciesArtwork(
+                        species = pickedSpecies,
+                        growth = 0.88f,
+                        reduceMotion = reduceMotion,
+                        size = 42.dp
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.garden_plant_species_label),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = plantSpeciesLabel(pickedSpecies),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(PlantSpecies.entries, key = { it.key }) { species ->
+                        FilterChip(
+                            selected = species == pickedSpecies,
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onIntentionChange(LivingPlantGrowth.attachPlantTag(focusIntention, species))
+                            },
+                            label = { Text(plantSpeciesLabel(species)) }
+                        )
                     }
                 }
             }
@@ -848,48 +894,6 @@ private fun FocusControlsSection(
                 onStartFocus()
             }
         )
-
-        // Live 8-Species Companion Selector (persists via [plant:...] tag on focus session)
-        val pickedSpecies = remember(selectedSubject, focusIntention) {
-            LivingPlantGrowth.speciesForSession(0L, selectedSubject, focusIntention)
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                PlantSpeciesArtwork(
-                    species = pickedSpecies,
-                    growth = 0.88f,
-                    reduceMotion = reduceMotion,
-                    size = 42.dp
-                )
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.garden_plant_species_label),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = plantSpeciesLabel(pickedSpecies),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(PlantSpecies.entries, key = { it.key }) { species ->
-                    FilterChip(
-                        selected = species == pickedSpecies,
-                        onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onIntentionChange(LivingPlantGrowth.attachPlantTag(focusIntention, species))
-                        },
-                        label = { Text(plantSpeciesLabel(species)) }
-                    )
-                }
-            }
-        }
 
         // Grouped Ivory Settings Card
         SanctuaryDividerListCard {
@@ -999,16 +1003,14 @@ private fun FocusControlsSection(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            OutlinedButton(
+            TextButton(
                 onClick = onStartBreak,
-                shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
             ) {
                 Text(stringResource(R.string.focus_break_btn), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            OutlinedButton(
+            TextButton(
                 onClick = onStartLongBreak,
-                shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
             ) {
                 Text(stringResource(R.string.focus_long_break), maxLines = 1, overflow = TextOverflow.Ellipsis)

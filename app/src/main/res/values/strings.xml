@@ -73,7 +73,7 @@
     </plurals>
     <string name="focus_min_short_fmt">%1$d min</string>
     <string name="focus_subject_label">Subject</string>
-    <string name="focus_strict_label">Strict commitment (10s exit delay)</string>
+    <string name="focus_strict_label">Lock session (10s to end)</string>
     <string name="focus_advanced_label">Advanced content blocking</string>
     <string name="focus_advanced_sub_premium">Included with active FocusUp Plus</string>
     <string name="focus_credits_low_fmt">Needs %1$d min · You have %2$d min. Shorten session or unlock in More.</string>
@@ -1004,4 +1004,10 @@
     <string name="recovery_choose_apps">Choose apps</string>
     <string name="recovery_picker_done">Done</string>
     <string name="recovery_replaces_timed_rule">Applying replaces the current timed block. Your focus session is unchanged.</string>
+    <string name="duration_lt_one_min">&lt;1m</string>
+    <string name="more_dev_info_title">Developer info</string>
+    <string name="focus_shield_off_title">Protection is turned off</string>
+    <string name="focus_shield_off_desc">Turn on Accessibility protection in Block before starting if you want apps restricted automatically.</string>
+    <string name="focus_shield_open_btn">Open Block tab</string>
+    <string name="stats_open_usage_btn">Grant usage access</string>
 </resources>

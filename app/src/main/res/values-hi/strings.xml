@@ -73,7 +73,7 @@
     </plurals>
     <string name="focus_min_short_fmt">%1$d मि</string>
     <string name="focus_subject_label">विषय</string>
-    <string name="focus_strict_label">कठोर संकल्प (10 सेकंड प्रतीक्षा)</string>
+    <string name="focus_strict_label">सत्र लॉक करें (समाप्त करने में 10 सेकंड)</string>
     <string name="focus_advanced_label">उन्नत सामग्री ब्लॉकिंग</string>
     <string name="focus_advanced_sub_premium">सक्रिय FocusUp Plus में शामिल</string>
     <string name="focus_credits_low_fmt">%1$d मि चाहिए · आपके पास %2$d मि हैं। अवधि घटाएँ या अधिक में अनलॉक करें।</string>
@@ -999,4 +999,10 @@
     <string name="recovery_choose_apps">ऐप चुनें</string>
     <string name="recovery_picker_done">हो गया</string>
     <string name="recovery_replaces_timed_rule">लागू करने पर मौजूदा समयबद्ध ब्लॉक बदलेगा। आपका फोकस सत्र नहीं बदलेगा।</string>
+    <string name="duration_lt_one_min">&lt;1 मि</string>
+    <string name="more_dev_info_title">डेवलपर जानकारी</string>
+    <string name="focus_shield_off_title">सुरक्षा बंद है</string>
+    <string name="focus_shield_off_desc">यदि आप चाहते हैं कि सत्र के दौरान ऐप्स स्वतः ब्लॉक हों, तो ब्लॉक टैब से एक्सेसिबिलिटी सुरक्षा चालू करें।</string>
+    <string name="focus_shield_open_btn">ब्लॉक टैब खोलें</string>
+    <string name="stats_open_usage_btn">उपयोग अनुमति दें</string>
 </resources>

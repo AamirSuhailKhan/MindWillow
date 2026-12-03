@@ -1,6 +1,6 @@
 # Feature Status — FocusUp (`versionName = 2.3.0`, `versionCode = 4`, SQLite `v9`, Backup `schema = 6`)
 
-> **Verification Honesty Note:** Automated checks (`60/60` `:core:test`, `24/24` `adfreeDebug`, `24/24` `monetizedDebug`, `11/11` Node backend, `0` Android Lint errors / `15` warnings, `0` `gms.ads`/`androidx.work` DEX entries in `adfree`) are verified on **`2026-12-03`**. The `b754115` `app-adfree-debug.apk` (`D12F394047...`) was installed in place on Infinix NOTE 50X 5G at `20:06 IST` (`INSTALL_AND_BIND_VERIFIED`, `FocusUp blocking` bound) and handed over for live manual owner QA (`OWNER_QA_PENDING`). See [docs/VERIFICATION.md](VERIFICATION.md) and [DEC02_RECOVERY_README.md](../DEC02_RECOVERY_README.md).
+> **Verification Honesty Note:** Automated checks (`60/60` `:core:test`, `24/24` `adfreeDebug`, `24/24` `monetizedDebug`, `11/11` Node backend, `0` Android Lint errors / `15` warnings in both flavors) are verified on **`2026-12-03`**. Consolidated Batch 1–3 (`app-adfree-debug.apk` `4AE16896DB...`) is **Source fixed — verification pending** (`DEVICE_UNVERIFIED`, `adb devices -l` empty). Prior `b754115` install at `20:06 IST` predates Batch 1–3. See [docs/VERIFICATION.md](VERIFICATION.md) and [DEC02_RECOVERY_README.md](../DEC02_RECOVERY_README.md).
 
 | Area / Feature | Implementation State | Verification State (`2026-12-03`) | Notes & Honest Boundaries |
 |---|---|---|---|

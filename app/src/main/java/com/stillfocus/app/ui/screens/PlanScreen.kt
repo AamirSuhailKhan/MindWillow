@@ -78,6 +78,7 @@ import com.stillfocus.app.Store
 import com.stillfocus.app.StoreSnapshot
 import com.stillfocus.app.ui.components.BotanicalCard
 import com.stillfocus.app.ui.components.ChoiceDropdownRow
+import com.stillfocus.app.ui.components.SanctuaryEmptyState
 import com.stillfocus.app.ui.components.SanctuaryPrimaryButton
 import com.stillfocus.app.ui.components.localizedCompactMinutes
 import com.stillfocus.app.ui.components.rememberAdaptiveLayoutSpec
@@ -302,10 +303,9 @@ fun PlanScreen(
                 }
 
                 if (snap.tasks.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.plan_tasks_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    SanctuaryEmptyState(
+                        icon = Icons.Default.Check,
+                        message = stringResource(R.string.plan_tasks_empty)
                     )
                 } else {
                     Column {

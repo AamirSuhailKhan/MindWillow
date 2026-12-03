@@ -153,39 +153,70 @@ fun LivingFocusLandscape(
         Canvas(Modifier.matchParentSize()) {
             val w = size.width
             val h = size.height
-            drawRect(brush = Brush.verticalGradient(
-                if (dark) listOf(Color(0xFF19362D), Color(0xFF344F3B))
-                else listOf(Color(0xFFDAECE7), Color(0xFFFCF1D8))
-            ))
-            drawCircle(if (dark) Color(0xFFB7C7AE) else Color(0xFFF0D29A),
-                radius = h * .12f, center = Offset(w * .82f, h * .18f))
+            drawRect(
+                brush = Brush.verticalGradient(
+                    if (dark) listOf(Color(0xFF132A23), Color(0xFF214237), Color(0xFF344F3B))
+                    else listOf(Color(0xFFCDE6E0), Color(0xFFE7F2E3), Color(0xFFFCF1D8))
+                )
+            )
+            // Soft celestial glow halo + orb
+            drawCircle(
+                color = (if (dark) Color(0xFFB7C7AE) else Color(0xFFF6DCA8)).copy(alpha = 0.28f),
+                radius = h * 0.21f,
+                center = Offset(w * 0.82f, h * 0.19f)
+            )
+            drawCircle(
+                color = if (dark) Color(0xFFC8D7BF) else Color(0xFFF0D29A),
+                radius = h * 0.11f,
+                center = Offset(w * 0.82f, h * 0.19f)
+            )
+            val distant = Path().apply {
+                moveTo(0f, h * 0.56f)
+                quadraticTo(w * 0.26f, h * 0.34f, w * 0.56f, h * 0.56f)
+                quadraticTo(w * 0.80f, h * 0.68f, w, h * 0.42f)
+                lineTo(w, h); lineTo(0f, h); close()
+            }
+            drawPath(distant, if (dark) Color(0xFF223F32) else Color(0xFFD2E2C9))
             val far = Path().apply {
-                moveTo(0f, h * .60f)
-                quadraticTo(w * .22f, h * .29f, w * .48f, h * .60f)
-                quadraticTo(w * .77f, h * .77f, w, h * .45f)
+                moveTo(0f, h * .64f)
+                quadraticTo(w * .22f, h * .36f, w * .48f, h * .63f)
+                quadraticTo(w * .77f, h * .79f, w, h * .49f)
                 lineTo(w, h); lineTo(0f, h); close()
             }
-            drawPath(far, if (dark) Color(0xFF2C4C38) else Color(0xFFC4D8BA))
+            drawPath(far, if (dark) Color(0xFF2C4C38) else Color(0xFFBBD3B0))
             val meadow = Path().apply {
-                moveTo(0f, h * .78f); quadraticTo(w * .50f, h * .56f, w, h * .78f)
+                moveTo(0f, h * .79f); quadraticTo(w * .50f, h * .57f, w, h * .79f)
                 lineTo(w, h); lineTo(0f, h); close()
             }
-            drawPath(meadow, if (dark) Color(0xFF385A40) else Color(0xFFA9C69E))
-            for (x in listOf(.09f, .18f, .84f, .94f)) {
+            drawPath(meadow, if (dark) Color(0xFF385A40) else Color(0xFFA2C296))
+            for (x in listOf(.08f, .16f, .24f, .76f, .85f, .93f)) {
                 val px = w * x
-                drawLine(Color(0xFF668A66), Offset(px, h * .85f), Offset(px, h * .49f), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
-                drawOval(if (dark) Color(0xFF52785A) else Color(0xFF7EA47B),
-                    topLeft = Offset(px - w * .035f, h * .43f), size = Size(w * .07f, h * .24f))
+                drawLine(Color(0xFF5E845E), Offset(px, h * .87f), Offset(px, h * .52f), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+                drawOval(
+                    if (dark) Color(0xFF4F7557) else Color(0xFF7CA479),
+                    topLeft = Offset(px - w * .032f, h * .46f),
+                    size = Size(w * .064f, h * .22f)
+                )
             }
             val potY = h * .83f
-            drawOval(Color.Black.copy(alpha = .12f), Offset(w * .35f, h * .92f), Size(w * .30f, h * .045f))
+            drawOval(Color.Black.copy(alpha = .14f), Offset(w * .34f, h * .925f), Size(w * .32f, h * .045f))
             val pot = Path().apply {
                 moveTo(w * .36f, potY); lineTo(w * .64f, potY)
                 lineTo(w * .60f, h * .95f); quadraticTo(w * .50f, h * .98f, w * .40f, h * .95f); close()
             }
             drawPath(pot, if (dark) Color(0xFF9F7058) else Color(0xFFC68B68))
-            drawOval(if (dark) Color(0xFF745848) else Color(0xFF80644E),
-                Offset(w * .36f, potY - h * .02f), Size(w * .28f, h * .04f))
+            drawLine(
+                color = if (dark) Color(0xFFB5866D) else Color(0xFFDAA27E),
+                start = Offset(w * .37f, potY + h * .01f),
+                end = Offset(w * .63f, potY + h * .01f),
+                strokeWidth = 2.5f.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+            drawOval(
+                if (dark) Color(0xFF6B5041) else Color(0xFF7B5D47),
+                Offset(w * .36f, potY - h * .02f),
+                Size(w * .28f, h * .04f)
+            )
         }
         PlantSpeciesArtwork(species = species, growth = growth, reduceMotion = reduceMotion,
             size = plantSize, showHalo = false, modifier = Modifier.align(Alignment.TopCenter))
