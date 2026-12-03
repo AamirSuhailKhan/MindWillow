@@ -9,14 +9,23 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Install Android SDK packages
+        run: |
+          SDK_MANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDK_MANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDK_MANAGER" "platforms;android-36" "build-tools;36.0.0"
       - uses: gradle/actions/setup-gradle@v4
-      - run: chmod +x ./gradlew && ./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
-      - uses: actions/upload-artifact@v4
+      - name: Build adfree debug APK and run tests
+        run: chmod +x ./gradlew && ./gradlew :core:test :app:testAdfreeDebugUnitTest :app:assembleAdfreeDebug
+      - name: Upload APK
+        if: always()
+        uses: actions/upload-artifact@v4
         with:
-          name: stillfocus-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: stillfocus-adfree-debug-apk
+          path: app/build/outputs/apk/adfree/debug/*.apk
+          if-no-files-found: error
+      - name: Lint
+        run: ./gradlew :app:lintAdfreeDebug
   backend:
     runs-on: ubuntu-latest
     steps:
