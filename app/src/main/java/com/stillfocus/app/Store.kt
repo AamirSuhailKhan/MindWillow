@@ -867,30 +867,35 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
     @Synchronized
     private fun closeActiveRowsLocked(complete: Boolean, preserveAudio: Boolean = false) {
         val state = readActiveModeStateRaw()
-        writableDatabase.delete("active_mode", null, null)
-        prefs.edit { remove("active_mode_paused_elapsed_ms") }
         val openSession = readOpenSessionRaw()
-        if (openSession != null) {
-            val actual = if (state != null) {
-                if (complete && !state.clock.stopwatchMode) state.clock.durationMs
-                else state.clock.elapsed(System.currentTimeMillis(), SystemClock.elapsedRealtime(), bootCount(appContext))
-            } else if (complete) {
-                openSession.duration
-            } else {
-                (openSession.duration - openSession.remaining(appContext)).coerceIn(0L, openSession.duration)
+        val nowWall = System.currentTimeMillis()
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val boot = bootCount(appContext)
+        writableDatabase.transaction {
+            delete("active_mode", null, null)
+            if (openSession != null) {
+                val actual = if (state != null) {
+                    if (complete && !state.clock.stopwatchMode) state.clock.durationMs
+                    else state.clock.elapsed(nowWall, nowElapsed, boot)
+                } else if (complete) {
+                    openSession.duration
+                } else {
+                    (openSession.duration - openSession.remaining(appContext)).coerceIn(0L, openSession.duration)
+                }
+                val finishedAt = if (complete && state == null) minOf(nowWall, openSession.start + openSession.duration)
+                else nowWall
+                update(
+                    "sessions",
+                    ContentValues().apply {
+                        put("finished", finishedAt)
+                        put("actual", actual.coerceAtLeast(0L))
+                    },
+                    "id=? AND finished IS NULL",
+                    arrayOf(openSession.id.toString())
+                )
             }
-            val finishedAt = if (complete && state == null) minOf(System.currentTimeMillis(), openSession.start + openSession.duration)
-            else System.currentTimeMillis()
-            writableDatabase.update(
-                "sessions",
-                ContentValues().apply {
-                    put("finished", finishedAt)
-                    put("actual", actual.coerceAtLeast(0L))
-                },
-                "id=? AND finished IS NULL",
-                arrayOf(openSession.id.toString())
-            )
         }
+        prefs.edit { remove("active_mode_paused_elapsed_ms") }
         FocusScheduler.cancelCompletion(appContext)
         if (prefs.getBoolean("dnd_auto", false)) {
             DndHelper.applyFocusDnd(appContext, this, false)
@@ -1080,8 +1085,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         intention: String = ""
     ): TransitionResult {
         if (minutes !in 1..720) return TransitionResult.ModeNotFound
-        active()
-        activeModeState()
+        val expiredBeforeStart = reconcileExpiredQuietLocked()
         val nowWall = System.currentTimeMillis()
         val nowElapsed = SystemClock.elapsedRealtime()
         val boot = bootCount(appContext)
@@ -1099,11 +1103,14 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                 consumedProofNonces = consumedStrictProofNonces
             )
         )
-        if (decision != TransitionResult.Allowed) return decision
+        if (decision != TransitionResult.Allowed) {
+            if (expiredBeforeStart) emitSnapshot()
+            return decision
+        }
         markStrictProofConsumed(strictExitProof)
 
         if (activeDesc != null) {
-            finishActiveModeLocked(complete = false, preserveAudio = true)
+            finishActiveModeLocked(complete = false, preserveAudio = true, emit = false)
         }
         if (kind == "focus") {
             AppRuntimeState.isShieldTemporarilyPaused = false
@@ -1194,9 +1201,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         strictExitProof: StrictExitProof? = null,
         caregiverAuthenticated: Boolean = false
     ): TransitionResult {
-        if (reconcileExpiredQuietLocked()) {
-            emitSnapshot()
-        }
+        val expiredFirst = reconcileExpiredQuietLocked()
         val nowWall = System.currentTimeMillis()
         val nowElapsed = SystemClock.elapsedRealtime()
         val boot = bootCount(appContext)
@@ -1214,10 +1219,13 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                     consumedProofNonces = consumedStrictProofNonces
                 )
             )
-            if (check != TransitionResult.Allowed) return check
+            if (check != TransitionResult.Allowed) {
+                if (expiredFirst) emitSnapshot()
+                return check
+            }
             markStrictProofConsumed(strictExitProof)
         }
-        finishActiveModeLocked(complete)
+        finishActiveModeLocked(complete, emit = true)
         return TransitionResult.Allowed
     }
 
@@ -1301,8 +1309,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         sessionLabel: String = ""
     ): TransitionResult {
         val rawMode = modes().firstOrNull { it.id == modeId } ?: return TransitionResult.ModeNotFound
-        active()
-        activeModeState()
+        val expiredBeforeStart = reconcileExpiredQuietLocked()
         val nowWall = System.currentTimeMillis()
         val nowElapsed = SystemClock.elapsedRealtime()
         val curBoot = bootCount(appContext)
@@ -1323,12 +1330,15 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                 consumedProofNonces = consumedStrictProofNonces
             )
         )
-        if (policyResult != TransitionResult.Allowed) return policyResult
+        if (policyResult != TransitionResult.Allowed) {
+            if (expiredBeforeStart) emitSnapshot()
+            return policyResult
+        }
         markStrictProofConsumed(strictExitProof)
 
         val mode = rawMode.sanitizeForSave()
         if (activeDesc != null) {
-            finishActiveModeLocked(complete = false, preserveAudio = true)
+            finishActiveModeLocked(complete = false, preserveAudio = true, emit = false)
         }
         AppRuntimeState.isShieldTemporarilyPaused = false
         AppRuntimeState.floatingPillHiddenSessionId = null
@@ -1516,7 +1526,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
     }
 
     @Synchronized
-    private fun finishActiveModeLocked(complete: Boolean, preserveAudio: Boolean = false) {
+    private fun finishActiveModeLocked(complete: Boolean, preserveAudio: Boolean = false, emit: Boolean = true) {
         val state = readActiveModeStateRaw()
         val openSession = readOpenSessionRaw()
         val sid = openSession?.id ?: state?.clock?.startWall ?: 0L
@@ -1526,7 +1536,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         if (complete && sid > 0L) {
             applyCompletionOutcomeLocked(sid, wasFocus, subj, state?.modeId)
         }
-        emitSnapshot()
+        if (emit) emitSnapshot()
     }
 
     fun history(): List<Session> =
@@ -1822,8 +1832,10 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
     fun deleteCustomModeAsync(modeId: String) {
         if (!modeId.startsWith("custom_")) return
         ioScope.launch {
-            writableDatabase.delete("modes", "id=?", arrayOf(modeId))
-            emitSnapshot()
+            synchronized(this@Store) {
+                writableDatabase.delete("modes", "id=?", arrayOf(modeId))
+                emitSnapshot()
+            }
         }
     }
 
@@ -1951,9 +1963,11 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
 
     fun deleteYouTubeItemAsync(id: Long) {
         ioScope.launch {
-            if (studyRulesLocked()) return@launch
-            writableDatabase.delete("youtube_study_rules", "id=?", arrayOf(id.toString()))
-            emitSnapshot()
+            synchronized(this@Store) {
+                if (studyRulesLocked()) return@synchronized
+                writableDatabase.delete("youtube_study_rules", "id=?", arrayOf(id.toString()))
+                emitSnapshot()
+            }
         }
     }
 
@@ -1987,27 +2001,32 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         label: String? = null
     ) {
         ioScope.launch {
-            val cv = ContentValues()
-            if (subjectTag != null) cv.put("subject_tag", subjectTag.trim().ifBlank { "General" }.take(60))
-            if (favorite != null) cv.put("favorite", if (favorite) 1 else 0)
-            if (note != null) cv.put("note", note.trim().take(500))
-            if (label != null && label.isNotBlank()) cv.put("label", label.trim().take(80))
-            if (cv.size() > 0) {
-                writableDatabase.update("youtube_study_rules", cv, "id=?", arrayOf(id.toString()))
-                emitSnapshot()
+            synchronized(this@Store) {
+                if (studyRulesLocked()) return@synchronized
+                val cv = ContentValues()
+                if (subjectTag != null) cv.put("subject_tag", subjectTag.trim().ifBlank { "General" }.take(60))
+                if (favorite != null) cv.put("favorite", if (favorite) 1 else 0)
+                if (note != null) cv.put("note", note.trim().take(500))
+                if (label != null && label.isNotBlank()) cv.put("label", label.trim().take(80))
+                if (cv.size() > 0) {
+                    writableDatabase.update("youtube_study_rules", cv, "id=?", arrayOf(id.toString()))
+                    emitSnapshot()
+                }
             }
         }
     }
 
     fun markYouTubeItemOpenedAsync(id: Long) {
         ioScope.launch {
-            writableDatabase.update(
-                "youtube_study_rules",
-                ContentValues().apply { put("last_opened_at", System.currentTimeMillis()) },
-                "id=?",
-                arrayOf(id.toString())
-            )
-            emitSnapshot()
+            synchronized(this@Store) {
+                writableDatabase.update(
+                    "youtube_study_rules",
+                    ContentValues().apply { put("last_opened_at", System.currentTimeMillis()) },
+                    "id=?",
+                    arrayOf(id.toString())
+                )
+                emitSnapshot()
+            }
         }
     }
 
@@ -2033,21 +2052,23 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
 
     fun saveStudyPreferencesAsync(pref: StudyPreferences) {
         ioScope.launch {
-            writableDatabase.insertWithOnConflict(
-                "study_preferences",
-                null,
-                ContentValues().apply {
-                    put("id", 1)
-                    put("school_level", pref.schoolLevel.trim().take(60))
-                    put("exams_csv", pref.examTracks.joinToString(",") { it.name })
-                    put("subjects_csv", pref.subjects.joinToString(",") { it.name })
-                    put("preferred_lang", pref.preferredLanguage.trim().ifBlank { "en" }.take(10))
-                    put("learning_goal", pref.learningGoal.trim().take(120))
-                    put("setup_done", if (pref.setupDone) 1 else 0)
-                },
-                SQLiteDatabase.CONFLICT_REPLACE
-            )
-            emitSnapshot()
+            synchronized(this@Store) {
+                writableDatabase.insertWithOnConflict(
+                    "study_preferences",
+                    null,
+                    ContentValues().apply {
+                        put("id", 1)
+                        put("school_level", pref.schoolLevel.trim().take(60))
+                        put("exams_csv", pref.examTracks.joinToString(",") { it.name })
+                        put("subjects_csv", pref.subjects.joinToString(",") { it.name })
+                        put("preferred_lang", pref.preferredLanguage.trim().ifBlank { "en" }.take(10))
+                        put("learning_goal", pref.learningGoal.trim().take(120))
+                        put("setup_done", if (pref.setupDone) 1 else 0)
+                    },
+                    SQLiteDatabase.CONFLICT_REPLACE
+                )
+                emitSnapshot()
+            }
         }
     }
 
@@ -2077,15 +2098,19 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
     fun saveSessionTemplateAsync(template: SessionTemplate) {
         if (template.name.isBlank()) return
         ioScope.launch {
-            writableDatabase.insertWithOnConflict("session_templates", null, templateToValues(template), SQLiteDatabase.CONFLICT_REPLACE)
-            emitSnapshot()
+            synchronized(this@Store) {
+                writableDatabase.insertWithOnConflict("session_templates", null, templateToValues(template), SQLiteDatabase.CONFLICT_REPLACE)
+                emitSnapshot()
+            }
         }
     }
 
     fun deleteSessionTemplateAsync(id: String) {
         ioScope.launch {
-            writableDatabase.delete("session_templates", "id=?", arrayOf(id))
-            emitSnapshot()
+            synchronized(this@Store) {
+                writableDatabase.delete("session_templates", "id=?", arrayOf(id))
+                emitSnapshot()
+            }
         }
     }
 
@@ -2179,36 +2204,42 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
     fun addChapterAsync(subject: String, title: String, targetMinutes: Int = 45) {
         if (title.isBlank()) return
         ioScope.launch {
-            writableDatabase.insert(
-                "chapters",
-                null,
-                ContentValues().apply {
-                    put("subject", subject.trim().ifBlank { "General" }.take(60))
-                    put("title", title.trim().take(100))
-                    put("completed", 0)
-                    put("target_minutes", targetMinutes.coerceIn(10, 300))
-                }
-            )
-            emitSnapshot()
+            synchronized(this@Store) {
+                writableDatabase.insert(
+                    "chapters",
+                    null,
+                    ContentValues().apply {
+                        put("subject", subject.trim().ifBlank { "General" }.take(60))
+                        put("title", title.trim().take(100))
+                        put("completed", 0)
+                        put("target_minutes", targetMinutes.coerceIn(10, 300))
+                    }
+                )
+                emitSnapshot()
+            }
         }
     }
 
     fun toggleChapterAsync(id: Long, completed: Boolean) {
         ioScope.launch {
-            writableDatabase.update(
-                "chapters",
-                ContentValues().apply { put("completed", if (completed) 1 else 0) },
-                "id=?",
-                arrayOf(id.toString())
-            )
-            emitSnapshot()
+            synchronized(this@Store) {
+                writableDatabase.update(
+                    "chapters",
+                    ContentValues().apply { put("completed", if (completed) 1 else 0) },
+                    "id=?",
+                    arrayOf(id.toString())
+                )
+                emitSnapshot()
+            }
         }
     }
 
     fun deleteChapterAsync(id: Long) {
         ioScope.launch {
-            writableDatabase.delete("chapters", "id=?", arrayOf(id.toString()))
-            emitSnapshot()
+            synchronized(this@Store) {
+                writableDatabase.delete("chapters", "id=?", arrayOf(id.toString()))
+                emitSnapshot()
+            }
         }
     }
 
@@ -2223,16 +2254,18 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
 
     fun setBrowserCategoryAsync(cat: DomainCategory, enabled: Boolean) {
         ioScope.launch {
-            writableDatabase.insertWithOnConflict(
-                "browser_categories",
-                null,
-                ContentValues().apply {
-                    put("category", cat.name)
-                    put("enabled", if (enabled) 1 else 0)
-                },
-                SQLiteDatabase.CONFLICT_REPLACE
-            )
-            emitSnapshot()
+            synchronized(this@Store) {
+                writableDatabase.insertWithOnConflict(
+                    "browser_categories",
+                    null,
+                    ContentValues().apply {
+                        put("category", cat.name)
+                        put("enabled", if (enabled) 1 else 0)
+                    },
+                    SQLiteDatabase.CONFLICT_REPLACE
+                )
+                emitSnapshot()
+            }
         }
     }
 
@@ -2596,6 +2629,8 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         importMode: BackupImportMode = BackupImportMode.MERGE,
         applyParentConfig: Boolean = false
     ): Boolean = runCatching {
+        if (studyRulesLocked() || !canEditTimedBlocks()) return@runCatching false
+        if (LocalBackupCodec.containsForbiddenSecrets(jsonStr)) return@runCatching false
         val parsed = LocalBackupCodec.parse(jsonStr) ?: return@runCatching false
 
         writableDatabase.transaction {
@@ -2605,7 +2640,8 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                 }
                 execSQL("INSERT OR IGNORE INTO subjects VALUES ('General')")
                 delete("sessions", "finished IS NOT NULL", null)
-                delete("modes", "id LIKE 'custom_%'", null)
+                delete("modes", null, null)
+                seedModesIfEmpty(this)
                 execSQL("UPDATE study_preferences SET school_level='', exams_csv='', subjects_csv='', preferred_lang='en', learning_goal='', setup_done=0 WHERE id=1")
                 seedTemplatesIfEmpty(this)
             }
@@ -2694,19 +2730,22 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
             }
             val defaultsById = ModeCatalog.defaultModes().associateBy { it.id }
             parsed.modes.forEach { rawMode ->
-                val mode = rawMode.copy(
-                    scheduleEnabled = rawMode.scheduleEnabled && importMode == BackupImportMode.REPLACE
-                ).sanitizeForSave()
-                upsertModePreservingOrderLocked(this, mode)
-                if (!mode.id.startsWith("custom_")) {
-                    defaultsById[mode.id]?.let { def ->
-                        val migratedState = PresetSyncEngine.deriveStateForLegacyMigration(mode, def)
-                        insertWithOnConflict(
-                            "mode_preset_state",
-                            null,
-                            presetStateToValues(migratedState),
-                            SQLiteDatabase.CONFLICT_IGNORE
-                        )
+                val existsLocally = existsRow("SELECT 1 FROM modes WHERE id=? LIMIT 1", arrayOf(rawMode.id))
+                if (importMode == BackupImportMode.REPLACE || !existsLocally) {
+                    val mode = rawMode.copy(
+                        scheduleEnabled = rawMode.scheduleEnabled && importMode == BackupImportMode.REPLACE
+                    ).sanitizeForSave()
+                    upsertModePreservingOrderLocked(this, mode)
+                    if (!mode.id.startsWith("custom_") && !mode.futureScoped) {
+                        defaultsById[mode.id]?.let { def ->
+                            val migratedState = PresetSyncEngine.deriveStateForLegacyMigration(mode, def)
+                            insertWithOnConflict(
+                                "mode_preset_state",
+                                null,
+                                presetStateToValues(migratedState),
+                                SQLiteDatabase.CONFLICT_REPLACE
+                            )
+                        }
                     }
                 }
             }
@@ -2767,21 +2806,25 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
             if (applyParentConfig) {
                 parsed.parentConfig?.let { pc ->
                     val cur = parentConfig()
+                    val mergedApproved = if (importMode == BackupImportMode.REPLACE) pc.approvedApps else (cur.approvedApps + pc.approvedApps)
+                    val mergedLimits = if (importMode == BackupImportMode.REPLACE) pc.appLimitsMin else (pc.appLimitsMin + cur.appLimitsMin)
+                    val nextSchoolEnabled = if (importMode == BackupImportMode.REPLACE) pc.schoolEnabled else cur.schoolEnabled
+                    val nextBedtimeEnabled = if (importMode == BackupImportMode.REPLACE) pc.bedtimeEnabled else cur.bedtimeEnabled
                     insertWithOnConflict("parent_config", null, ContentValues().apply {
                         put("id", 1)
                         put("age_context", cur.ageContext.name)
                         // Never silently activate locked Kids Mode from an imported file
                         put("kids_active", if (cur.kidsModeActive) 1 else 0)
-                        put("approved_apps_csv", setToCsv(pc.approvedApps))
-                        put("limits_json", intMapToJson(pc.appLimitsMin))
-                        put("school_start", pc.schoolStartMin)
-                        put("school_end", pc.schoolEndMin)
-                        put("school_days", pc.schoolDaysMask)
-                        put("school_enabled", if (pc.schoolEnabled && importMode == BackupImportMode.REPLACE) 1 else 0)
-                        put("bedtime_start", pc.bedtimeStartMin)
-                        put("bedtime_end", pc.bedtimeEndMin)
-                        put("bedtime_days", pc.bedtimeDaysMask)
-                        put("bedtime_enabled", if (pc.bedtimeEnabled && importMode == BackupImportMode.REPLACE) 1 else 0)
+                        put("approved_apps_csv", setToCsv(mergedApproved))
+                        put("limits_json", intMapToJson(mergedLimits))
+                        put("school_start", if (importMode == BackupImportMode.REPLACE) pc.schoolStartMin else cur.schoolStartMin)
+                        put("school_end", if (importMode == BackupImportMode.REPLACE) pc.schoolEndMin else cur.schoolEndMin)
+                        put("school_days", if (importMode == BackupImportMode.REPLACE) pc.schoolDaysMask else cur.schoolDaysMask)
+                        put("school_enabled", if (nextSchoolEnabled) 1 else 0)
+                        put("bedtime_start", if (importMode == BackupImportMode.REPLACE) pc.bedtimeStartMin else cur.bedtimeStartMin)
+                        put("bedtime_end", if (importMode == BackupImportMode.REPLACE) pc.bedtimeEndMin else cur.bedtimeEndMin)
+                        put("bedtime_days", if (importMode == BackupImportMode.REPLACE) pc.bedtimeDaysMask else cur.bedtimeDaysMask)
+                        put("bedtime_enabled", if (nextBedtimeEnabled) 1 else 0)
                         put("restrict_browser", if (pc.restrictBrowser) 1 else 0)
                         put("safe_browsing", if (pc.safeBrowsing) 1 else 0)
                         put("allow_yt_kids", if (pc.allowYouTubeKids) 1 else 0)

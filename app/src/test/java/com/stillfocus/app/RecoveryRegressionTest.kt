@@ -176,4 +176,25 @@ class RecoveryRegressionTest {
         val resumeBlock = audioSvcKt.substringAfter("ACTION_RESUME ->").substringBefore("else ->")
         assertTrue(resumeBlock.contains("startForegroundWithType"))
     }
+
+    @Test
+    fun strictPortraitVaultAndBackupGuardsEnforceSecurityContracts() {
+        val focusKt = resolveAppFile("src/main/java/com/stillfocus/app/ui/screens/FocusScreen.kt").readText(Charsets.UTF_8)
+        assertTrue(focusKt.contains("val requestStopSession ="))
+        assertFalse(focusKt.substringAfter("FocusControlsSection(").contains("strictIssuedAt = now\n"))
+
+        val storeKt = resolveAppFile("src/main/java/com/stillfocus/app/Store.kt").readText(Charsets.UTF_8)
+        val importBody = storeKt.substringAfter("fun importLocalBackupJson").substringBefore("fun modeToValues")
+        assertTrue(importBody.contains("studyRulesLocked()"))
+        assertTrue(importBody.contains("LocalBackupCodec.containsForbiddenSecrets(jsonStr)"))
+        val updateYtMetaBody = storeKt.substringAfter("fun updateYouTubeItemMetaAsync").substringBefore("fun markYouTubeItemOpenedAsync")
+        assertTrue(updateYtMetaBody.contains("studyRulesLocked()"))
+
+        val vaultKt = resolveAppFile("src/main/java/com/stillfocus/app/SecureVault.kt").readText(Charsets.UTF_8)
+        assertTrue(vaultKt.contains("healthState == VaultHealthState.HEALTHY"))
+        assertTrue(vaultKt.contains("encryptWithRecovery"))
+
+        val kidsKt = resolveAppFile("src/main/java/com/stillfocus/app/ui/screens/KidsAndParentScreen.kt").readText(Charsets.UTF_8)
+        assertTrue(kidsKt.contains(".setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)"))
+    }
 }

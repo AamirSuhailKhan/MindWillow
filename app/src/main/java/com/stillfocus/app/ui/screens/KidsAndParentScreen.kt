@@ -914,11 +914,13 @@ fun ParentAreaContent(
                 TextButton(
                     onClick = {
                         showRemovePinConfirm = false
-                        store.vault.clearParentPin()
-                        store.updateParentConfigAsync { it.copy(kidsModeActive = false, biometricEnabled = false) }
-                        parentAuth.lock()
-                        authTick = SystemClock.elapsedRealtime()
-                        onNotice(context.getString(R.string.parent_pin_removed_notice))
+                        scope.launch {
+                            withContext(Dispatchers.IO) { store.vault.clearParentPin() }
+                            store.updateParentConfigAsync { it.copy(kidsModeActive = false, biometricEnabled = false) }
+                            parentAuth.lock()
+                            authTick = SystemClock.elapsedRealtime()
+                            onNotice(context.getString(R.string.parent_pin_removed_notice))
+                        }
                     }
                 ) { Text(stringResource(R.string.parent_pin_remove), color = MaterialTheme.colorScheme.error) }
             },
@@ -999,8 +1001,17 @@ fun ParentPinDialog(
     var newPinInput by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf("") }
     var checking by remember { mutableStateOf(false) }
-    var lockoutSecs by remember { mutableLongStateOf(store.vault.currentPinLockoutRemainingSeconds()) }
+    var lockoutSecs by remember { mutableLongStateOf(0L) }
+    var canAttemptBioLockout by remember { mutableStateOf(false) }
     var rotatedRecoveryToConfirm by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        val (secs, bioOk) = withContext(Dispatchers.IO) {
+            store.vault.currentPinLockoutRemainingSeconds() to store.vault.canAttemptBiometric()
+        }
+        lockoutSecs = secs
+        canAttemptBioLockout = bioOk
+    }
 
     rotatedRecoveryToConfirm?.let { rotatedCode ->
         RecoveryBackupDialog(
@@ -1025,7 +1036,7 @@ fun ParentPinDialog(
         bm?.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) ==
             BiometricManager.BIOMETRIC_SUCCESS
     }
-    val canAttemptBioNow = canUseBio && lockoutSecs == 0L && store.vault.canAttemptBiometric()
+    val canAttemptBioNow = canUseBio && lockoutSecs == 0L && canAttemptBioLockout
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1055,31 +1066,41 @@ fun ParentPinDialog(
                         OutlinedButton(
                             enabled = canAttemptBioNow,
                             onClick = {
-                                if (!store.vault.canAttemptBiometric()) {
-                                    lockoutSecs = store.vault.currentPinLockoutRemainingSeconds()
-                                    errorMsg = context.getString(R.string.parent_bio_locked_out)
-                                    return@OutlinedButton
-                                }
-                                val prompt = BiometricPrompt.Builder(context)
-                                    .setTitle(promptTitle)
-                                    .setNegativeButton(promptNeg, ContextCompat.getMainExecutor(context)) { _, _ -> }
-                                    .build()
-                                prompt.authenticate(
-                                    CancellationSignal(),
-                                    ContextCompat.getMainExecutor(context),
-                                    object : BiometricPrompt.AuthenticationCallback() {
-                                        override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
-                                            if (store.vault.canAttemptBiometric()) {
-                                                onAuthenticated()
-                                            } else {
-                                                errorMsg = context.getString(R.string.parent_bio_locked_out)
+                                scope.launch {
+                                    val (bioAllowedNow, curLockout) = withContext(Dispatchers.IO) {
+                                        store.vault.canAttemptBiometric() to store.vault.currentPinLockoutRemainingSeconds()
+                                    }
+                                    if (!bioAllowedNow) {
+                                        lockoutSecs = curLockout
+                                        canAttemptBioLockout = false
+                                        errorMsg = context.getString(R.string.parent_bio_locked_out)
+                                        return@launch
+                                    }
+                                    val prompt = BiometricPrompt.Builder(context)
+                                        .setTitle(promptTitle)
+                                        .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+                                        .setNegativeButton(promptNeg, ContextCompat.getMainExecutor(context)) { _, _ -> }
+                                        .build()
+                                    prompt.authenticate(
+                                        CancellationSignal(),
+                                        ContextCompat.getMainExecutor(context),
+                                        object : BiometricPrompt.AuthenticationCallback() {
+                                            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
+                                                scope.launch {
+                                                    val stillAllowed = withContext(Dispatchers.IO) { store.vault.canAttemptBiometric() }
+                                                    if (stillAllowed) {
+                                                        onAuthenticated()
+                                                    } else {
+                                                        errorMsg = context.getString(R.string.parent_bio_locked_out)
+                                                    }
+                                                }
+                                            }
+                                            override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
+                                                errorMsg = errString?.toString().orEmpty()
                                             }
                                         }
-                                        override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
-                                            errorMsg = errString?.toString().orEmpty()
-                                        }
-                                    }
-                                )
+                                    )
+                                }
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) { Text(stringResource(R.string.parent_pin_biometric)) }
@@ -1138,7 +1159,7 @@ fun ParentPinDialog(
                                 when (res) {
                                     PinVerifyResult.Success, PinVerifyResult.NotConfigured -> onAuthenticated()
                                     is PinVerifyResult.Wrong -> {
-                                        lockoutSecs = store.vault.currentPinLockoutRemainingSeconds()
+                                        lockoutSecs = withContext(Dispatchers.Default) { store.vault.currentPinLockoutRemainingSeconds() }
                                         errorMsg = resources.getQuantityString(
                                             R.plurals.parent_pin_wrong_fmt,
                                             res.attemptsRemaining,

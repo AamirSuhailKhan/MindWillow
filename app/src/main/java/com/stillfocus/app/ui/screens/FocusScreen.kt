@@ -163,6 +163,18 @@ fun FocusScreen(
     var showSoundDialog by remember { mutableStateOf(false) }
     var showAdvancedOptions by remember { mutableStateOf(false) }
 
+    val requestStopSession = {
+        val now = System.currentTimeMillis()
+        val nowEl = android.os.SystemClock.elapsedRealtime()
+        val delayMs = if (snap.isStrictActive()) SessionExitPolicy.STRICT_EXIT_DELAY_MS else 0L
+        strictIssuedAt = now
+        strictIssuedElapsed = nowEl
+        stopTargetSessionId = snap.resolvedSessionId() ?: 0L
+        unlockAt = now + delayMs
+        unlockElapsed = nowEl + delayMs
+        confirmStop = true
+    }
+
     val headerTitle = when {
         !isRunningSession -> stringResource(R.string.focus_session_title)
         isBreakSession -> stringResource(R.string.focus_headline_break)
@@ -435,17 +447,7 @@ fun FocusScreen(
                             onStartLongBreak = onStartLongBreak,
                             onSaveTemplate = onSaveTemplate,
                             onPauseResume = onPauseResume,
-                            onRequestEnd = {
-                                val now = System.currentTimeMillis()
-                                val nowEl = android.os.SystemClock.elapsedRealtime()
-                                val delayMs = if (snap.isStrictActive()) SessionExitPolicy.STRICT_EXIT_DELAY_MS else 0L
-                                strictIssuedAt = now
-                                strictIssuedElapsed = nowEl
-                                stopTargetSessionId = snap.resolvedSessionId() ?: 0L
-                                unlockAt = now + delayMs
-                                unlockElapsed = nowEl + delayMs
-                                confirmStop = true
-                            },
+                            onRequestEnd = requestStopSession,
                             onOpenMore = onOpenMore
                         )
                     }
@@ -492,13 +494,7 @@ fun FocusScreen(
                         onStartLongBreak = onStartLongBreak,
                         onSaveTemplate = onSaveTemplate,
                         onPauseResume = onPauseResume,
-                        onRequestEnd = {
-                            val now = System.currentTimeMillis()
-                            strictIssuedAt = now
-                            stopTargetSessionId = snap.resolvedSessionId() ?: 0L
-                            unlockAt = now + if (snap.isStrictActive()) SessionExitPolicy.STRICT_EXIT_DELAY_MS else 0L
-                            confirmStop = true
-                        },
+                        onRequestEnd = requestStopSession,
                         onOpenMore = onOpenMore
                     )
                 }

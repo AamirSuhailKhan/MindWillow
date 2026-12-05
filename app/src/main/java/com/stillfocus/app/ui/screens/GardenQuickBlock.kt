@@ -36,6 +36,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -100,6 +101,14 @@ fun GardenQuickBlockSection(
     val nowElapsed = remember(resumeTick, snap.revision) { SystemClock.elapsedRealtime() }
     val boot = remember { bootCount(context) }
     val kidsLocked = remember(snap.parentConfig, resumeTick) { !store.canEditTimedBlocks(snap.parentConfig) }
+
+    LaunchedEffect(activeTimed?.packages, activeTimed?.clock) {
+        val rem = activeTimed?.remaining(System.currentTimeMillis(), SystemClock.elapsedRealtime(), boot)
+        if (rem != null && rem > 0L) {
+            kotlinx.coroutines.delay(rem + 50L)
+            store.refreshSnapshotAsync(force = true)
+        }
+    }
 
     val quickFilteredApps = remember(apps, quickSearch, categoryIdx) {
         apps.filter { app ->

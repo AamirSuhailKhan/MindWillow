@@ -52,7 +52,7 @@ class SecureVault(context: Context, private val legacyPrefs: SharedPreferences) 
         private set
 
     @Synchronized
-    fun isHealthy(): Boolean = getOrCreateKey() != null
+    fun isHealthy(): Boolean = getOrCreateKey() != null && healthState == VaultHealthState.HEALTHY
 
     @Synchronized
     fun getOrCreateToken(): String {
@@ -70,12 +70,11 @@ class SecureVault(context: Context, private val legacyPrefs: SharedPreferences) 
                 legacyPrefs.edit { remove("install_token") }
                 return legacy
             }
-            return legacy
+            return ""
         }
         val fresh = ByteArray(32).also { SecureRandom().nextBytes(it) }
             .joinToString("") { "%02x".format(it.toInt() and 255) }
-        saveEncryptedString(KEY_ENC_TOKEN, KEY_FALLBACK_TOKEN, fresh)
-        return fresh
+        return if (saveEncryptedString(KEY_ENC_TOKEN, KEY_FALLBACK_TOKEN, fresh)) fresh else ""
     }
 
     @Synchronized
@@ -123,11 +122,20 @@ class SecureVault(context: Context, private val legacyPrefs: SharedPreferences) 
         val recSaltB64 = Base64.encodeToString(recoverySalt, Base64.NO_WRAP)
         val recHashB64 = Base64.encodeToString(recoveryHash, Base64.NO_WRAP)
 
-        val savedPin = saveEncryptedString(KEY_ENC_PIN_HASH, KEY_FALLBACK_PIN_HASH, "$saltB64:$hashB64")
-        val savedRec = saveEncryptedString(KEY_ENC_PIN_REC, KEY_FALLBACK_PIN_REC, "$recSaltB64:$recHashB64")
-        if (!savedPin || !savedRec) {
+        val encPin = encryptWithRecovery("$saltB64:$hashB64", KEY_ENC_PIN_HASH)
+        val encRec = encryptWithRecovery("$recSaltB64:$recHashB64", KEY_ENC_PIN_REC)
+        if (encPin == null || encRec == null) {
+            healthState = VaultHealthState.KEYSTORE_UNAVAILABLE
             return null
         }
+        healthState = VaultHealthState.HEALTHY
+        val committed = vaultPrefs.edit()
+            .putString(KEY_ENC_PIN_HASH, encPin)
+            .remove(KEY_FALLBACK_PIN_HASH)
+            .putString(KEY_ENC_PIN_REC, encRec)
+            .remove(KEY_FALLBACK_PIN_REC)
+            .commit()
+        if (!committed) return null
         clearPinLockoutPrefs()
         return recoveryCode
     }
@@ -187,7 +195,11 @@ class SecureVault(context: Context, private val legacyPrefs: SharedPreferences) 
             return PinVerifyResult.LockedOut(lockedSecs) to null
         }
         val storedRec = readEncryptedOrMigrateLegacy(KEY_ENC_PIN_REC, KEY_FALLBACK_PIN_REC)
-            ?: return PinVerifyResult.NotConfigured to null
+            ?: return (if (healthState == VaultHealthState.KEYSTORE_UNAVAILABLE) {
+                PinVerifyResult.VaultError
+            } else {
+                PinVerifyResult.NotConfigured
+            }) to null
         val normalizedInput = normalizeRecovery(recoveryInput)
         if (!verifySaltedHash(normalizedInput, storedRec)) {
             return recordPinFailure(nowWallMs) to null
@@ -306,12 +318,17 @@ class SecureVault(context: Context, private val legacyPrefs: SharedPreferences) 
      * storage for newly saved credentials and never deletes a shared Keystore alias if other
      * encrypted secrets are still stored.
      */
-    private fun saveEncryptedString(encKey: String, legacyFallbackKey: String, value: String): Boolean {
+    private fun encryptWithRecovery(value: String, encKeyForGuard: String): String? {
         var encrypted = encrypt(value.toByteArray(Charsets.UTF_8))
-        if (encrypted == null && KeystoreMutationGuard.canDeleteAndRegenerateAlias(storedEncryptedKeys(), encKey)) {
+        if (encrypted == null && KeystoreMutationGuard.canDeleteAndRegenerateAlias(storedEncryptedKeys(), encKeyForGuard)) {
             deleteCorruptKey()
             encrypted = encrypt(value.toByteArray(Charsets.UTF_8))
         }
+        return encrypted
+    }
+
+    private fun saveEncryptedString(encKey: String, legacyFallbackKey: String, value: String): Boolean {
+        val encrypted = encryptWithRecovery(value, encKey)
         return if (encrypted != null) {
             healthState = VaultHealthState.HEALTHY
             vaultPrefs.edit {
