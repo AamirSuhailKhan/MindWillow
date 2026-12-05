@@ -300,6 +300,24 @@ private fun DrawScope.drawSpeciesSpecimen(
                 )
             }
         }
+        // Inner sculpted jade rosette core
+        if (leafT > 0.25f) {
+            val innerScale = 0.22f + 0.34f * leafT
+            for (i in -1..1) {
+                val angle = i * 26f
+                val rad = angle * (PI / 180.0).toFloat()
+                val len = maxHeight * 0.34f * innerScale
+                val tipX = cx + sin(rad) * len * 0.8f
+                val tipY = baseY - cos(rad) * len
+                val innerLeaf = Path().apply {
+                    moveTo(cx, baseY)
+                    quadraticTo(cx + sin(rad) * len * 0.35f - 5f, baseY - cos(rad) * len * 0.6f, tipX, tipY)
+                    quadraticTo(cx + sin(rad) * len * 0.55f + 5f, baseY - cos(rad) * len * 0.45f, cx, baseY)
+                    close()
+                }
+                drawPath(innerLeaf, color = if (dark) Color(0xFF9AD9BE) else Color(0xFF6BA98E))
+            }
+        }
         return
     }
 
@@ -315,6 +333,13 @@ private fun DrawScope.drawSpeciesSpecimen(
         }
     }
     drawPath(stemPath, color = stemColor, style = Stroke(width = stemStroke, cap = StrokeCap.Round))
+    if (species == PlantSpecies.BONSAI && leafT > 0.2f) {
+        val branchPath = Path().apply {
+            moveTo(cx - spreadW * 0.04f, groundY - stemHeight * 0.52f)
+            quadraticTo(cx + spreadW * 0.16f, groundY - stemHeight * 0.62f, cx + spreadW * 0.26f, groundY - stemHeight * 0.68f)
+        }
+        drawPath(branchPath, color = stemColor, style = Stroke(width = stemStroke * 0.72f, cap = StrokeCap.Round))
+    }
 
     // Cotyledon early sprout leaves
     val cotSize = spreadW * 0.20f * sproutT
@@ -331,13 +356,16 @@ private fun DrawScope.drawSpeciesSpecimen(
                     val span = leafSpan * (1.15f - tier * 0.18f)
                     drawLine(leafColor, Offset(cx, y), Offset(cx - span, y - span * 0.35f), strokeWidth = stemStroke * 0.7f, cap = StrokeCap.Round)
                     drawLine(leafColor, Offset(cx, y), Offset(cx + span, y - span * 0.35f), strokeWidth = stemStroke * 0.7f, cap = StrokeCap.Round)
-                    drawCircle(leafColor, radius = stemStroke * 0.9f, center = Offset(cx - span * 0.6f, y - span * 0.2f))
-                    drawCircle(leafColor, radius = stemStroke * 0.9f, center = Offset(cx + span * 0.6f, y - span * 0.2f))
+                    for (seg in 1..3) {
+                        val frac = seg * 0.28f
+                        drawOval(leafColor, topLeft = Offset(cx - span * frac - stemStroke * 1.1f, y - span * frac * 0.35f - stemStroke), size = Size(stemStroke * 2.1f, stemStroke * 1.25f))
+                        drawOval(leafColor, topLeft = Offset(cx + span * frac - stemStroke * 1.0f, y - span * frac * 0.35f - stemStroke), size = Size(stemStroke * 2.1f, stemStroke * 1.25f))
+                    }
                 }
             }
             PlantSpecies.BONSAI -> {
-                drawOval(color = leafColor, topLeft = Offset(cx - spreadW * 0.42f, topY + stemHeight * 0.15f), size = Size(spreadW * 0.42f * leafT, maxHeight * 0.16f))
-                drawOval(color = leafColor, topLeft = Offset(cx + spreadW * 0.02f, topY + stemHeight * 0.30f), size = Size(spreadW * 0.40f * leafT, maxHeight * 0.14f))
+                drawOval(color = leafColor, topLeft = Offset(cx - spreadW * 0.44f, topY + stemHeight * 0.14f), size = Size(spreadW * 0.44f * leafT, maxHeight * 0.16f))
+                drawOval(color = leafColor.copy(alpha = 0.9f), topLeft = Offset(cx + spreadW * 0.04f, topY + stemHeight * 0.24f), size = Size(spreadW * 0.42f * leafT, maxHeight * 0.15f))
             }
             else -> {
                 val leftLeaf = Path().apply {
@@ -361,36 +389,53 @@ private fun DrawScope.drawSpeciesSpecimen(
     if (bloomT > 0.02f) {
         when (species) {
             PlantSpecies.SUNFLOWER -> {
-                val r = spreadW * 0.26f * bloomT
+                val r = spreadW * 0.28f * bloomT
                 val petalColor = if (dark) Color(0xFFF3C65F) else Color(0xFFE7A935)
-                for (i in 0 until 12) {
-                    val ang = i * 30f * (PI / 180.0).toFloat()
-                    drawCircle(petalColor, radius = r * 0.44f, center = Offset(cx + cos(ang) * r * 0.82f, topY + sin(ang) * r * 0.82f))
+                val innerPetal = if (dark) Color(0xFFF6D98B) else Color(0xFFF2BE54)
+                for (i in 0 until 14) {
+                    val deg = i * (360f / 14f)
+                    rotate(degrees = deg, pivot = Offset(cx, topY)) {
+                        drawOval(
+                            color = if (i % 2 == 0) petalColor else innerPetal,
+                            topLeft = Offset(cx - r * 0.17f, topY - r * 1.18f),
+                            size = Size(r * 0.34f, r * 0.76f)
+                        )
+                    }
                 }
                 drawCircle(if (dark) Color(0xFF5D3B23) else Color(0xFF4D2E1A), radius = r * 0.56f, center = Offset(cx, topY))
+                drawCircle(Color(0xFF8C6239), radius = r * 0.24f, center = Offset(cx - r * 0.12f, topY - r * 0.12f))
             }
             PlantSpecies.DAISY -> {
-                val r = spreadW * 0.24f * bloomT
+                val r = spreadW * 0.25f * bloomT
                 val petalColor = if (dark) Color(0xFFF4F3EE) else Color(0xFFFFFFFF)
-                for (i in 0 until 10) {
-                    val ang = i * 36f * (PI / 180.0).toFloat()
-                    drawCircle(petalColor, radius = r * 0.42f, center = Offset(cx + cos(ang) * r * 0.78f, topY + sin(ang) * r * 0.78f))
+                for (i in 0 until 12) {
+                    rotate(degrees = i * 30f, pivot = Offset(cx, topY)) {
+                        drawOval(
+                            color = petalColor,
+                            topLeft = Offset(cx - r * 0.14f, topY - r * 1.12f),
+                            size = Size(r * 0.28f, r * 0.74f)
+                        )
+                    }
                 }
-                drawCircle(Color(0xFFE3AF3C), radius = r * 0.44f, center = Offset(cx, topY))
+                drawCircle(Color(0xFFE3AF3C), radius = r * 0.42f, center = Offset(cx, topY))
+                drawCircle(Color(0xFFF5D376), radius = r * 0.18f, center = Offset(cx - r * 0.1f, topY - r * 0.1f))
             }
             PlantSpecies.LAVENDER -> {
                 val spikeColor = if (dark) Color(0xFFAC95DB) else Color(0xFF7B5EA7)
+                val accentSpike = if (dark) Color(0xFFCBB8EE) else Color(0xFF9A7EC2)
                 for (tier in 0..4) {
-                    val y = topY + tier * (maxHeight * 0.065f)
-                    val dx = spreadW * 0.075f * bloomT
-                    drawCircle(spikeColor, radius = dx, center = Offset(cx - dx, y))
-                    drawCircle(spikeColor, radius = dx, center = Offset(cx + dx, y))
+                    val y = topY + tier * (maxHeight * 0.062f)
+                    val dx = spreadW * 0.09f * bloomT
+                    drawOval(spikeColor, topLeft = Offset(cx - dx * 1.55f, y - dx * 0.5f), size = Size(dx * 1.3f, dx * 0.9f))
+                    drawOval(accentSpike, topLeft = Offset(cx + dx * 0.25f, y - dx * 0.5f), size = Size(dx * 1.3f, dx * 0.9f))
                 }
-                drawCircle(spikeColor, radius = spreadW * 0.08f * bloomT, center = Offset(cx, topY - maxHeight * 0.03f))
+                drawOval(accentSpike, topLeft = Offset(cx - spreadW * 0.06f * bloomT, topY - maxHeight * 0.05f), size = Size(spreadW * 0.12f * bloomT, maxHeight * 0.07f * bloomT))
             }
             PlantSpecies.TULIP -> {
-                val rw = spreadW * 0.22f * bloomT
-                val rh = maxHeight * 0.20f * bloomT
+                val rw = spreadW * 0.23f * bloomT
+                val rh = maxHeight * 0.21f * bloomT
+                val cupColor = if (dark) Color(0xFFEA8D74) else Color(0xFFD16047)
+                val innerCupColor = if (dark) Color(0xFFF2AA95) else Color(0xFFE37E64)
                 val cup = Path().apply {
                     moveTo(cx - rw, topY - rh * 0.2f)
                     quadraticTo(cx - rw * 0.8f, topY + rh * 0.65f, cx, topY + rh * 0.62f)
@@ -400,14 +445,37 @@ private fun DrawScope.drawSpeciesSpecimen(
                     lineTo(cx - rw * 0.35f, topY + rh * 0.05f)
                     close()
                 }
-                drawPath(cup, if (dark) Color(0xFFEA8D74) else Color(0xFFD16047))
+                drawPath(cup, cupColor)
+                drawOval(
+                    color = innerCupColor,
+                    topLeft = Offset(cx - rw * 0.42f, topY - rh * 0.30f),
+                    size = Size(rw * 0.84f, rh * 0.72f)
+                )
             }
             PlantSpecies.FERN -> {
-                drawCircle(leafColor, radius = spreadW * 0.14f * bloomT, center = Offset(cx, topY))
+                // Curled fern fiddlehead crosier instead of flat circle
+                val frondR = spreadW * 0.16f * bloomT
+                drawArc(
+                    color = leafColor,
+                    startAngle = 140f,
+                    sweepAngle = 290f,
+                    useCenter = false,
+                    topLeft = Offset(cx - frondR, topY - frondR * 0.8f),
+                    size = Size(frondR * 1.9f, frondR * 1.9f),
+                    style = Stroke(width = stemStroke * 0.85f, cap = StrokeCap.Round)
+                )
+                drawCircle(
+                    color = if (dark) Color(0xFF8CD3A6) else Color(0xFF4F8E6B),
+                    radius = stemStroke * 0.9f * bloomT,
+                    center = Offset(cx + frondR * 0.25f, topY + frondR * 0.18f)
+                )
             }
             PlantSpecies.BONSAI -> {
-                val crownW = spreadW * 0.58f * bloomT
-                drawOval(color = leafColor, topLeft = Offset(cx - crownW * 0.55f, topY - maxHeight * 0.12f), size = Size(crownW, maxHeight * 0.20f))
+                val crownW = spreadW * 0.62f * bloomT
+                val highlightLeaf = if (dark) Color(0xFF89CFA2) else Color(0xFF427D5B)
+                drawOval(color = leafColor, topLeft = Offset(cx - crownW * 0.56f, topY - maxHeight * 0.13f), size = Size(crownW, maxHeight * 0.20f))
+                drawOval(color = highlightLeaf, topLeft = Offset(cx - crownW * 0.36f, topY - maxHeight * 0.17f), size = Size(crownW * 0.70f, maxHeight * 0.14f))
+                drawOval(color = leafColor, topLeft = Offset(cx + spreadW * 0.06f, topY + maxHeight * 0.04f), size = Size(crownW * 0.48f, maxHeight * 0.12f))
             }
             PlantSpecies.CHERRY_BLOSSOM -> {
                 val blossom = if (dark) Color(0xFFF6B4C4) else Color(0xFFE78EA5)
@@ -415,8 +483,13 @@ private fun DrawScope.drawSpeciesSpecimen(
                 val centers = listOf(Offset(cx, topY), Offset(cx - r * 0.7f, topY + r * 0.3f), Offset(cx + r * 0.75f, topY + r * 0.25f))
                 for (c in centers) {
                     for (p in 0 until 5) {
-                        val a = p * 72f * (PI / 180.0).toFloat()
-                        drawCircle(blossom, radius = r * 0.26f, center = Offset(c.x + cos(a) * r * 0.30f, c.y + sin(a) * r * 0.30f))
+                        rotate(degrees = p * 72f, pivot = c) {
+                            drawOval(
+                                color = blossom,
+                                topLeft = Offset(c.x - r * 0.16f, c.y - r * 0.56f),
+                                size = Size(r * 0.32f, r * 0.44f)
+                            )
+                        }
                     }
                     drawCircle(Color(0xFFF3D27A), radius = r * 0.14f, center = c)
                 }

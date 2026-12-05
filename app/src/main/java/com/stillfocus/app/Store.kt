@@ -692,7 +692,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         }
         if (!usageHistoryBackfilled && UsageTracker.hasUsageAccess(appContext)) {
             usageHistoryBackfilled = true
-            for (daysAgo in 1L..6L) {
+            for (daysAgo in 1L..29L) {
                 val day = today.minusDays(daysAgo)
                 val dayStr = day.toString()
                 if (!hasDailyUsageSnapshot(dayStr)) {

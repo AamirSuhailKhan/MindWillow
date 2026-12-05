@@ -610,16 +610,16 @@ fun StatsScreen(
         if (snap.parentConfig.ageContext == UserAgeContext.ADULT_18_PLUS && !snap.parentConfig.kidsModeActive) {
             item {
                 val topOpened = todayUsage.maxByOrNull { it.launches }
-                val totalCompleted = focusSessions.count { it.actual >= it.duration }
-                val completionRate = if (focusSessions.isEmpty()) 0 else (totalCompleted * 100) / focusSessions.size
+                val totalCompleted = rangeSessions.count { it.actual >= it.duration }
+                val completionRate = if (rangeSessions.isEmpty()) 0 else (totalCompleted * 100) / rangeSessions.size
                 BotanicalCard(containerColor = extras.lavenderTint.copy(alpha = 0.55f)) {
-                    Text(stringResource(R.string.insights_history_row), style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.insights_completion_title), style = MaterialTheme.typography.titleMedium)
                     Text(
                         text = pluralStringResource(
                             R.plurals.insights_completion_rate_fmt,
-                            focusSessions.size,
+                            rangeSessions.size,
                             completionRate,
-                            focusSessions.size
+                            rangeSessions.size
                         ),
                         style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
                     )

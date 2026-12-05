@@ -904,7 +904,7 @@ private fun FocusControlsSection(
                 title = stringResource(R.string.focus_strict_label),
                 valueOrSubtitle = stringResource(R.string.focus_strict_desc),
                 leadingIcon = Icons.Default.Lock,
-                showDividerAfter = !stopwatchMode || snap.parentConfig.ageContext == UserAgeContext.ADULT_18_PLUS,
+                showDividerAfter = true,
                 trailing = {
                     Switch(
                         checked = strictMode,
@@ -912,15 +912,13 @@ private fun FocusControlsSection(
                     )
                 }
             )
-            if (!stopwatchMode || snap.parentConfig.ageContext == UserAgeContext.ADULT_18_PLUS) {
-                SanctuarySettingsRow(
-                    title = stringResource(R.string.focus_more_options),
-                    valueOrSubtitle = if (pomodoroCycle) stringResource(R.string.focus_pomodoro_cycle_label) else null,
-                    leadingIcon = Icons.Default.Tune,
-                    showDividerAfter = false,
-                    onClick = onToggleAdvancedOptions
-                )
-            }
+            SanctuarySettingsRow(
+                title = stringResource(R.string.focus_more_options),
+                valueOrSubtitle = if (pomodoroCycle) stringResource(R.string.focus_pomodoro_cycle_label) else null,
+                leadingIcon = Icons.Default.Tune,
+                showDividerAfter = false,
+                onClick = onToggleAdvancedOptions
+            )
         }
 
         AnimatedVisibility(visible = showAdvancedOptions) {

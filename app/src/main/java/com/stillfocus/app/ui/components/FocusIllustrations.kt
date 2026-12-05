@@ -28,7 +28,7 @@ import com.stillfocus.core.GardenSummary
 import kotlin.math.sin
 
 /**
- * Original FocusUp upward botanical-arch emblem representing growth, clarity and forward focus.
+ * Original MindWillow upward botanical-arch emblem representing growth, clarity and forward focus.
  */
 @Composable
 fun FocusUpLogoMark(
@@ -57,32 +57,41 @@ fun FocusUpLogoMark(
 
             // Left ascending curve
             val leftCurve = Path().apply {
-                moveTo(w * 0.34f, h * 0.72f)
-                cubicTo(w * 0.34f, h * 0.52f, w * 0.41f, h * 0.38f, w * 0.50f, h * 0.28f)
+                moveTo(w * 0.32f, h * 0.72f)
+                cubicTo(w * 0.32f, h * 0.50f, w * 0.40f, h * 0.36f, w * 0.50f, h * 0.28f)
             }
             drawPath(leftCurve, color = fg, style = Stroke(width = strokeW, cap = StrokeCap.Round))
 
             // Right ascending curve
             val rightCurve = Path().apply {
-                moveTo(w * 0.66f, h * 0.72f)
-                cubicTo(w * 0.66f, h * 0.52f, w * 0.59f, h * 0.38f, w * 0.50f, h * 0.28f)
+                moveTo(w * 0.68f, h * 0.72f)
+                cubicTo(w * 0.68f, h * 0.50f, w * 0.60f, h * 0.36f, w * 0.50f, h * 0.28f)
             }
             drawPath(rightCurve, color = accent, style = Stroke(width = strokeW, cap = StrokeCap.Round))
 
+            // Central willow trunk
+            drawLine(
+                color = fg.copy(alpha = 0.68f),
+                start = Offset(w * 0.50f, h * 0.44f),
+                end = Offset(w * 0.50f, h * 0.74f),
+                strokeWidth = strokeW * 0.82f,
+                cap = StrokeCap.Round
+            )
+
             // Calm grounding horizon bar
             drawLine(
-                color = fg.copy(alpha = 0.45f),
+                color = accent.copy(alpha = 0.55f),
                 start = Offset(w * 0.28f, h * 0.74f),
                 end = Offset(w * 0.72f, h * 0.74f),
-                strokeWidth = strokeW * 0.8f,
+                strokeWidth = strokeW * 0.72f,
                 cap = StrokeCap.Round
             )
 
             // Rising zenith focal node
             drawCircle(
                 color = sun,
-                radius = w * 0.065f,
-                center = Offset(w * 0.50f, h * 0.21f)
+                radius = w * 0.068f,
+                center = Offset(w * 0.50f, h * 0.19f)
             )
         }
     }

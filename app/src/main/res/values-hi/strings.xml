@@ -1,10 +1,10 @@
 <resources>
-    <string name="app_name">FocusUp</string>
-    <string name="service_label">FocusUp ब्लॉकिंग</string>
+    <string name="app_name">MindWillow</string>
+    <string name="service_label">MindWillow ब्लॉकिंग</string>
     <string name="service_description">आपके चुने हुए फ़ोकस नियमों को लागू करने के लिए यह आपके डिवाइस पर चुने गए ध्यान भटकाने वाले ऐप्स और समर्थित शॉर्ट-वीडियो स्क्रीन की पहचान करता है। कोई भी स्क्रीन टेक्स्ट सर्वर पर नहीं भेजा जाता। आप इसे कभी भी बंद कर सकते हैं।</string>
 
     <!-- Overlay -->
-    <string name="overlay_brand">FOCUSUP</string>
+    <string name="overlay_brand">MINDWILLOW</string>
     <string name="overlay_headline">अपने लक्ष्य पर बने रहें।</string>
     <string name="overlay_subhead">आपका समय आपका है।</string>
     <string name="overlay_return_home">ध्यान पर लौटें (होम)</string>
@@ -30,7 +30,7 @@
     <string name="reason_kids_mode">किड्स मोड द्वारा सुरक्षित</string>
     <string name="kids_yt_redirect_title">किड्स मोड में YouTube रुका है</string>
     <string name="kids_yt_redirect_desc">किड्स मोड वीडियो देखने को आधिकारिक YouTube Kids में सुरक्षित रखता है।</string>
-    <string name="kids_yt_disclaimer_short">FocusUp आपको YouTube Kids पर ले जाता है लेकिन YouTube Kids के आंतरिक एल्गोरिदम को नहीं बदल सकता।</string>
+    <string name="kids_yt_disclaimer_short">MindWillow आपको YouTube Kids पर ले जाता है लेकिन YouTube Kids के आंतरिक एल्गोरिदम को नहीं बदल सकता।</string>
     <string name="kids_open_yt_kids">YouTube Kids खोलें</string>
     <string name="pause_headline">एक धीमी साँस लें।</string>
     <string name="pause_subhead_fmt">%1$s खोलने से पहले रुकना बिना सोचे स्क्रॉल से बचाता है।</string>
@@ -62,9 +62,6 @@
     <string name="focus_headline_running">एक समय में एक काम।</string>
     <string name="focus_break_subtitle">विश्राम व ऊर्जा पुनः प्राप्त करें</string>
     <string name="focus_subtitle_idle">एक सचेत कदम काफी है।</string>
-    <string name="focus_setup_blocking_title">अपने सत्र की सुरक्षा के लिए ब्लॉकिंग चालू करें</string>
-    <string name="focus_setup_blocking_desc">यह टाइमर बिना किसी अनुमति के भी ऑफ़लाइन काम करता है।</string>
-    <string name="focus_setup_blocking_cta">ब्लॉकिंग सेट करें</string>
     <string name="focus_deep_work">गहन अध्ययन</string>
     <string name="focus_break_label">विश्राम</string>
     <plurals name="focus_duration_fmt">
@@ -75,7 +72,7 @@
     <string name="focus_subject_label">विषय</string>
     <string name="focus_strict_label">सत्र लॉक करें (समाप्त करने में 10 सेकंड)</string>
     <string name="focus_advanced_label">उन्नत सामग्री ब्लॉकिंग</string>
-    <string name="focus_advanced_sub_premium">सक्रिय FocusUp Plus में शामिल</string>
+    <string name="focus_advanced_sub_premium">सक्रिय MindWillow Plus में शामिल</string>
     <string name="focus_credits_low_fmt">%1$d मि चाहिए · आपके पास %2$d मि हैं। अवधि घटाएँ या अधिक में अनलॉक करें।</string>
     <string name="focus_open_more">अधिक खोलें</string>
     <plurals name="focus_advanced_sub_credits">
@@ -123,8 +120,8 @@
     <string name="block_pause_sub">फ़ोकस के बाहर ऐप खोलने से पहले 5 सेकंड रुकने का संकेत</string>
     <string name="stats_share_btn">अध्ययन सारांश साझा करें</string>
     <plurals name="stats_share_fmt">
-        <item quantity="one">FocusUp अध्ययन सारांश: %2$d दिन में %1$d मिनट फ़ोकस (%3$d-दिन सिलसिला, %4$d उद्यान पत्तियाँ)।</item>
-        <item quantity="other">FocusUp अध्ययन सारांश: पिछले %2$d दिनों में %1$d मिनट फ़ोकस (%3$d-दिन सिलसिला, %4$d उद्यान पत्तियाँ)।</item>
+        <item quantity="one">MindWillow अध्ययन सारांश: %2$d दिन में %1$d मिनट फ़ोकस (%3$d-दिन सिलसिला, %4$d उद्यान पत्तियाँ)।</item>
+        <item quantity="other">MindWillow अध्ययन सारांश: पिछले %2$d दिनों में %1$d मिनट फ़ोकस (%3$d-दिन सिलसिला, %4$d उद्यान पत्तियाँ)।</item>
     </plurals>
 
     <!-- Recovery banner -->
@@ -137,7 +134,7 @@
     <string name="block_service_off">ब्लॉकिंग सेवा बंद है</string>
     <string name="block_usage_cta">उपयोग पहुँच प्रबंधित करें</string>
     <string name="disclosure_title">एक्सेसिबिलिटी प्रकटीकरण</string>
-    <string name="disclosure_body">FocusUp आपके डिवाइस पर खुले ऐप्स, सक्रिय फ़ोकस मोड, किड्स मोड और आपके चालू किए गए शॉर्ट-वीडियो या ब्राउज़र नियमों की पहचान के लिए Android एक्सेसिबिलिटी का उपयोग करता है। स्क्रीन डेटा कभी अपलोड या विज्ञापनों के लिए उपयोग नहीं होता। आप इसे कभी भी बंद कर सकते हैं।</string>
+    <string name="disclosure_body">MindWillow आपके डिवाइस पर खुले ऐप्स, सक्रिय फ़ोकस मोड, किड्स मोड और आपके चालू किए गए शॉर्ट-वीडियो या ब्राउज़र नियमों की पहचान के लिए Android एक्सेसिबिलिटी का उपयोग करता है। स्क्रीन डेटा कभी अपलोड या विज्ञापनों के लिए उपयोग नहीं होता। आप इसे कभी भी बंद कर सकते हैं।</string>
     <string name="disclosure_agree">सहमत · सेटिंग्स खोलें</string>
     <string name="disclosure_cancel">अभी नहीं</string>
     <string name="block_tab_apps">ऐप्स</string>
@@ -219,7 +216,7 @@
 
     <!-- More & Monetization -->
     <string name="more_headline">इसे अपना बनाएँ।</string>
-    <string name="plus_title">FocusUp Plus</string>
+    <string name="plus_title">MindWillow Plus</string>
     <string name="plus_active">प्रीमियम सदस्यता सक्रिय है</string>
     <string name="plus_grace">रियायती अवधि — Play में भुगतान अपडेट करें</string>
     <string name="plus_cancelled">रद्द — अवधि समाप्त होने तक सक्रिय</string>
@@ -301,7 +298,7 @@
     <string name="parent_age_under18">18 से कम / बच्चा (विज्ञापन-मुक्त)</string>
     <string name="parent_age_adult">वयस्क 18+</string>
     <string name="parent_yt_kids_guide_title">आधिकारिक YouTube Kids व Family Link गाइड</string>
-    <string name="parent_yt_kids_guide_body">1. आधिकारिक YouTube Kids इंस्टॉल करें।\n2. YouTube Kids सेटिंग्स में \"Approved Content Only\" चुनें।\n3. सिस्टम-स्तर नियंत्रण के लिए Google Family Link सेट करें।\nFocusUp तृतीय-पक्ष एल्गोरिदम को बदल नहीं सकता।</string>
+    <string name="parent_yt_kids_guide_body">1. आधिकारिक YouTube Kids इंस्टॉल करें।\n2. YouTube Kids सेटिंग्स में \"Approved Content Only\" चुनें।\n3. सिस्टम-स्तर नियंत्रण के लिए Google Family Link सेट करें।\nMindWillow तृतीय-पक्ष एल्गोरिदम को बदल नहीं सकता।</string>
 
     <!-- YouTube Study, Browser Safe, Productivity & Backup -->
     <string name="block_tab_yt">YT अध्ययन</string>
@@ -312,7 +309,7 @@
     <string name="yt_study_comments_toggle">YT अध्ययन में Comments छिपाएँ (प्रयोगात्मक)</string>
     <string name="yt_study_disclaimer">स्क्रीन पर दिखने वाले YouTube शीर्षक के आधार पर फ़िल्टरिंग। यह निजी खाता डेटा नहीं पढ़ता या विज्ञापन नहीं बदलता। स्थिर अध्ययन के लिए नीचे दिए शॉर्टकट उपयोग करें।</string>
     <string name="safe_browsing_title">सुरक्षित ब्राउज़िंग व वेबसाइट श्रेणियाँ</string>
-    <string name="safe_browsing_unsupported">Chrome, Firefox, Edge, Brave, Opera, Samsung Internet और Vivaldi समर्थित हैं। सुरक्षित ब्राउज़िंग सक्रिय होने पर असमर्थित ब्राउज़र रोके जाते हैं। FocusUp पूरी तरह निजी और ऑफ़लाइन रहता है।</string>
+    <string name="safe_browsing_unsupported">Chrome, Firefox, Edge, Brave, Opera, Samsung Internet और Vivaldi समर्थित हैं। सुरक्षित ब्राउज़िंग सक्रिय होने पर असमर्थित ब्राउज़र रोके जाते हैं। MindWillow पूरी तरह निजी और ऑफ़लाइन रहता है।</string>
     <string name="plan_timetable_title">स्मार्ट अध्ययन समय-सारिणी</string>
     <string name="plan_timetable_btn">समय-सारिणी बनाएँ</string>
     <string name="plan_chapters_title">विषय अध्याय</string>
@@ -329,7 +326,7 @@
     <string name="pref_dnd_granted_desc">DND अनुमति सक्रिय है</string>
     <string name="pref_dnd_settings_desc">Android DND अनुमति सेटिंग्स खोलता है</string>
 
-    <!-- FocusUp V2.1 Notifications, Modes, Picker & Hindi Parity -->
+    <!-- MindWillow V2.1 Notifications, Modes, Picker & Hindi Parity -->
     <string name="notif_channel_name">फ़ोकस टाइमर अलर्ट</string>
     <string name="notif_channel_desc">निर्धारित फ़ोकस टाइमर पूर्ण होने और ब्रेक की सूचनाएँ।</string>
     <string name="widget_paused_fmt">रुका हुआ: %1$s</string>
@@ -470,7 +467,7 @@
     <string name="parent_health_interrupted">बाधित</string>
     <string name="parent_health_off">बंद</string>
     <string name="parent_checklist_title">सुरक्षा जांच सूची व स्पष्ट सीमाएँ</string>
-    <string name="parent_checklist_body">• FocusUp Device Owner MDM के बजाय Accessibility + Usage Access उपयोग करता है; System Settings खोलने वाला बच्चा इसे बंद कर सकता है।\n• सुरक्षा हेतु Android आपातकालीन डायलर व Settings उपलब्ध रहते हैं।\n• OS-स्तरीय खाता नियंत्रण के लिए Google Family Link के साथ उपयोग करें।</string>
+    <string name="parent_checklist_body">• MindWillow Device Owner MDM के बजाय Accessibility + Usage Access उपयोग करता है; System Settings खोलने वाला बच्चा इसे बंद कर सकता है।\n• सुरक्षा हेतु Android आपातकालीन डायलर व Settings उपलब्ध रहते हैं।\n• OS-स्तरीय खाता नियंत्रण के लिए Google Family Link के साथ उपयोग करें।</string>
     <string name="parent_approved_apps_fmt">अभिभावक-स्वीकृत ऐप्स (%1$d)</string>
     <string name="parent_manage_approved_apps">स्वीकृत ऐप्स चुनें (%1$d / %2$d)</string>
     <string name="parent_grant_temp_pass">किसी भी ऐप के लिए +15मि पास दें</string>
@@ -490,7 +487,7 @@
     <string name="parent_recovery_copied">रिकवरी कोड कॉपी किया गया</string>
     <string name="parent_school_dialog_title">स्कूल-समय शेड्यूल</string>
     <string name="parent_bedtime_dialog_title">सोने का समय लॉक शेड्यूल</string>
-    <string name="parent_bio_prompt_title">FocusUp अभिभावक अनलॉक</string>
+    <string name="parent_bio_prompt_title">MindWillow अभिभावक अनलॉक</string>
     <string name="parent_bio_prompt_neg">PIN उपयोग करें</string>
     <string name="parent_recovery_code_hint">रिकवरी कोड (जैसे AB34-CD56-…)</string>
     <string name="parent_new_pin_hint">नया 4–8 अंकों का PIN</string>
@@ -547,7 +544,7 @@
         <item quantity="other">%1$d अप्रयुक्त उन्नत मिनट वापस किए गए।</item>
     </plurals>
     <string name="billing_refund_failed_fmt">क्रेडिट वापस नहीं हो सके: %1$s</string>
-    <string name="ads_child_adfree">बच्चों और अज्ञात-आयु वाले FocusUp मोड पूरी तरह विज्ञापन-मुक्त हैं।</string>
+    <string name="ads_child_adfree">बच्चों और अज्ञात-आयु वाले MindWillow मोड पूरी तरह विज्ञापन-मुक्त हैं।</string>
     <string name="ads_no_during_session">सक्रिय फ़ोकस सत्र के दौरान विज्ञापन कभी नहीं दिखाए जाते।</string>
     <string name="ads_service_unconfigured">रिवार्ड सेवा कॉन्फ़िगर नहीं है।</string>
     <string name="ads_prod_unit_unconfigured">प्रोडक्शन विज्ञापन इकाई कॉन्फ़िगर नहीं है।</string>
@@ -562,7 +559,7 @@
     <string name="ads_privacy_updated">गोपनीयता विकल्प अपडेट किए गए</string>
     <string name="account_delete_remote_failed_fmt">रिमोट विलोपन विफल: %1$s</string>
 
-    <!-- FocusUp Signature — Organic Sanctuary Copy (Hindi) -->
+    <!-- MindWillow Signature — Organic Sanctuary Copy (Hindi) -->
     <string name="greeting_morning">सुप्रभात!</string>
     <string name="greeting_afternoon">नमस्कार!</string>
     <string name="greeting_evening">शुभ संध्या!</string>
@@ -648,22 +645,22 @@
 
     <!-- Milestone 2: Shield health, Safe Allowlist & Strict Transitions (Hindi) -->
     <string name="shield_interrupted_title">सुरक्षा बाधित हुई</string>
-    <string name="shield_interrupted_desc">Android या फ़ोन की बैटरी सेटिंग ने ब्लॉकिंग सेवा को रोक दिया है। इसे फिर शुरू करने के लिए एक्सेसिबिलिटी सेटिंग्स खोलकर FocusUp को बंद कर पुनः चालू करें।</string>
+    <string name="shield_interrupted_desc">Android या फ़ोन की बैटरी सेटिंग ने ब्लॉकिंग सेवा को रोक दिया है। इसे फिर शुरू करने के लिए एक्सेसिबिलिटी सेटिंग्स खोलकर MindWillow को बंद कर पुनः चालू करें।</string>
     <string name="shield_paused_title">सुरक्षा रुकी है</string>
     <string name="shield_paused_desc">जब तक आप सुरक्षा फिर से शुरू न करें, गैर-कठोर ब्लॉक रुके रहेंगे।</string>
     <string name="shield_resume_btn">सुरक्षा पुनः शुरू करें</string>
     <string name="shield_manage_title">डिजिटल शील्ड प्रबंधित करें</string>
-    <string name="shield_manage_desc">FocusUp सीमाएँ लागू करने के लिए Android एक्सेसिबिलिटी का उपयोग करता है। आप यहाँ गैर-कठोर सुरक्षा अस्थायी रूप से रोक सकते हैं या Android सेटिंग्स में सेवा बंद कर सकते हैं।</string>
+    <string name="shield_manage_desc">MindWillow सीमाएँ लागू करने के लिए Android एक्सेसिबिलिटी का उपयोग करता है। आप यहाँ गैर-कठोर सुरक्षा अस्थायी रूप से रोक सकते हैं या Android सेटिंग्स में सेवा बंद कर सकते हैं।</string>
     <string name="shield_pause_temp_btn">अस्थायी रूप से रोकें</string>
     <string name="shield_open_a11y_settings">एक्सेसिबिलिटी सेटिंग्स खोलें</string>
-    <string name="disclosure_restricted_note">Android 13–16 पर सीधे इंस्टॉल की गई परीक्षण APK में \"Restricted setting\" दिख सकता है। पहले ऐप जानकारी खोलें, 3-डॉट मेनू में \"Allow restricted settings\" चुनें, फिर FocusUp चालू करें।</string>
+    <string name="disclosure_restricted_note">Android 13–16 पर सीधे इंस्टॉल की गई परीक्षण APK में \"Restricted setting\" दिख सकता है। पहले ऐप जानकारी खोलें, 3-डॉट मेनू में \"Allow restricted settings\" चुनें, फिर MindWillow चालू करें।</string>
     <string name="disclosure_open_app_info">ऐप जानकारी खोलें</string>
     <string name="allowlist_review_title_fmt">%1$s पहुँच की समीक्षा करें</string>
     <string name="allowlist_review_empty_desc">इस मोड के लिए पूर्व-चयनित कोई भी ऐप आपके फ़ोन में इंस्टॉल नहीं है। कम से कम एक ऐप जोड़े बिना इसे शुरू करने से अन्य सभी ऐप्स अवरुद्ध हो सकते हैं।</string>
     <string name="allowlist_review_ready_desc">इस मोड के दौरान केवल नीचे दिए अनुमत ऐप्स और आवश्यक फ़ोन सेवाएँ खुली रहेंगी।</string>
     <string name="allowlist_installed_label">इंस्टॉल और उपलब्ध:</string>
     <string name="allowlist_missing_label">डिवाइस पर इंस्टॉल नहीं:</string>
-    <string name="allowlist_system_label">सुरक्षित आवश्यक सेवाएँ: फ़ोन, सेटिंग्स, कीबोर्ड, लॉन्चर और FocusUp</string>
+    <string name="allowlist_system_label">सुरक्षित आवश्यक सेवाएँ: फ़ोन, सेटिंग्स, कीबोर्ड, लॉन्चर और MindWillow</string>
     <string name="allowlist_pick_apps_cta">इंस्टॉल किए गए ऐप्स चुनें</string>
     <string name="allowlist_confirm_start_cta">पुष्टि करें व मोड शुरू करें</string>
     <string name="modes_switch_title">सक्रिय सत्र बदलें?</string>
@@ -762,11 +759,11 @@
     <string name="domain_cat_video">वीडियो व स्ट्रीमिंग</string>
     <string name="domain_cat_gaming">ऑनलाइन गेम्स</string>
     <string name="domain_cat_shopping">शॉपिंग व डील्स</string>
-    <string name="more_about_title">FocusUp परिचय व सहायता</string>
+    <string name="more_about_title">MindWillow परिचय व सहायता</string>
     <string name="more_version_fmt">संस्करण %1$s · नेटिव Kotlin · विज्ञापन-मुक्त बाल सुरक्षा</string>
     <string name="more_replay_onboarding">स्वागत मार्गदर्शिका फिर देखें</string>
-    <string name="more_help_faq_title">FocusUp कैसे सुरक्षा करता है</string>
-    <string name="more_help_faq_body">• FocusUp केवल आपके फ़ोन पर ही Android Accessibility और Usage Access से ऐप्स, शॉर्ट वीडियो और समर्थित ब्राउज़र पते जाँचता है।\n• यह कभी भी निजी ब्राउज़िंग इतिहास या नेटवर्क ट्रैफ़िक नहीं पढ़ता और बच्चों की प्रोफ़ाइल पूरी तरह अलग रखता है।\n• Infinix/Xiaomi फ़ोनों पर भरोसेमंद शेड्यूल के लिए बैटरी ऑप्टिमाइज़ेशन बंद रखें।</string>
+    <string name="more_help_faq_title">MindWillow कैसे सुरक्षा करता है</string>
+    <string name="more_help_faq_body">• MindWillow केवल आपके फ़ोन पर ही Android Accessibility और Usage Access से ऐप्स, शॉर्ट वीडियो और समर्थित ब्राउज़र पते जाँचता है।\n• यह कभी भी निजी ब्राउज़िंग इतिहास या नेटवर्क ट्रैफ़िक नहीं पढ़ता और बच्चों की प्रोफ़ाइल पूरी तरह अलग रखता है।\n• Infinix/Xiaomi फ़ोनों पर भरोसेमंद शेड्यूल के लिए बैटरी ऑप्टिमाइज़ेशन बंद रखें।</string>
 
     <!-- Stage E V2.3: Versioned Presets & 6-State Shield (Hindi) -->
     <string name="modes_preset_updates_title">सुझाए गए प्रीसेट अपडेट</string>
@@ -800,7 +797,7 @@
     <string name="overlay_app_restricted_fmt">%1$s पर रोक है</string>
     <string name="kids_video_allowance_fmt">आज वीडियो देखने का बचा समय: %1$d मिनट</string>
 
-    <!-- FocusUp V2.4 Sanctuary 2.0, Shield Archetypes, Study Library & Kids (Hindi) -->
+    <!-- MindWillow V2.4 Sanctuary 2.0, Shield Archetypes, Study Library & Kids (Hindi) -->
     <string name="overlay_badge_focus">फ़ोकस शील्ड</string>
     <string name="overlay_badge_timed_block">टाइम्ड ऐप ब्लॉक</string>
     <string name="overlay_badge_strict">सख्त प्रतिबद्धता</string>
@@ -817,7 +814,7 @@
     <string name="overlay_guidance_unknown_site">पता पट्टी दिखाने के लिए ब्राउज़र में ऊपर स्क्रॉल करें, या होम पर लौटकर मान्य लिंक खोलें।</string>
     <string name="overlay_guidance_yt_study">YouTube अध्ययन केवल आपकी अध्ययन लाइब्रेरी में सहेजे गए चैनल, वीडियो या प्लेलिस्ट खोलने देता है।</string>
     <string name="overlay_guidance_kids">किड्स मोड, स्कूल समय या सोने के समय के दौरान केवल अभिभावक-स्वीकृत ऐप ही खुलते हैं।</string>
-    <string name="overlay_guidance_timed_block">यह मैनुअल टाइमर अवधि पूरी होने या FocusUp में नियम बंद करने तक इस ऐप पर लागू रहेगा।</string>
+    <string name="overlay_guidance_timed_block">यह मैनुअल टाइमर अवधि पूरी होने या MindWillow में नियम बंद करने तक इस ऐप पर लागू रहेगा।</string>
     <string name="overlay_guidance_default">अपने कार्यक्षेत्र पर लौटें या सक्रिय नियम देखने के लिए फ़ोकस सेटिंग्स खोलें।</string>
 
     <string name="modes_recommended_title">अभी के लिए सुझाव</string>
@@ -880,7 +877,6 @@
     <string name="kids_activity_reading">शांत पठन टाइमर</string>
     <string name="kids_activity_math">संख्या अभ्यास टाइमर</string>
     <string name="kids_activity_creative">चित्र व रचना टाइमर</string>
-    <string name="kids_activity_mins_fmt">%1$d मिनट गतिविधि टाइमर</string>
     <string name="kids_breathing_in">धीरे साँस अंदर लें…</string>
     <string name="kids_breathing_hold">आराम से रोकें…</string>
     <string name="kids_breathing_out">धीरे साँस बाहर छोड़ें…</string>
@@ -908,7 +904,7 @@
     <string name="timetable_launch_focus">फ़ोकस</string>
     <string name="stats_clear_history">इतिहास मिटाएँ</string>
     <string name="bedtime_notif_title">आराम करने का समय</string>
-    <string name="bedtime_notif_body">रात के लिए स्लीप मोड शुरू करने या ऐप्स रोकने हेतु FocusUp खोलें।</string>
+    <string name="bedtime_notif_body">रात के लिए स्लीप मोड शुरू करने या ऐप्स रोकने हेतु MindWillow खोलें।</string>
     <string name="compat_title">अन्य ऐप्स के फ़िल्टर की संगतता</string>
     <string name="compat_verified">सत्यापित</string>
     <string name="compat_limited">लेआउट अनुमान</string>
@@ -934,9 +930,6 @@
     <string name="stats_hide_short_canceled">1 मिनट से कम के रद्द सत्र छिपाएँ</string>
     <string name="modes_future_section_title">आगामी अध्ययन सहयोग</string>
     <string name="modes_future_group_desc">साझा ग्रुप स्टडी रूम भविष्य के अपडेट के लिए हैं और आपके 24 स्थानीय मोड से अलग रहते हैं।</string>
-    <string name="block_step1_title">1. ब्लॉक करने के लिए ऐप चुनें</string>
-    <string name="block_step2_title">2. ब्लॉक अवधि चुनें</string>
-    <string name="block_step3_title">3. अभी सुरक्षित करें</string>
     <string name="block_until_stopped">जब तक बंद न करें</string>
     <string name="block_custom_min">कस्टम</string>
     <string name="block_custom_min_hint">मिनट (1–720)</string>
@@ -987,7 +980,6 @@
 
     <string name="recovery_start_focus">ध्यान लगाना शुरू करें</string>
     <string name="recovery_block_apps">ऐप ब्लॉक करें</string>
-    <string name="recovery_more_apps">और ऐप दिखाएँ</string>
     <string name="recovery_no_apps">इस खोज में कोई ऐप नहीं मिला। दूसरा नाम या श्रेणी चुनें।</string>
     <string name="recovery_enable_protection">ऐप ब्लॉक करने से पहले ऊपर सुरक्षा चालू करें।</string>
     <string name="recovery_rule_saved_unavailable">नियम सेव है — सुरक्षा उपलब्ध नहीं है</string>
@@ -1026,4 +1018,9 @@
     <string name="kids_sketch_undo">वापस</string>
     <string name="kids_sketch_clear">साफ़ करें</string>
     <string name="more_policy_locked_notice">किड्स, स्कूल, सोने का समय या सख्त लॉक सक्रिय रहते हुए रीसेट और बैकअप बदलाव लॉक हैं।</string>
+    <string name="shield_row_allowed_apps">स्वीकृत ऐप्स</string>
+    <string name="filter_allowed">स्वीकृत</string>
+    <string name="insights_completion_title">सत्र पूर्णता और रुझान</string>
+    <string name="plan_delete_subject_title">विषय हटाएँ?</string>
+    <string name="plan_delete_subject_body_fmt">क्या आप अपनी विषय सूची से \"%1$s\" हटाना चाहते हैं? मौजूदा कार्य और अध्याय सुरक्षित रहेंगे।</string>
 </resources>

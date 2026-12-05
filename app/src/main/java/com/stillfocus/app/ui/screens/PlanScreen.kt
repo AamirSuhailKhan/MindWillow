@@ -123,6 +123,7 @@ fun PlanScreen(
     var generatedTimetable by remember { mutableStateOf<List<TimetableBlock>>(emptyList()) }
 
     var subjectInput by remember { mutableStateOf("") }
+    var pendingDeleteSubject by remember { mutableStateOf<String?>(null) }
     var examTitle by remember { mutableStateOf("") }
     var examSubject by rememberSaveable { mutableStateOf(snap.subjects.firstOrNull() ?: "General") }
 
@@ -486,7 +487,7 @@ fun PlanScreen(
                             val dispSubj = if (subj == "General") stringResource(R.string.subject_general) else subj
                             InputChip(
                                 selected = true,
-                                onClick = { if (subj != "General") store.deleteSubject(subj) },
+                                onClick = { if (subj != "General") pendingDeleteSubject = subj },
                                 label = { Text(dispSubj) },
                                 trailingIcon = if (subj != "General") {
                                     {
@@ -554,11 +555,16 @@ fun PlanScreen(
                             shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.fillMaxWidth()
                         )
+                        val generalLabel = stringResource(R.string.subject_general)
+                        val examSubjectOptions = snap.subjects.ifEmpty { listOf("General") }
+                            .map { if (it == "General") generalLabel else it }
                         ChoiceDropdownRow(
                             label = stringResource(R.string.focus_subject_label),
-                            value = examSubject,
-                            options = snap.subjects.ifEmpty { listOf("General") },
-                            onSelect = { examSubject = it }
+                            value = if (examSubject == "General") generalLabel else examSubject,
+                            options = examSubjectOptions,
+                            onSelect = { chosen ->
+                                examSubject = if (chosen == generalLabel) "General" else chosen
+                            }
                         )
                         OutlinedButton(
                             onClick = { showDatePicker = true },
@@ -693,11 +699,16 @@ fun PlanScreen(
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
+                val generalChapterLabel = stringResource(R.string.subject_general)
+                val chapterSubjectOptions = snap.subjects.ifEmpty { listOf("General") }
+                    .map { if (it == "General") generalChapterLabel else it }
                 ChoiceDropdownRow(
                     label = stringResource(R.string.focus_subject_label),
-                    value = if (chapterSubject == "General") stringResource(R.string.subject_general) else chapterSubject,
-                    options = snap.subjects.ifEmpty { listOf("General") },
-                    onSelect = { chapterSubject = it }
+                    value = if (chapterSubject == "General") generalChapterLabel else chapterSubject,
+                    options = chapterSubjectOptions,
+                    onSelect = { chosen ->
+                        chapterSubject = if (chosen == generalChapterLabel) "General" else chosen
+                    }
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf(30, 45, 60, 90).forEach { mins ->
@@ -845,11 +856,16 @@ fun PlanScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
+                    val generalTaskLabel = stringResource(R.string.subject_general)
+                    val taskSubjectOptions = snap.subjects.ifEmpty { listOf("General") }
+                        .map { if (it == "General") generalTaskLabel else it }
                     ChoiceDropdownRow(
                         label = stringResource(R.string.focus_subject_label),
-                        value = taskSubject,
-                        options = snap.subjects.ifEmpty { listOf("General") },
-                        onSelect = { taskSubject = it }
+                        value = if (taskSubject == "General") generalTaskLabel else taskSubject,
+                        options = taskSubjectOptions,
+                        onSelect = { chosen ->
+                            taskSubject = if (chosen == generalTaskLabel) "General" else chosen
+                        }
                     )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(
@@ -940,6 +956,25 @@ fun PlanScreen(
             },
             dismissButton = {
                 TextButton(onClick = { pickEndTime = false }) { Text(stringResource(R.string.cancel)) }
+            }
+        )
+    }
+
+    pendingDeleteSubject?.let { targetSubj ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteSubject = null },
+            title = { Text(stringResource(R.string.plan_delete_subject_title)) },
+            text = { Text(stringResource(R.string.plan_delete_subject_body_fmt, targetSubj)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        store.deleteSubject(targetSubj)
+                        pendingDeleteSubject = null
+                    }
+                ) { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteSubject = null }) { Text(stringResource(R.string.cancel)) }
             }
         )
     }

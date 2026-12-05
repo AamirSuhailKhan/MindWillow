@@ -1,10 +1,10 @@
 <resources>
-    <string name="app_name">FocusUp</string>
-    <string name="service_label">FocusUp blocking</string>
+    <string name="app_name">MindWillow</string>
+    <string name="service_label">MindWillow blocking</string>
     <string name="service_description">Detects selected distracting apps and supported short-video screens on your device to enforce your chosen focus rules. No screen text is sent to a server. You can turn this off anytime.</string>
 
     <!-- Overlay -->
-    <string name="overlay_brand">FOCUSUP</string>
+    <string name="overlay_brand">MINDWILLOW</string>
     <string name="overlay_headline">Stay with your goal.</string>
     <string name="overlay_subhead">Your time belongs to you.</string>
     <string name="overlay_return_home">Back to focus (Home)</string>
@@ -30,7 +30,7 @@
     <string name="reason_kids_mode">Protected by Kids Mode</string>
     <string name="kids_yt_redirect_title">YouTube is paused in Kids Mode</string>
     <string name="kids_yt_redirect_desc">Kids Mode keeps video watching inside official YouTube Kids with parent-chosen content.</string>
-    <string name="kids_yt_disclaimer_short">FocusUp guides you to YouTube Kids but cannot alter YouTube Kids\' internal recommendation system.</string>
+    <string name="kids_yt_disclaimer_short">MindWillow guides you to YouTube Kids but cannot alter YouTube Kids\' internal recommendation system.</string>
     <string name="kids_open_yt_kids">Open YouTube Kids</string>
     <string name="pause_headline">Take one slow breath.</string>
     <string name="pause_subhead_fmt">Pausing before opening %1$s helps avoid mindless scrolling.</string>
@@ -62,9 +62,6 @@
     <string name="focus_headline_running">One thing at a time.</string>
     <string name="focus_break_subtitle">Rest &amp; recharge</string>
     <string name="focus_subtitle_idle">One deliberate step is enough.</string>
-    <string name="focus_setup_blocking_title">Enable blocking to protect your session</string>
-    <string name="focus_setup_blocking_desc">Your focus timer works offline even without accessibility permission.</string>
-    <string name="focus_setup_blocking_cta">Set up blocking</string>
     <string name="focus_deep_work">DEEP WORK</string>
     <string name="focus_break_label">BREAK</string>
     <plurals name="focus_duration_fmt">
@@ -75,7 +72,7 @@
     <string name="focus_subject_label">Subject</string>
     <string name="focus_strict_label">Lock session (10s to end)</string>
     <string name="focus_advanced_label">Advanced content blocking</string>
-    <string name="focus_advanced_sub_premium">Included with active FocusUp Plus</string>
+    <string name="focus_advanced_sub_premium">Included with active MindWillow Plus</string>
     <string name="focus_credits_low_fmt">Needs %1$d min · You have %2$d min. Shorten session or unlock in More.</string>
     <string name="focus_open_more">Open More</string>
     <plurals name="focus_advanced_sub_credits">
@@ -114,7 +111,7 @@
         <item quantity="other">%1$dm today · %2$d opens</item>
     </plurals>
     <string name="block_battery_title">Keep blocking reliable on %1$s</string>
-    <string name="block_battery_desc">Battery optimization may pause background blocking on some phones. Set FocusUp to Unrestricted if blocks stop.</string>
+    <string name="block_battery_desc">Battery optimization may pause background blocking on some phones. Set MindWillow to Unrestricted if blocks stop.</string>
     <string name="block_battery_cta">Fix battery settings</string>
     <string name="block_mode_blocklist">Block selected</string>
     <string name="block_mode_allowlist">Study allowlist</string>
@@ -123,8 +120,8 @@
     <string name="block_pause_sub">Prompts a 5-second breath before opening outside focus</string>
     <string name="stats_share_btn">Share study summary</string>
     <plurals name="stats_share_fmt">
-        <item quantity="one">FocusUp Study Summary: %1$d min focused over %2$d day (%3$d-day streak, %4$d garden leaves).</item>
-        <item quantity="other">FocusUp Study Summary: %1$d min focused over the last %2$d days (%3$d-day streak, %4$d garden leaves).</item>
+        <item quantity="one">MindWillow Study Summary: %1$d min focused over %2$d day (%3$d-day streak, %4$d garden leaves).</item>
+        <item quantity="other">MindWillow Study Summary: %1$d min focused over the last %2$d days (%3$d-day streak, %4$d garden leaves).</item>
     </plurals>
 
     <!-- Recovery banner -->
@@ -137,7 +134,7 @@
     <string name="block_service_off">Blocking service off</string>
     <string name="block_usage_cta">Manage usage access</string>
     <string name="disclosure_title">Accessibility disclosure</string>
-    <string name="disclosure_body">FocusUp uses Android accessibility events on your device to identify foreground apps, active focus modes, Kids Mode, and user-enabled short-video or browser rules. Screen content is never uploaded or used for ads. You can decline, revoke permission, or uninstall anytime.</string>
+    <string name="disclosure_body">MindWillow uses Android accessibility events on your device to identify foreground apps, active focus modes, Kids Mode, and user-enabled short-video or browser rules. Screen content is never uploaded or used for ads. You can decline, revoke permission, or uninstall anytime.</string>
     <string name="disclosure_agree">I agree · open settings</string>
     <string name="disclosure_cancel">Not now</string>
     <string name="block_tab_apps">Apps</string>
@@ -219,13 +216,13 @@
 
     <!-- More & Monetization -->
     <string name="more_headline">Make it yours.</string>
-    <string name="plus_title">FocusUp Plus</string>
+    <string name="plus_title">MindWillow Plus</string>
     <string name="plus_active">Premium subscription active</string>
     <string name="plus_grace">Grace period — update payment in Play</string>
     <string name="plus_cancelled">Cancelled — active until period end</string>
     <string name="plus_pending">Payment pending confirmation</string>
     <string name="plus_offer_fmt">Proposed ₹15/month · Google Play price: %1$s</string>
-    <string name="plus_desc">Optional adult plan for FocusUp\'s online Plus tier when configured. Core blocking, 24 modes, Shorts/Reels filters, Safe Browsing categories, Study Library, planner, and stats stay free.</string>
+    <string name="plus_desc">Optional adult plan for MindWillow\'s online Plus tier when configured. Core blocking, 24 modes, Shorts/Reels filters, Safe Browsing categories, Study Library, planner, and stats stay free.</string>
     <plurals name="plus_credits_fmt">
         <item quantity="one">%1$d rewarded advanced minute available</item>
         <item quantity="other">%1$d rewarded advanced minutes available</item>
@@ -253,7 +250,7 @@
     <string name="lang_hi">हिन्दी (Hindi)</string>
     <string name="pref_daily_goal">Daily focus goal</string>
     <string name="pref_battery_help">Battery optimization settings</string>
-    <string name="pref_privacy_note">Your focus history stays on your device. Only ads, Play purchases, and reward verification communicate with Google and FocusUp backend.</string>
+    <string name="pref_privacy_note">Your focus history stays on your device. Only ads, Play purchases, and reward verification communicate with Google and MindWillow backend.</string>
     <string name="pref_manage_subs">Manage Play subscriptions</string>
     <string name="pref_delete_all">Delete local and remote data</string>
     <string name="delete_dialog_title">Delete all data?</string>
@@ -301,7 +298,7 @@
     <string name="parent_age_under18">Under 18 / Child (Ad-Free)</string>
     <string name="parent_age_adult">Adult 18+</string>
     <string name="parent_yt_kids_guide_title">Official YouTube Kids &amp; Family Link Guide</string>
-    <string name="parent_yt_kids_guide_body">1. Install official YouTube Kids.\n2. Inside YouTube Kids Parent Settings, choose \"Approved Content Only\" so only channels/videos you approve appear.\n3. For OS-level device supervision and Play Store approval, set up Google Family Link.\nDisclaimer: FocusUp cannot alter third-party recommendation algorithms or guarantee 100 percent filtration.</string>
+    <string name="parent_yt_kids_guide_body">1. Install official YouTube Kids.\n2. Inside YouTube Kids Parent Settings, choose \"Approved Content Only\" so only channels/videos you approve appear.\n3. For OS-level device supervision and Play Store approval, set up Google Family Link.\nDisclaimer: MindWillow cannot alter third-party recommendation algorithms or guarantee 100 percent filtration.</string>
 
     <!-- YouTube Study, Browser Safe, Productivity & Backup -->
     <string name="block_tab_yt">YT Study</string>
@@ -312,7 +309,7 @@
     <string name="yt_study_comments_toggle">Hide Comments drawer during YT Study (Experimental)</string>
     <string name="yt_study_disclaimer">Best-effort filtering based on visible YouTube titles and screen layout. Never reads private account data or alters ads. Use curated shortcuts below for reliable study.</string>
     <string name="safe_browsing_title">Safe Browsing &amp; Browser Categories</string>
-    <string name="safe_browsing_unsupported">Works on Chrome, Firefox, Edge, Brave, Opera, Samsung Internet &amp; Vivaldi. Unsupported browsers are paused when Safe Browsing or Study Allowlist is active. FocusUp stays completely private on your device.</string>
+    <string name="safe_browsing_unsupported">Works on Chrome, Firefox, Edge, Brave, Opera, Samsung Internet &amp; Vivaldi. Unsupported browsers are paused when Safe Browsing or Study Allowlist is active. MindWillow stays completely private on your device.</string>
     <string name="plan_timetable_title">Smart Study Timetable</string>
     <string name="plan_timetable_btn">Generate study timetable</string>
     <string name="plan_chapters_title">Subject Chapters</string>
@@ -329,7 +326,7 @@
     <string name="pref_dnd_granted_desc">DND policy access granted</string>
     <string name="pref_dnd_settings_desc">Opens Android Do Not Disturb access settings</string>
 
-    <!-- FocusUp V2.1 Notifications, Modes, Picker & Localization Parity -->
+    <!-- MindWillow V2.1 Notifications, Modes, Picker & Localization Parity -->
     <string name="notif_channel_name">Focus Timer Alerts</string>
     <string name="notif_channel_desc">Completion and break alerts for scheduled focus timers.</string>
     <string name="widget_paused_fmt">Paused: %1$s</string>
@@ -470,7 +467,7 @@
     <string name="parent_health_interrupted">Interrupted</string>
     <string name="parent_health_off">OFF</string>
     <string name="parent_checklist_title">Safety Checklist &amp; Honest Boundaries</string>
-    <string name="parent_checklist_body">• FocusUp uses Accessibility + Usage Access rather than Device Owner MDM; a child who opens System Settings could disable it.\n• Android Emergency Dialer and Settings remain accessible for safety.\n• For OS-level account enforcement, pair FocusUp with Google Family Link.</string>
+    <string name="parent_checklist_body">• MindWillow uses Accessibility + Usage Access rather than Device Owner MDM; a child who opens System Settings could disable it.\n• Android Emergency Dialer and Settings remain accessible for safety.\n• For OS-level account enforcement, pair MindWillow with Google Family Link.</string>
     <string name="parent_approved_apps_fmt">Parent-Approved Apps (%1$d)</string>
     <string name="parent_manage_approved_apps">Select approved apps (%1$d / %2$d)</string>
     <string name="parent_grant_temp_pass">Grant +15m pass for any app</string>
@@ -490,7 +487,7 @@
     <string name="parent_recovery_copied">Recovery code copied</string>
     <string name="parent_school_dialog_title">School-Time Schedule</string>
     <string name="parent_bedtime_dialog_title">Bedtime Lock Schedule</string>
-    <string name="parent_bio_prompt_title">FocusUp Parent Unlock</string>
+    <string name="parent_bio_prompt_title">MindWillow Parent Unlock</string>
     <string name="parent_bio_prompt_neg">Use PIN</string>
     <string name="parent_recovery_code_hint">Recovery code (e.g. AB34-CD56-…)</string>
     <string name="parent_new_pin_hint">New 4–8 digit PIN</string>
@@ -547,7 +544,7 @@
         <item quantity="other">Refunded %1$d unused advanced minutes.</item>
     </plurals>
     <string name="billing_refund_failed_fmt">Could not refund credits: %1$s</string>
-    <string name="ads_child_adfree">Child and unknown-age FocusUp modes are strictly ad-free.</string>
+    <string name="ads_child_adfree">Child and unknown-age MindWillow modes are strictly ad-free.</string>
     <string name="ads_no_during_session">Ads are never shown during an active focus session.</string>
     <string name="ads_service_unconfigured">Reward service not configured.</string>
     <string name="ads_prod_unit_unconfigured">Production ad unit not configured.</string>
@@ -562,7 +559,7 @@
     <string name="ads_privacy_updated">Privacy choices updated</string>
     <string name="account_delete_remote_failed_fmt">Remote deletion failed: %1$s</string>
 
-    <!-- FocusUp Signature — Organic Sanctuary Copy -->
+    <!-- MindWillow Signature — Organic Sanctuary Copy -->
     <string name="greeting_morning">Good morning!</string>
     <string name="greeting_afternoon">Good afternoon!</string>
     <string name="greeting_evening">Good evening!</string>
@@ -648,22 +645,22 @@
 
     <!-- Milestone 2: Shield health, Safe Allowlist & Strict Transitions -->
     <string name="shield_interrupted_title">Protection interrupted</string>
-    <string name="shield_interrupted_desc">Android or your device battery manager paused the blocking service. Open Accessibility settings and toggle FocusUp off and on to resume protection.</string>
+    <string name="shield_interrupted_desc">Android or your device battery manager paused the blocking service. Open Accessibility settings and toggle MindWillow off and on to resume protection.</string>
     <string name="shield_paused_title">Protection paused</string>
     <string name="shield_paused_desc">Non-strict app blocks are paused until you resume protection.</string>
     <string name="shield_resume_btn">Resume protection</string>
     <string name="shield_manage_title">Manage Digital Shield</string>
-    <string name="shield_manage_desc">FocusUp uses Android Accessibility settings to enforce your boundaries. You can pause non-strict blocks temporarily here or turn the service off in Android Settings.</string>
+    <string name="shield_manage_desc">MindWillow uses Android Accessibility settings to enforce your boundaries. You can pause non-strict blocks temporarily here or turn the service off in Android Settings.</string>
     <string name="shield_pause_temp_btn">Pause Shield temporarily</string>
     <string name="shield_open_a11y_settings">Open Accessibility settings</string>
-    <string name="disclosure_restricted_note">Installing a test build directly on Android 13–16 may show a \"Restricted setting\" lock in Accessibility. Open App Info first, tap the 3-dot menu, select \"Allow restricted settings\", then return to enable FocusUp.</string>
+    <string name="disclosure_restricted_note">Installing a test build directly on Android 13–16 may show a \"Restricted setting\" lock in Accessibility. Open App Info first, tap the 3-dot menu, select \"Allow restricted settings\", then return to enable MindWillow.</string>
     <string name="disclosure_open_app_info">Open App Info</string>
     <string name="allowlist_review_title_fmt">Review %1$s access</string>
     <string name="allowlist_review_empty_desc">None of the pre-selected apps for this mode are installed on your phone. Starting now without adding at least one installed app would block all other apps.</string>
     <string name="allowlist_review_ready_desc">Only the approved apps below and essential phone controls stay accessible while this mode runs.</string>
     <string name="allowlist_installed_label">Installed &amp; available:</string>
     <string name="allowlist_missing_label">Not installed on device:</string>
-    <string name="allowlist_system_label">Protected essentials: Phone, Settings, Keyboard, Launcher &amp; FocusUp</string>
+    <string name="allowlist_system_label">Protected essentials: Phone, Settings, Keyboard, Launcher &amp; MindWillow</string>
     <string name="allowlist_pick_apps_cta">Choose installed apps</string>
     <string name="allowlist_confirm_start_cta">Confirm &amp; start mode</string>
     <string name="modes_switch_title">Switch active session?</string>
@@ -762,11 +759,11 @@
     <string name="domain_cat_video">Streaming &amp; Video</string>
     <string name="domain_cat_gaming">Online Gaming</string>
     <string name="domain_cat_shopping">Shopping &amp; Deals</string>
-    <string name="more_about_title">About FocusUp &amp; Help</string>
+    <string name="more_about_title">About MindWillow &amp; Help</string>
     <string name="more_version_fmt">Version %1$s · Native Kotlin · Ad-free child core</string>
     <string name="more_replay_onboarding">Replay welcome guide</string>
-    <string name="more_help_faq_title">How FocusUp protects you</string>
-    <string name="more_help_faq_body">• FocusUp detects active apps, shorts, and supported browser addresses strictly on-device via Android Accessibility and Usage Access.\n• Never collects private browsing history, performs network traffic inspection, or shares child profiles.\n• On Infinix/Xiaomi phones, disable battery optimization for reliable schedules and floating pill bounds.</string>
+    <string name="more_help_faq_title">How MindWillow protects you</string>
+    <string name="more_help_faq_body">• MindWillow detects active apps, shorts, and supported browser addresses strictly on-device via Android Accessibility and Usage Access.\n• Never collects private browsing history, performs network traffic inspection, or shares child profiles.\n• On Infinix/Xiaomi phones, disable battery optimization for reliable schedules and floating pill bounds.</string>
 
     <!-- Stage E V2.3: Versioned Presets & 6-State Shield -->
     <string name="modes_preset_updates_title">Recommended preset updates</string>
@@ -805,7 +802,7 @@
     <string name="overlay_app_restricted_fmt">%1$s is restricted</string>
     <string name="kids_video_allowance_fmt">Video time remaining today: %1$d min</string>
 
-    <!-- FocusUp V2.4 Sanctuary 2.0, Shield Archetypes, Study Library & Kids -->
+    <!-- MindWillow V2.4 Sanctuary 2.0, Shield Archetypes, Study Library & Kids -->
     <string name="overlay_badge_focus">Focus Shield</string>
     <string name="overlay_badge_timed_block">Timed App Block</string>
     <string name="overlay_badge_strict">Strict Commitment</string>
@@ -822,7 +819,7 @@
     <string name="overlay_guidance_unknown_site">Scroll up in the browser to reveal the address bar, or return home to open an approved link.</string>
     <string name="overlay_guidance_yt_study">YouTube Study allows only channels, playlists, or videos you saved in your Study Library.</string>
     <string name="overlay_guidance_kids">Only caregiver-approved apps stay open during Kids Mode, School Time, or Bedtime.</string>
-    <string name="overlay_guidance_timed_block">This manual timer stays locked on this app until its countdown finishes or you turn off the rule inside FocusUp.</string>
+    <string name="overlay_guidance_timed_block">This manual timer stays locked on this app until its countdown finishes or you turn off the rule inside MindWillow.</string>
     <string name="overlay_guidance_default">Return to your workspace or open Focus settings to review your active shield rules.</string>
 
     <string name="modes_recommended_title">Suggested for right now</string>
@@ -885,7 +882,6 @@
     <string name="kids_activity_reading">Quiet Reading Timer</string>
     <string name="kids_activity_math">Number Practice Timer</string>
     <string name="kids_activity_creative">Sketch &amp; Create Timer</string>
-    <string name="kids_activity_mins_fmt">%1$d min activity timer</string>
     <string name="kids_breathing_in">Breathe in slowly…</string>
     <string name="kids_breathing_hold">Hold gently…</string>
     <string name="kids_breathing_out">Breathe out softly…</string>
@@ -913,7 +909,7 @@
     <string name="timetable_launch_focus">Focus</string>
     <string name="stats_clear_history">Clear history</string>
     <string name="bedtime_notif_title">Time to wind down gently</string>
-    <string name="bedtime_notif_body">Open FocusUp to start Sleep Mode or pause distracting apps for tonight.</string>
+    <string name="bedtime_notif_body">Open MindWillow to start Sleep Mode or pause distracting apps for tonight.</string>
     <string name="compat_title">Third-party app filter compatibility</string>
     <string name="compat_verified">Verified</string>
     <string name="compat_limited">Layout heuristic</string>
@@ -939,9 +935,6 @@
     <string name="stats_hide_short_canceled">Hide canceled sessions under 1 min</string>
     <string name="modes_future_section_title">Upcoming study collaboration</string>
     <string name="modes_future_group_desc">Shared Group Study rooms are planned for a future update and stay separate from your 24 local modes.</string>
-    <string name="block_step1_title">1. Choose apps to block</string>
-    <string name="block_step2_title">2. Choose block duration</string>
-    <string name="block_step3_title">3. Protect now</string>
     <string name="block_until_stopped">Until turned off</string>
     <string name="block_custom_min">Custom</string>
     <string name="block_custom_min_hint">Minutes (1–720)</string>
@@ -992,7 +985,6 @@
 
     <string name="recovery_start_focus">Start focus</string>
     <string name="recovery_block_apps">Block apps</string>
-    <string name="recovery_more_apps">Show more apps</string>
     <string name="recovery_no_apps">No apps match this search. Try another name or category.</string>
     <string name="recovery_enable_protection">Turn on protection above before starting a block.</string>
     <string name="recovery_rule_saved_unavailable">Rule saved — protection unavailable</string>
@@ -1031,4 +1023,9 @@
     <string name="kids_sketch_undo">Undo</string>
     <string name="kids_sketch_clear">Clear</string>
     <string name="more_policy_locked_notice">Settings changes and resets are paused while Kids, School, Bedtime, or Strict lock is active.</string>
+    <string name="shield_row_allowed_apps">Allowed apps</string>
+    <string name="filter_allowed">Allowed</string>
+    <string name="insights_completion_title">Completion &amp; daily trends</string>
+    <string name="plan_delete_subject_title">Remove subject?</string>
+    <string name="plan_delete_subject_body_fmt">Remove \"%1$s\" from your subject list? Existing tasks and chapters keep their label.</string>
 </resources>

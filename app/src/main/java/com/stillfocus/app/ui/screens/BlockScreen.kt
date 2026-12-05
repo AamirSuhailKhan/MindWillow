@@ -56,6 +56,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -129,7 +130,7 @@ fun BlockScreen(
     var showManageShield by remember { mutableStateOf(false) }
     var showSchedulesDialog by remember { mutableStateOf(false) }
     var shieldPauseTrigger by remember { mutableIntStateOf(0) }
-    var subTab by remember(initialSubTab) { mutableIntStateOf(initialSubTab) }
+    var subTab by rememberSaveable(initialSubTab) { mutableIntStateOf(initialSubTab) }
     var search by remember { mutableStateOf("") }
     var appFilter by remember { mutableIntStateOf(0) } // 0 = All, 1 = Selected, 2 = Limits/Pause
     val allowlistMode = snap.legacyAllowlistMode
@@ -755,7 +756,7 @@ fun BlockScreen(
                     )
                     SanctuaryDividerListCard {
                     SanctuarySettingsRow(
-                        title = stringResource(R.string.shield_row_blocked_apps),
+                        title = stringResource(if (allowlistMode) R.string.shield_row_allowed_apps else R.string.shield_row_blocked_apps),
                         valueOrSubtitle = pluralStringResource(R.plurals.shield_apps_count_fmt, blockedCount, blockedCount),
                         leadingIcon = Icons.Default.Apps,
                         showDividerAfter = true,
@@ -826,7 +827,7 @@ fun BlockScreen(
                         FilterChip(
                             selected = appFilter == 1,
                             onClick = { appFilter = 1 },
-                            label = { Text("${stringResource(R.string.filter_selected)} ($blockedCount)") }
+                            label = { Text("${stringResource(if (allowlistMode) R.string.filter_allowed else R.string.filter_selected)} ($blockedCount)") }
                         )
                         FilterChip(
                             selected = appFilter == 2,

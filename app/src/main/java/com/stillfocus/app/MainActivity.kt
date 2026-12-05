@@ -214,6 +214,12 @@ class MainActivity : ComponentActivity() {
                 delay(1000L)
             }
         }
+        LaunchedEffect(Unit) {
+            if (store.prefs.getBoolean("pending_remote_delete_notice", false)) {
+                store.prefs.edit { remove("pending_remote_delete_notice") }
+                notice = getString(R.string.account_delete_local_done_remote_pending)
+            }
+        }
         LaunchedEffect(notice) {
             if (notice.isNotBlank()) {
                 snackbarHostState.showSnackbar(notice, duration = SnackbarDuration.Short)
@@ -382,7 +388,7 @@ class MainActivity : ComponentActivity() {
                                             val (label, icon) = navItems[idx]
                                             NavigationBarItem(
                                                 selected = tab == idx && !showSettings,
-                                                onClick = { showSettings = false; tab = idx },
+                                                onClick = { showSettings = false; if (idx == 2) shieldSubTab = 0; tab = idx },
                                                 icon = { Icon(icon, contentDescription = label) },
                                                 label = {
                                                     Text(
@@ -421,6 +427,7 @@ class MainActivity : ComponentActivity() {
                                                 selected = tab == idx && !showSettings,
                                                 onClick = {
                                                     showSettings = false
+                                                    if (idx == 2) shieldSubTab = 0
                                                     tab = idx
                                                 },
                                                 icon = { Icon(icon, contentDescription = label) },
@@ -494,6 +501,7 @@ class MainActivity : ComponentActivity() {
                                     selected = tab == idx && !showSettings,
                                     onClick = {
                                         showSettings = false
+                                        if (idx == 2) shieldSubTab = 0
                                         tab = idx
                                     },
                                     icon = { Icon(icon, contentDescription = label) },
@@ -824,7 +832,8 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onSaveTemplate = {
                                         val cleanSub = selectedSubject.ifBlank { "General" }
-                                        val tplName = focusIntention.trim().ifBlank { "$cleanSub · $selectedMinutes min" }.take(40)
+                                        val cleanIntentionText = com.stillfocus.core.LivingPlantGrowth.stripPlantTag(focusIntention).trim()
+                                        val tplName = cleanIntentionText.ifBlank { "$cleanSub · $selectedMinutes min" }.take(40)
                                         store.saveSessionTemplateAsync(
                                             com.stillfocus.core.SessionTemplate(
                                                 id = "custom_tpl_${System.currentTimeMillis()}",

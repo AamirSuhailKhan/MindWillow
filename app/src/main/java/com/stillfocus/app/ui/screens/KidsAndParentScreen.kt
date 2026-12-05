@@ -1183,7 +1183,7 @@ fun ParentAreaContent(
             strongBiometricAvailable = strongBioAvailable,
             showBiometricOptIn = !parentConfig.biometricEnabled && strongBioAvailable,
             onCopyCode = {
-                copySensitiveClip(context, "FocusUp Parent Recovery", rec)
+                copySensitiveClip(context, "MindWillow Parent Recovery", rec)
                 onNotice(context.getString(R.string.parent_recovery_copied))
             },
             onConfirmSaved = { enableBiometric ->
@@ -1266,7 +1266,7 @@ fun ParentPinDialog(
             strongBiometricAvailable = false,
             showBiometricOptIn = false,
             onCopyCode = {
-                copySensitiveClip(context, "FocusUp Parent Recovery", rotatedCode)
+                copySensitiveClip(context, "MindWillow Parent Recovery", rotatedCode)
             },
             onConfirmSaved = {
                 rotatedRecoveryToConfirm = null

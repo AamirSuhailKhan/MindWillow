@@ -505,7 +505,7 @@ fun MoreScreen(
                     title = stringResource(R.string.pref_backup_export),
                     leadingIcon = Icons.Default.CloudDownload,
                     showDividerAfter = true,
-                    onClick = { exportLauncher.launch("focusup-backup.json") }
+                    onClick = { exportLauncher.launch("mindwillow-backup.json") }
                 )
                 SanctuarySettingsRow(
                     title = stringResource(R.string.pref_backup_import),
@@ -818,7 +818,7 @@ fun MoreScreen(
                     }
                     OutlinedButton(
                         onClick = {
-                            copySensitiveClip(context, "FocusUp Access Code", money.recoveryCode())
+                            copySensitiveClip(context, "MindWillow Access Code", money.recoveryCode())
                             onNotice(copiedMessage)
                         }
                     ) {
@@ -866,7 +866,7 @@ fun MoreScreen(
             val result = money.deleteAllData()
             parentAuth.lock()
             if (result == DeleteAccountResult.LOCAL_CLEARED_REMOTE_PENDING) {
-                onNotice(localDeletedPendingMsg)
+                store.prefs.edit { putBoolean("pending_remote_delete_notice", true) }
             }
             onRestartActivity()
         }

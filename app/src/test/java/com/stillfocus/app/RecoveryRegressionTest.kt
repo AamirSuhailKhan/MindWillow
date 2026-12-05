@@ -202,5 +202,17 @@ class RecoveryRegressionTest {
         val studyKt = resolveAppFile("src/main/java/com/stillfocus/app/ui/screens/StudyLibrarySection.kt").readText(Charsets.UTF_8)
         assertTrue(studyKt.contains("@ncertofficial"))
         assertFalse(studyKt.contains("@NCERTOFFICIAL"))
+
+        val stringsXml = resolveAppFile("src/main/res/values/strings.xml").readText(Charsets.UTF_8)
+        assertTrue(stringsXml.contains("<string name=\"app_name\">MindWillow</string>"))
+        assertFalse(stringsXml.contains("FocusUp"))
+        val planKt = resolveAppFile("src/main/java/com/stillfocus/app/ui/screens/PlanScreen.kt").readText(Charsets.UTF_8)
+        assertTrue(planKt.contains("pendingDeleteSubject"))
+        val blockKt = resolveAppFile("src/main/java/com/stillfocus/app/ui/screens/BlockScreen.kt").readText(Charsets.UTF_8)
+        assertTrue(blockKt.contains("shield_row_allowed_apps"))
+        val statsKt = resolveAppFile("src/main/java/com/stillfocus/app/ui/screens/StatsScreen.kt").readText(Charsets.UTF_8)
+        assertTrue(statsKt.contains("insights_completion_title"))
+        val mainKt = resolveAppFile("src/main/java/com/stillfocus/app/MainActivity.kt").readText(Charsets.UTF_8)
+        assertTrue(mainKt.contains("stripPlantTag(focusIntention)"))
     }
 }
