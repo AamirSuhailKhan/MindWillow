@@ -1,0 +1,99 @@
+# FocusUp (`com.stillfocus.app`) — Single Master Status, Architecture & Verification Document
+
+> **Honesty & Provenance Rule:** Every build number, checksum, test count, and hardware observation in this document comes from direct repository/tool inspection up to **`2026-12-05`**. Items implemented in commits `efe295c` and `80c15b7` (Consolidated Batch 1–3, APK `4AE16896DB...`) are **Source fixed — verification pending (`DEVICE_UNVERIFIED`)** until installed and executed on physical hardware. Historical `V2.1` (`777a9a6`) and `V3.0` (`2026-12-01`) reports are archived baselines, not proof for `80c15b7`.
+
+---
+
+## 1. Identity, Architecture & Hard Guardrails
+
+- **Application Identity:** `com.stillfocus.app` · `versionName = "2.3.0"` · `versionCode = 4` · `minSdk = 26` · `compileSdk = 36` · `targetSdk = 36` · Android SQLite `v9` · Local JSON backup `schema = 6`.
+- **Two Product Flavors ([app/build.gradle.kts](file:///C:/Users/aamir/FocusUp/app/build.gradle.kts)):**
+  - `adfree` (`isDefault = true`, `ADS_ENABLED = false`): Offline-first core with zero AdMob, zero UMP, zero `AD_ID`, zero `AdServices`, and zero `WorkManager` (`gms.ads = 0`, `play.core = 0`, `androidx.work = 0` in DEX).
+  - `monetized` (`ADS_ENABLED = true`): Adds Google Play Billing / AdMob / UMP behind fail-closed release guards (`checkProductionConfig`).
+- **Actual Codebase Stack (Must Preserve Per [AGENTS.md](file:///C:/Users/aamir/FocusUp/AGENTS.md)):**
+  - **Core Engine (`core/`):** Pure-Kotlin policy and state modules — [ModeEngine.kt](file:///C:/Users/aamir/FocusUp/core/src/main/kotlin/com/stillfocus/core/ModeEngine.kt), [OverlayLifecycleController.kt](file:///C:/Users/aamir/FocusUp/core/src/main/kotlin/com/stillfocus/core/OverlayLifecycleController.kt), [WindowEvidencePolicy.kt](file:///C:/Users/aamir/FocusUp/core/src/main/kotlin/com/stillfocus/core/WindowEvidencePolicy.kt), [YouTubeAndBrowser.kt](file:///C:/Users/aamir/FocusUp/core/src/main/kotlin/com/stillfocus/core/YouTubeAndBrowser.kt), [Rules.kt](file:///C:/Users/aamir/FocusUp/core/src/main/kotlin/com/stillfocus/core/Rules.kt), [LocalBackupCodec.kt](file:///C:/Users/aamir/FocusUp/core/src/main/kotlin/com/stillfocus/core/LocalBackupCodec.kt).
+  - **Client Storage ([Store.kt](file:///C:/Users/aamir/FocusUp/app/src/main/java/com/stillfocus/app/Store.kt)):** Raw `SQLiteOpenHelper` (`stillfocus.db` v9) + Keystore-encrypted caregiver vault (`stillfocus_vault.xml`), reactive `StateFlow<StoreSnapshot>`, monotonic timers (`wall + elapsed + bootCount`), and `AlarmManager` scheduling ([FocusScheduler.kt](file:///C:/Users/aamir/FocusUp/app/src/main/java/com/stillfocus/app/FocusScheduler.kt)). **Not Room; not `WorkManager`.**
+  - **Accessibility Shield ([FocusAccessibility.kt](file:///C:/Users/aamir/FocusUp/app/src/main/java/com/stillfocus/app/FocusAccessibility.kt) + [AndroidManifest.xml](file:///C:/Users/aamir/FocusUp/app/src/main/AndroidManifest.xml)):** Service `.FocusAccessibility` bound via `BIND_ACCESSIBILITY_SERVICE`, drawing persistent in-place `TYPE_ACCESSIBILITY_OVERLAY` (`PixelFormat.OPAQUE`, `FLAG_NOT_FOCUSABLE`, `windowAnimations = 0`). **Does not require `SYSTEM_ALERT_WINDOW` or Room.**
+  - **Media Audio ([AmbientAudioService.kt](file:///C:/Users/aamir/FocusUp/app/src/main/java/com/stillfocus/app/AmbientAudioService.kt)):** Dedicated `foregroundServiceType="mediaPlayback"` service strictly for ambient sound playback (never misused to hold silent timers).
+  - **Optional Monetized Backend ([backend/src/index.mjs](file:///C:/Users/aamir/FocusUp/backend/src/index.mjs) + [0001_init.sql](file:///C:/Users/aamir/FocusUp/backend/migrations/0001_init.sql)–`0003`):** Cloudflare Workers + D1 SQLite strictly for subscription/reward verification (`claim_id UNIQUE`). **Not Neon Postgres; zero accessibility or off-device telemetry upload.**
+
+---
+
+## 2. Exact Latest Local Verification (`80c15b7`, `2026-12-03`)
+
+| Check | Exact Result | Scope / Notes |
+|---|---|---|
+| `:core:test` | **`60 / 60` PASSED** (`0` fail, `0` skip) | Includes `WindowEvidenceRegressionTest` (`3`), `RecoveryEnforcementTest` (`5`), `LivingGardenTest`, `ModeAndSafetyTest`, `V30ChallengeRegressionTest` |
+| `:app:testAdfreeDebugUnitTest` | **`24 / 24` PASSED** (`0` fail, `0` skip) | Includes `RecoveryRegressionTest`, `Milestone7AppTest` EN/HI parity, `StageEVerificationTest`, `AppLogicTest` |
+| `:app:testMonetizedDebugUnitTest` | **`24 / 24` PASSED** (`0` fail, `0` skip) | Full flavor unit parity |
+| `:app:lintAdfreeDebug` & `:app:lintMonetizedDebug` | **`0` Errors · `15` Warnings** | Checked via XML reports |
+| `node --test backend\test\*.test.mjs` | **`11 / 11` PASSED** (`625.1713 ms`) | Verified on `backend/` commit `71e4134` (unchanged by subsequent Android-only commits); includes concurrent atomic `checkRateLimit` burst + window reset test |
+| `app\build\outputs\apk\adfree\debug\app-adfree-debug.apk` | **`22,251,473` bytes** | `SHA256=4AE16896DB2BCC3D834734BE80BC2E4E3B25B2D0E237B750D47C93C55FBC274F` |
+
+*(Provenance note: Gradle built `app-adfree-debug.apk` `4AE16896DB...` right before creating commits `efe295c` and `80c15b7`, so its `BuildConfig.BUILD_COMMIT` string reads `4440527` even though it contains all Batch 1–3 code. Re-run `:app:assembleAdfreeDebug` before `adb install -r` if you want `80c15b7` printed on screen.)*
+
+---
+
+## 3. Chronological Recovery & Hardening Commits (Unpushed Locally Ahead of `b912766`)
+
+1. **`10b0ddf`** — Merged Dec 02 window-evidence enforcement (`WindowEvidencePolicy`, `HoldTransient` guards on speculative own/IME/rootless transitions, new-app transition wake signal, `onUnbind` cleanup, `FLAG_NOT_FOCUSABLE`, YouTube explicit feed precedence over stale watch metadata).
+2. **`0b2320c`** — Integrated searchable modal block picker (`GardenQuickBlock.kt`, explicit draft vs active timed rule, atomic save), `260.dp` `LivingFocusLandscape`, and recovery docs.
+3. **`71e4134`** — Replaced two-step rate limiter read/write in [backend/src/index.mjs](file:///C:/Users/aamir/FocusUp/backend/src/index.mjs#L79-L90) with single atomic SQLite `INSERT ... ON CONFLICT ... RETURNING count` + burst test (`11/11`).
+4. **`58321f0`** — Fixed [.github/workflows/ci.yml](file:///C:/Users/aamir/FocusUp/.github/workflows/ci.yml) (removed broken `setup-android@v3`, switched to runner `$ANDROID_HOME/.../sdkmanager` for `platforms;android-36`/`build-tools;36.0.0`, pointed upload artifact to `app/build/outputs/apk/adfree/debug/*.apk`) and updated stale root [README.md](file:///C:/Users/aamir/FocusUp/README.md) from `v8` to `v9`.
+5. **`4f890f2`** — Added [scripts/device-gate.ps1](file:///C:/Users/aamir/FocusUp/scripts/device-gate.ps1) automating 30x `force-stop` -> launch cycles + `screenrecord` + `FocusShield` logcat capture.
+6. **`df3017b`** — Fixed `Store.setFocusBlockSelectionAsync` to inspect actual `.commit()` boolean result and return it on `Dispatchers.Main`; audited all UI `Store` call sites (`Dispatchers.IO` / `ioScope` confirmed).
+7. **`fcfaceb`** — Added debug-only (`BuildConfig.DEBUG`) non-fatal `StrictMode` `penaltyLog()` in [StillFocusApp.kt](file:///C:/Users/aamir/FocusUp/app/src/main/java/com/stillfocus/app/StillFocusApp.kt#L11-L26) + regression coverage.
+8. **`b754115`** — Added `@Volatile` `bootCountCache` (`Store.kt`), eliminated UI-thread DB read via `canEditTimedBlocks(snap.parentConfig)`, and offloaded `hasBlocking` / `hasUsage` / `computeShieldHealth` onto `Dispatchers.IO` via `produceState`.
+9. **`4440527`** — Recorded in-place Infinix NOTE 50X 5G install (`20:06:30 IST`, build `b754115`, `FocusUp blocking` bound, `Crashed services: {}`, `stillfocus.db` `192,512` B preserved).
+10. **`efe295c`** *(Batch 1, `DEVICE_UNVERIFIED`)* — Added 800 ms `recentLaunch` timed-block reopen recovery guard (`!systemShadeExpanded`, `lastWindowStatePkg` in `timedAppBlock.packages`) and `ytAllowStreak` (`< 2` hold inside `com.google.android.youtube` on active `youtube_*` overlay).
+11. **`80c15b7`** *(Batch 2–3, `DEVICE_UNVERIFIED`)* — Rendered narrow running Focus timer edge-to-edge without outer `BotanicalCard`, enriched `LivingFocusLandscape`, grouped idle presets + 8 species chips into one `SanctuaryDividerListCard`, lowered Break buttons to `TextButton`, formatted `<1m` (`<1 मि`) on Recent Sessions, updated label to `"Lock session (10s to end)"`, tucked debug build info behind collapsed `"Developer info"`, and added shared `SanctuaryEmptyState` + `ShieldPermissionRecoveryCard` ([SanctuaryFeedback.kt](file:///C:/Users/aamir/FocusUp/app/src/main/java/com/stillfocus/app/ui/components/SanctuaryFeedback.kt)).
+
+---
+
+## 4. Authoritative Feature & Gate Matrix (`2026-12-05`)
+
+| Area | Latest Code State | Honest Verification State | Next Required Action |
+|---|---|---|---|
+| **Manual Timed Block (`FourPlayers`, `Amazon`) & Reopen Guard** | Batch 1 (`efe295c`) | **Unit Verified (`60/60`) · `DEVICE_UNVERIFIED`** | Install `4AE16896DB...` via `adb install -r` & run 10–30x reopen gate + `Home`/`Back`/Recents/Lock/Shade/Expiry recordings |
+| **Notification Shade (`WindowEvidencePolicy`)** | Merged (`10b0ddf`) | **Unit Verified · `DEVICE_UNVERIFIED`** | Verify Infinix XOS `NotificationShade` still suspends blocker cleanly alongside `FLAG_NOT_FOCUSABLE` |
+| **YouTube Study Mode (`YouTubeAccessibilityRegistry` + `ytAllowStreak`)** | Batch 1 (`efe295c`) | **Unit Verified · `DEVICE_UNVERIFIED`** | Verify Home feed, Shorts, approved `@khanacademy`/`@3blue1brown`, unapproved videos, comments, fullscreen, rapid switching |
+| **24 Modes Order (`v9`), Caregiver PIN Vault & Offline Backup (`schema = 6`)** | Preserved (`80c15b7`) | **Unit Verified · Prior Hardware Partial** | Verify mode edit order retention & completed garden sprouting on device (`80c15b7`) |
+| **Botanical Sanctuary UI, Immersive Timer, `<1m`, Empty/Recovery States** | Batch 2–3 (`80c15b7`) | **Compiled & Lint Verified (`0` errors) · `DEVICE_UNVERIFIED`** | Capture Light & Dark Canopy screenshots + owner visual approval on Infinix (`720x1600`) |
+| **Performance, ANR & `StrictMode` Diagnostics** | `bootCountCache` + IO `produceState` + Debug `StrictMode` | **Static/Build Verified · `DEVICE_UNVERIFIED`** | Inspect `StrictMode` + `FocusShield` `logcat`, `gfxinfo`, and ANR absence on live stress run |
+| **GitHub Actions CI ([ci.yml](file:///C:/Users/aamir/FocusUp/.github/workflows/ci.yml))** | Updated (`58321f0`) | **Local Commit Unpushed (`DEVICE/REMOTE_PENDING`)** | Run `git push origin main` when ready so GitHub Actions executes Run #12+ |
+| **Play Console, Live Cloudflare Deploy, Live AdMob, `ad-ads.txt`, Legal** | Fail-closed (`11/11` Node tests) | **`BLOCKED_EXTERNAL`** | External owner credentials/accounts after hardware gate passes (`₹0` extra spend) |
+
+---
+
+## 5. Historical Baseline Index (Superseded Context)
+
+- **V2.1 (`777a9a6`) Audit Blockers (`FU-001`..`FU-026`):** [PRODUCTION_BLOCKERS.md](file:///C:/Users/aamir/FocusUp/artifacts/full-device-audit/reports/PRODUCTION_BLOCKERS.md) — archived initial defect list (overlay self-destruct flicker, strict bypass, `adfree` vs `monetized` split, restricted settings onboarding, backend `1..720` contract). Resolved in subsequent V2.4/V3.0 & Dec 02 recovery stages.
+- **V3.0 (`2026-12-01`) Physical Device Baseline (`FU-301`..`FU-312`):** [14_MASTER_ISSUE_TRACKER.md](file:///C:/Users/aamir/FocusUp/docs/v30-audit/14_MASTER_ISSUE_TRACKER.md) & [V30_FULL_DEVICE_TESTING_AND_FIX_REPORT.md](file:///C:/Users/aamir/FocusUp/docs/V30_FULL_DEVICE_TESTING_AND_FIX_REPORT.md) — pre-v9 / pre-Dec02 Infinix hardware run (`20x` launches, `0.31%` jank, `YouTube 21.47.483`).
+- **Pre-Recovery Backup Archive:** Untracked `MindWillow-Latest-Broken-Baseline.zip` (`1,146,216` B, `SHA256=cc9418080999611b4d79ede4e80babda6058c9777aedff28559e6c05e8519038`) preserved at repo root.
+- **Per-Stage Performance Comparison (`777a9a6` vs `55b2955` vs `ec51501`):** [PERFORMANCE_REPORT.md](file:///C:/Users/aamir/FocusUp/docs/PERFORMANCE_REPORT.md) (`Cold Start 2,780 ms -> 1,014 ms`, `Hot Start 139 ms -> 91 ms` pre-Batch 1–3; re-benchmarking `80c15b7` pending).
+
+---
+
+## 6. Exact Windows Execution Commands for Next Gate
+
+```powershell
+# A. Push local recovery commits (only when authorized)
+git push origin main
+
+# B. Pair & connect Infinix NOTE 50X 5G over Wireless ADB
+adb pair <PAIR_IP>:<PAIR_PORT> <6_DIGIT_CODE>
+adb start-server
+adb devices -l
+
+# C. (Optional) refresh BuildConfig.BUILD_COMMIT to match HEAD, then install WITHOUT clearing data
+.\gradlew.bat :app:assembleAdfreeDebug --no-daemon --console=plain
+adb install -r app\build\outputs\apk\adfree\debug\app-adfree-debug.apk
+
+# D. Verify Accessibility binding & run automated 30-launch stress + recording
+adb shell settings get secure enabled_accessibility_services
+adb shell dumpsys accessibility | findstr /i "FocusUp FocusAccessibility bound"
+powershell -ExecutionPolicy Bypass -File .\scripts\device-gate.ps1 -TargetPackage com.JindoBlu.FourPlayers
+
+# E. Capture StrictMode & FocusShield evidence
+adb logcat -d -s FocusShield:* StrictMode:* AndroidRuntime:E > device-evidence.txt
+```
