@@ -29,7 +29,7 @@
 
 - **Bundled Native Libraries (`.so`):** Exclusively `libandroidx.graphics.path.so` (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`) across all artifacts.
 - **Preserved Historical Pre-Recovery Snapshot (`2026-12-01`):** `MindWillow-Latest-Broken-Baseline.zip` (`1,146,216` B, `SHA256=cc9418080999611b4d79ede4e80babda6058c9777aedff28559e6c05e8519038`).
-- **Source Launch-Candidate Archive:** `MindWillow-Complete-Launch-Candidate-Source.zip` (hash & size verified separately in [FINAL_PRE_LAUNCH_VERDICT.md](FINAL_PRE_LAUNCH_VERDICT.md)).
+- **Source Launch-Candidate Archive:** `MindWillow-Complete-Launch-Candidate-Source.zip` (`< 20 MB`, excluding `.git`, `.gradle`, `.kotlin`, `**/build/`, `local.properties`, `backend/wrangler.toml`, APKs/AABs, and `artifacts/` historical binary dumps; CRC `testzip()` clean).
 
 ---
 
