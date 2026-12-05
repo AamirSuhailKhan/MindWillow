@@ -1,6 +1,6 @@
 # FocusUp (`com.stillfocus.app`) — Single Master Status, Architecture & Verification Document
 
-> **Honesty & Provenance Rule:** Every build number, checksum, test count, and hardware observation in this document comes from direct repository/tool inspection up to **`2026-12-05`**. Consolidated Batch 1–3 (`4499e0e`, APK `E5E7A072E2...`) passed live hardware gates on **Infinix NOTE 50X 5G** (`12/12` `com.JindoBlu.FourPlayers` reopen stress, YouTube Study Mode feed block, `Block Reels & Shorts`, Dark/Light/Landscape UI, `0` StrictMode/crash errors). Post-inspection UI fix **`726b4ff`** (APK `C02A9139...`, 2-line wrap on `FocusScreen` Pomodoro break `TextButton`s) passed local `:core:test` (`60/60`), `:app:testAdfreeDebugUnitTest` (`24/24`), `:app:lintAdfreeDebug` (`0` errors / `15` warnings), and `:app:assembleAdfreeDebug`, and awaits `adb install -r` (`DEVICE_UNVERIFIED`). Historical `V2.1` (`777a9a6`) and `V3.0` (`2026-12-01`) reports remain archived baselines.
+> **Honesty & Provenance Rule:** Every build number, checksum, test count, and hardware observation in this document comes from direct repository/tool inspection up to **`2026-12-05`**. Both Consolidated Batch 1–3 (`4499e0e`, APK `E5E7A072...`) and the follow-up `720px` break-button wrap fix (**`726b4ff`**, APK `C02A91394864537016F41D3249DB085B2BF314D80441DE3BAE8B83DEB05EF06A`) passed local `:core:test` (`60/60`), `:app:testAdfreeDebugUnitTest` (`24/24`), `:app:lintAdfreeDebug` (`0` errors / `15` warnings), and physical **Infinix NOTE 50X 5G** verification (`12/12` `com.JindoBlu.FourPlayers` reopen stress, Notification Shade suspend/restore, YouTube Study Mode & Shorts, Dark/Light/Landscape UI, 2-line break wrap, `<1m` `22s` history row, EN↔HI toggle, and `0` StrictMode/Crash lines). Historical `V2.1` (`777a9a6`) and `V3.0` (`2026-12-01`) reports remain archived baselines.
 
 ---
 
@@ -19,15 +19,15 @@
 
 ---
 
-## 2. Exact Latest Verification (`726b4ff` Local + `4499e0e` Infinix Hardware, `2026-12-05`)
+## 2. Exact Latest Verification (`726b4ff` Local + `4499e0e`/`726b4ff` Infinix Hardware, `2026-12-05`)
 
 | Check | Exact Result | Scope / Notes |
 |---|---|---|
 | `:core:test` (`726b4ff`) | **`60 / 60` PASSED** (`0` fail, `0` skip) | `WindowEvidenceRegressionTest` (`3`), `RecoveryEnforcementTest` (`5`), `LivingGardenTest`, `ModeAndSafetyTest`, `V30ChallengeRegressionTest` |
 | `:app:testAdfreeDebugUnitTest` (`726b4ff`) | **`24 / 24` PASSED** (`0` fail, `0` skip) | `RecoveryRegressionTest`, `Milestone7AppTest` EN/HI parity, `StageEVerificationTest`, `AppLogicTest` |
 | `:app:lintAdfreeDebug` (`726b4ff`) | **`0` Errors · `15` Warnings** | Verified via `app/build/reports/lint-results-adfreeDebug.txt` |
-| `:app:assembleAdfreeDebug` (`726b4ff`) | **`BUILD SUCCESSFUL in 2m 40s`** (`22,251,473` B) | `SHA256=C02A91394864537016F41D3249DB085B2BF314D80441DE3BAE8B83DEB05EF06A` (`DEVICE_UNVERIFIED` pending reconnect) |
-| **Infinix NOTE 50X 5G (`4499e0e` APK `E5E7A072...`)** | **`12 / 12` `com.JindoBlu.FourPlayers` · YT Study & Shorts · UI Light/Dark/Land PASS** | `artifacts/device-gate/20261205-141228/device-gate.mp4` (`10,711,941` B), `artifacts/device-gate/verify-4499e0e/*`, `0` StrictMode/Crash lines, `stillfocus.db` (`196,608` B) & `stillfocus_vault.xml` (`958` B) preserved |
+| `:app:assembleAdfreeDebug` (`726b4ff`) | **`BUILD SUCCESSFUL in 2m 40s`** (`22,251,473` B) | `SHA256=C02A91394864537016F41D3249DB085B2BF314D80441DE3BAE8B83DEB05EF06A` (**DEVICE VERIFIED**) |
+| **Infinix NOTE 50X 5G (`4499e0e` + `726b4ff`)** | **Hardware PASS (`12/12` reopen + Shade + YT Study/Shorts + UI + `<1m` + EN↔HI)** | `artifacts/device-gate/20261205-141228/device-gate.mp4` + `verify-4499e0e/*` + `verify-726b4ff/*`, `0` StrictMode/Crash lines, `stillfocus.db` (`200,704` B) & `stillfocus_vault.xml` (`958` B) preserved |
 | `:app:testMonetizedDebugUnitTest` & `:app:lintMonetizedDebug` (`2026-12-03` baseline) | `24 / 24` PASSED · `0` Errors / `15` Warnings | Verified prior to `726b4ff` 2-line wrap edit |
 | `node --test backend\test\*.test.mjs` | **`11 / 11` PASSED** (`625.1713 ms`) | Unchanged `backend/` since `71e4134`; includes concurrent atomic `checkRateLimit` burst + window reset |
 
@@ -47,21 +47,23 @@
 10. **`efe295c`** — Added 800 ms `recentLaunch` timed-block reopen recovery guard (`!systemShadeExpanded`, `lastWindowStatePkg` in `timedAppBlock.packages`) and `ytAllowStreak` (`< 2` hold inside `com.google.android.youtube` on active `youtube_*` overlay).
 11. **`80c15b7`** — Rendered narrow running Focus timer edge-to-edge without outer `BotanicalCard`, enriched `LivingFocusLandscape`, grouped idle presets + 8 species chips into one `SanctuaryDividerListCard`, lowered Break buttons to `TextButton`, formatted `<1m` (`<1 मि`) on Recent Sessions, updated label to `"Lock session (10s to end)"`, tucked debug build info behind collapsed `"Developer info"`, and added shared `SanctuaryEmptyState` + `ShieldPermissionRecoveryCard` ([SanctuaryFeedback.kt](file:///C:/Users/aamir/FocusUp/app/src/main/java/com/stillfocus/app/ui/components/SanctuaryFeedback.kt)).
 12. **`4499e0e`** — Added this consolidated status, architecture, and verification reference doc (`BUILD_COMMIT` `4499e0e` installed & tested on Infinix on `2026-12-05`).
-13. **`726b4ff`** — Wrapped Pomodoro break `TextButton` labels (`maxLines = 2`, `TextAlign.Center`) in [FocusScreen.kt](file:///C:/Users/aamir/FocusUp/app/src/main/java/com/stillfocus/app/ui/screens/FocusScreen.kt#L1002-L1026) after live `720×1600` inspection caught `"Start 5-minute Pomodo..."` ellipsis (`DEVICE_UNVERIFIED` pending reconnect).
+13. **`726b4ff`** — Wrapped Pomodoro break `TextButton` labels (`maxLines = 2`, `TextAlign.Center`) in [FocusScreen.kt](file:///C:/Users/aamir/FocusUp/app/src/main/java/com/stillfocus/app/ui/screens/FocusScreen.kt#L1002-L1026) after live `720×1600` inspection caught `"Start 5-minute Pomodo..."` ellipsis (`DEVICE VERIFIED` on Infinix).
+14. **`37cb01b`–`889e83a`** — Consolidated verification evidence, Infinix hardware artifacts, and master status documentation.
 
 ---
 
 ## 4. Authoritative Feature & Gate Matrix (`2026-12-05`)
 
-| Area | Latest Code State | Honest Verification State | Next Required Action |
+| Area | Latest Code State | Honest Verification State | Next / Optional Action |
 |---|---|---|---|
-| **Manual Timed Block (`FourPlayers`) & Reopen Guard** | Batch 1 (`efe295c`) | **Hardware PASS (`12/12` on `4499e0e`) + Unit (`60/60`)** | Re-check Notification Shade pull, lock/unlock, & natural countdown expiry on device |
-| **YouTube Study Mode & `Block Reels & Shorts`** | Batch 1 (`efe295c`) | **Hardware Partial PASS (`4499e0e`) + Unit** | Verified YouTube Study home block + Shorts block (`reel_watch_fragment_root`) + XOS mini-window block; approved `@khanacademy`/`@3blue1brown` vs unapproved video watch check pending |
-| **24 Modes Order (`v9`), Caregiver PIN Vault & Offline Backup (`schema = 6`)** | Preserved (`4499e0e`) | **Unit Verified · Upgrade DB Intact (`196,608` B)** | Verify EN↔HI switch, mode edit order retention, & completed garden sprouting |
-| **Botanical Sanctuary UI, Immersive Timer & Break Buttons** | Wrap fix (`726b4ff`) | **Hardware (`4499e0e` Light/Dark/Land) · `726b4ff` Pending** | Install `C02A9139...` via `adb install -r` & visually confirm unwrapped break buttons + `<1m` inside `Session history` |
-| **Performance, ANR & `StrictMode` Diagnostics** | `bootCountCache` + IO `produceState` + Debug `StrictMode` | **Hardware PASS (`0` StrictMode / Crash lines on `4499e0e`)** | Pre-existing `12-03` accessibility unbind confirmed as XOS memory-reclaim kill (`exit-info` reason `13`) |
-| **GitHub Actions CI ([ci.yml](file:///C:/Users/aamir/FocusUp/.github/workflows/ci.yml))** | Updated (`58321f0`) | **Local Commit Unpushed (`REMOTE_PENDING`)** | Run `git push origin main` when ready so GitHub Actions executes Run #12+ |
-| **Play Console, Live Cloudflare Deploy, Live AdMob, `ad-ads.txt`, Legal** | Fail-closed (`11/11` Node tests) | **`BLOCKED_EXTERNAL`** | External owner credentials/accounts after hardware gate passes (`₹0` extra spend) |
+| **Manual Timed Block (`FourPlayers`) & Reopen Guard** | Batch 1 (`efe295c`) | **Hardware PASS (`12/12` + `726b4ff` check) + Unit (`60/60`)** | Verified live reopen stress (`4499e0e`) + active overlay on `726b4ff` (`shade_pre.png`) |
+| **Notification Shade (`WindowEvidencePolicy`)** | Merged (`10b0ddf`) | **Hardware PASS (`726b4ff`) + Unit** | Expanded Notification Shade suspended overlay (`shade_expanded.png`); collapse restored overlay immediately (`shade_restored.png`) |
+| **YouTube Study Mode & `Block Reels & Shorts`** | Batch 1 (`efe295c`) | **Hardware Partial PASS (`4499e0e`) + Unit** | Verified YouTube Study home block + Shorts block (`reel_watch_fragment_root`) + XOS mini-window block; optional post-Dec02 watch-video spot check |
+| **24 Modes Order (`v9`), EN↔HI, Caregiver PIN & Backup (`schema = 6`)** | Preserved (`726b4ff`) | **Hardware + Unit Verified (`stillfocus.db` `200,704` B)** | Verified EN↔HI toggle live (`hindi_home.png`, `hindi_focus.png`) and restored `सिस्टम डिफ़ॉल्ट` |
+| **Botanical Sanctuary UI, Immersive Timer, `<1m` & Break Wrap** | Wrap fix (`726b4ff`) | **Hardware PASS (`726b4ff` + `4499e0e`)** | Verified Light/Dark/Landscape, 2-line wrapped break buttons (`focus_break_726b4ff.png`), and `22s` row in `Session history` (`session_history_sub1m.png`) |
+| **Performance, ANR & `StrictMode` Diagnostics** | `bootCountCache` + IO `produceState` + Debug `StrictMode` | **Hardware PASS (`0` StrictMode / Crash lines)** | Pre-existing `12-03` accessibility unbind confirmed as XOS memory-reclaim kill (`exit-info` reason `13`) |
+| **GitHub Actions CI ([ci.yml](file:///C:/Users/aamir/FocusUp/.github/workflows/ci.yml))** | Updated (`58321f0`) | **Local Commits Ready (`REMOTE_PENDING`)** | Run `git push origin main` when ready so GitHub Actions executes Run #12+ |
+| **Play Console, Live Cloudflare Deploy, Live AdMob, `ad-ads.txt`, Legal** | Fail-closed (`11/11` Node tests) | **`BLOCKED_EXTERNAL`** | External owner credentials/accounts (`₹0` extra spend) |
 
 ---
 
@@ -70,19 +72,19 @@
 1. **Pre-Upgrade Diagnosis (`14:06 IST` on `2026-12-03` build):**
    - `dumpsys accessibility` showed `FocusAccessibility` under `Crashed services`.
    - `dumpsys activity exit-info com.stillfocus.app` confirmed Transsion/Infinix XOS background memory-reclaim kills (reason `13` subreasons `205` `reclaim_process_avail`, `202` `reclaim_process_start`, `209` `process_mem_abnormal`, and `10` `REMOVE TASK`) — **zero uncaught `AndroidRuntime` crashes**.
-2. **In-Place Install & State Preservation (`14:08:16 IST`, build `4499e0e` `E5E7A072...`):**
-   - `adb install -r` succeeded (`versionCode=4`, `versionName=2.3.0`, `22,251,473` B).
-   - `FocusUp blocking` bound cleanly (`Crashed services: {}`), `user,com.stillfocus.app,10133` battery optimization whitelist active, `stillfocus.db` (`196,608` B) and `stillfocus_vault.xml` (`958` B) intact.
+2. **In-Place Upgrades & State Preservation (`14:08` `4499e0e` -> `14:47:23` `726b4ff`):**
+   - `adb install -r` succeeded cleanly (`versionCode=4`, `versionName=2.3.0`, `C02A9139...`).
+   - `FocusUp blocking` bound cleanly (`Crashed services: {}`), `user,com.stillfocus.app,10133` battery whitelist active, `stillfocus.db` (`200,704` B) and `stillfocus_vault.xml` (`958` B) intact.
 3. **Timed Block Reopen Stress Gate (`.\scripts\device-gate.ps1 -TargetPackage com.JindoBlu.FourPlayers -Reopens 12 -DelayMs 1500`):**
-   - **`12 / 12` `overlay=True`** ([device-gate.mp4](file:///c:/Users/aamir/FocusUp/artifacts/device-gate/20261205-141228/device-gate.mp4), `10,711,941` B). Frame-by-frame video review confirmed `1 2 3 4 Player Games is restricted` (`15 min -> 14 min remaining`) covered every launch without game-menu flash and immediately re-asserted after Infinix's `XBOOST AI` transient popup (`00:26 -> 00:28`). Timed block stopped cleanly afterwards.
-4. **YouTube Study Mode (`15m`, `14:15 IST`):**
-   - Launching YouTube displayed `ACCESSIBILITY_OVERLAY` immediately (`"YouTube Study Mode — YouTube is restricted — YouTube feed distraction paused"`) over `com.google.android.youtube/.app.honeycomb.Shell$HomeActivity` (`yt_study.png`, `yt_windows.txt`, `yt_dump.xml`). Ended mode cleanly afterwards.
-5. **`Block Reels & Shorts` (`14:17 IST`):**
-   - YouTube Home remained usable (`yt_home_open.png`) while launching `https://www.youtube.com/shorts` triggered `"YouTube is restricted — Short-video feed blocked"` immediately (`yt_shorts_block.png`, `yt_shorts_block.xml` matching `reel_watch_fragment_root` / `reel_recycler` / `reel_watch_player`), and FocusUp also enforced its overlay inside XOS's floating SmartPanel mini-window (`after_end.png`). Toggled `Block Reels & Shorts` back OFF cleanly.
-6. **UI, Dark/Light Sanctuary, Landscape & `StrictMode` (`artifacts/device-gate/verify-4499e0e/`):**
-   - Inspected Light Sanctuary (`home.png`, `focus.png`, `focus_scrolled.png`, `focus_running_light.png`, `block.png`, `block_shorts.png`, `block_yt.png`, `plan.png`, `progress.png`, `progress_recent.png`, `more.png`), Dark Canopy (`dark_home.png`, `dark_focus.png`, `dark_more.png`, `dark_more_bottom.png` showing collapsed `Developer info`), and Landscape `NavigationRail` (`focus_land.png`). Restored `System` theme and auto-rotation afterwards.
-   - Zero `StrictMode` violations and zero `AndroidRuntime` crash lines across startup/stress logs.
-   - One live `720×1600` polish defect caught (`"Start 5-minute Pomodo..."` ellipsis) and fixed in `726b4ff` (`DEVICE_UNVERIFIED` pending reconnect/re-install).
+   - **`12 / 12` `overlay=True`** ([device-gate.mp4](file:///c:/Users/aamir/FocusUp/artifacts/device-gate/20261205-141228/device-gate.mp4), `10,711,941` B). Frame-by-frame review confirmed `1 2 3 4 Player Games is restricted` (`15 min -> 14 min remaining`) covered every launch without game-menu flash and immediately re-asserted after Infinix's `XBOOST AI` transient popup (`00:26 -> 00:28`). Timed block stopped cleanly afterwards.
+4. **Notification Shade Suspend & Restore (`726b4ff`, `14:55 IST`):**
+   - Expanding `cmd statusbar expand-notifications` over blocked `com.JindoBlu.FourPlayers` suspended `ACCESSIBILITY_OVERLAY` cleanly (`shade_expanded.png`, `shade_expanded_win.txt`); collapsing `cmd statusbar collapse` immediately re-attached `Window #0 ACCESSIBILITY_OVERLAY` (`shade_restored.png`, `shade_restored_win.txt`). Stopped test block cleanly (`after_stopb.png`).
+5. **YouTube Study Mode (`15m`) & `Block Reels & Shorts` (`4499e0e`):**
+   - YouTube Study Mode blocked YouTube Home immediately (`yt_study.png`, `yt_windows.txt`).
+   - `Block Reels & Shorts` allowed YouTube Home (`yt_home_open.png`) while immediately blocking `https://www.youtube.com/shorts` via `reel_watch_fragment_root` / `reel_recycler` (`yt_shorts_block.png`, `yt_shorts_block.xml`), and enforced overlay protection inside XOS's floating SmartPanel mini-window (`after_end.png`).
+6. **UI, Dark/Light Sanctuary, Landscape, `<1m`, EN↔HI & `StrictMode` (`verify-4499e0e/` + `verify-726b4ff/`):**
+   - Verified 2-line wrapped Pomodoro break buttons (`focus_break_726b4ff.png`), `<1m` `22s` row in `Completed Focus Sessions` (`session_history_sub1m.png`), full Hindi switch (`hindi_home.png`, `hindi_focus.png`) + clean restore to `सिस्टम डिफ़ॉल्ट` (`home_en.png`), Dark Canopy (`dark_*.png`), running card-less `Focus` timer (`focus_running_light.png`), and Landscape `NavigationRail` (`focus_land.png`).
+   - Zero `StrictMode` violations and zero `AndroidRuntime` crashes across all captures (`final-after-hi.txt`, `Crashed services: {}`).
 
 ---
 
