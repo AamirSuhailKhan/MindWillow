@@ -731,7 +731,15 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
     }
 
     @Synchronized
-    private fun emitSnapshot() {
+    fun ensureLoadedLocked(): StoreSnapshot {
+        if (_snapshot.value.revision == 0) {
+            emitSnapshot(syncSurfaces = false)
+        }
+        return _snapshot.value
+    }
+
+    @Synchronized
+    private fun emitSnapshot(syncSurfaces: Boolean = true) {
         reconcileExpiredQuietLocked()
         val currentActive = readOpenSessionRaw()
         val currentActiveMode = readActiveModeStateRaw()
@@ -792,7 +800,9 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
             revision = _snapshot.value.revision + 1
         )
         _snapshot.value = snap
-        syncExternalSurfacesAsync(snap)
+        if (syncSurfaces) {
+            syncExternalSurfacesAsync(snap)
+        }
     }
 
     private fun syncExternalSurfacesAsync(snap: StoreSnapshot) {
@@ -1486,7 +1496,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
     }
 
     @Synchronized
-    fun reconcileBackgroundLifecycleLocked(ctx: Context) {
+    fun reconcileBackgroundLifecycleLocked(ctx: Context, syncSurfaces: Boolean = false) {
         reconcileExpiredQuietLocked()
         val curMode = readActiveModeStateRaw()
         val openSession = readOpenSessionRaw()
@@ -1502,7 +1512,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
             if (rem > 0L) FocusScheduler.scheduleCompletion(ctx, rem)
         }
         FocusScheduler.scheduleBedtimeReminder(ctx, prefs.getBoolean("gentle_bedtime_reminder", false))
-        emitSnapshot()
+        emitSnapshot(syncSurfaces = syncSurfaces)
     }
 
     @Synchronized

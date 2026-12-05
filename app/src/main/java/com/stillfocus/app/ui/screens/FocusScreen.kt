@@ -40,11 +40,13 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.stillfocus.app.AppRuntimeState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -147,6 +149,9 @@ fun FocusScreen(
     val isRunningSession = snap.isSessionActive()
     val isBreakSession = (session?.kind == "break" || activeModeState?.modeId == com.stillfocus.core.STANDALONE_BREAK_ID) && activeModeObj == null
     val isPaused = snap.isPaused()
+    val shieldBound by AppRuntimeState.isAccessibilityBoundFlow.collectAsState()
+    val shieldInterrupted by AppRuntimeState.isAccessibilityInterruptedFlow.collectAsState()
+    val shieldHealthy = permitted && shieldBound && !shieldInterrupted
 
     var confirmStop by remember { mutableStateOf(false) }
     var strictIssuedAt by remember { mutableLongStateOf(0L) }
@@ -189,10 +194,20 @@ fun FocusScreen(
                 onRefund = onRefundRecovery
             )
         }
-        if (!permitted && !isRunningSession) {
+        if (!shieldHealthy) {
+            val cardTitle = if (!permitted) {
+                stringResource(R.string.focus_shield_off_title)
+            } else {
+                stringResource(R.string.shield_interrupted_title)
+            }
+            val cardBody = if (!permitted) {
+                stringResource(R.string.focus_shield_off_desc)
+            } else {
+                stringResource(R.string.shield_interrupted_desc)
+            }
             ShieldPermissionRecoveryCard(
-                title = stringResource(R.string.focus_shield_off_title),
-                body = stringResource(R.string.focus_shield_off_desc),
+                title = cardTitle,
+                body = cardBody,
                 actionLabel = stringResource(R.string.focus_shield_open_btn),
                 onAction = onSetupBlocking
             )
@@ -486,28 +501,6 @@ fun FocusScreen(
                         },
                         onOpenMore = onOpenMore
                     )
-                }
-            }
-        }
-
-        if (!permitted) {
-            BotanicalCard(containerColor = extras.honeyTint) {
-                Text(
-                    text = stringResource(R.string.focus_setup_blocking_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = extras.honeyInk
-                )
-                Text(
-                    text = stringResource(R.string.focus_setup_blocking_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = extras.honeyInk.copy(alpha = 0.85f)
-                )
-                OutlinedButton(
-                    onClick = onSetupBlocking,
-                    shape = RoundedCornerShape(24.dp),
-                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
-                ) {
-                    Text(stringResource(R.string.focus_setup_blocking_cta))
                 }
             }
         }

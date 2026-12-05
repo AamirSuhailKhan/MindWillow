@@ -11,19 +11,31 @@ import android.os.Bundle
 import android.os.PowerManager
 import androidx.core.content.ContextCompat
 import com.stillfocus.core.ShieldHealthSnapshot
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 object AppRuntimeState {
     @Volatile
     var isMainActivityForeground: Boolean = false
 
-    @Volatile
-    var isAccessibilityBound: Boolean = false
+    private val _isAccessibilityBound = MutableStateFlow(false)
+    val isAccessibilityBoundFlow: StateFlow<Boolean> = _isAccessibilityBound.asStateFlow()
+    var isAccessibilityBound: Boolean
+        get() = _isAccessibilityBound.value
+        set(value) { _isAccessibilityBound.value = value }
 
-    @Volatile
-    var isAccessibilityInterrupted: Boolean = false
+    private val _isAccessibilityInterrupted = MutableStateFlow(false)
+    val isAccessibilityInterruptedFlow: StateFlow<Boolean> = _isAccessibilityInterrupted.asStateFlow()
+    var isAccessibilityInterrupted: Boolean
+        get() = _isAccessibilityInterrupted.value
+        set(value) { _isAccessibilityInterrupted.value = value }
 
-    @Volatile
-    var isShieldTemporarilyPaused: Boolean = false
+    private val _isShieldTemporarilyPaused = MutableStateFlow(false)
+    val isShieldTemporarilyPausedFlow: StateFlow<Boolean> = _isShieldTemporarilyPaused.asStateFlow()
+    var isShieldTemporarilyPaused: Boolean
+        get() = _isShieldTemporarilyPaused.value
+        set(value) { _isShieldTemporarilyPaused.value = value }
 
     @Volatile
     var floatingPillHiddenSessionId: Long? = null

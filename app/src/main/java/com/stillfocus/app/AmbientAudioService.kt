@@ -92,8 +92,8 @@ class AmbientAudioService : Service() {
                 pausedByFocusLoss = false
                 engine.setDucked(false)
                 if (!pausedByUser && desiredMode != SoundMode.OFF) {
-                    engine.setMode(desiredMode)
-                    AmbientAudioBus.publish(desiredMode, true)
+                    val started = engine.setMode(desiredMode)
+                    AmbientAudioBus.publish(desiredMode, started)
                     updateForegroundNotification()
                 }
             }
@@ -134,11 +134,22 @@ class AmbientAudioService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_RESUME -> {
-                if (desiredMode != SoundMode.OFF && requestAudioFocus()) {
+                startForegroundWithType(buildNotification(playing = false))
+                if (desiredMode == SoundMode.OFF) {
+                    stopPlaybackAndSelf()
+                } else if (requestAudioFocus()) {
                     pausedByUser = false
                     pausedByFocusLoss = false
-                    engine.setMode(desiredMode)
-                    AmbientAudioBus.publish(desiredMode, true)
+                    val started = engine.setMode(desiredMode)
+                    if (started) {
+                        AmbientAudioBus.publish(desiredMode, true)
+                        updateForegroundNotification()
+                    } else {
+                        stopPlaybackAndSelf()
+                    }
+                } else {
+                    pausedByFocusLoss = true
+                    AmbientAudioBus.publish(desiredMode, false)
                     updateForegroundNotification()
                 }
                 return START_NOT_STICKY
@@ -155,9 +166,13 @@ class AmbientAudioService : Service() {
                 pausedByFocusLoss = false
                 startForegroundWithType(buildNotification(playing = false))
                 if (requestAudioFocus()) {
-                    engine.setMode(nextMode)
-                    AmbientAudioBus.publish(nextMode, true)
-                    updateForegroundNotification()
+                    val started = engine.setMode(nextMode)
+                    if (started) {
+                        AmbientAudioBus.publish(nextMode, true)
+                        updateForegroundNotification()
+                    } else {
+                        stopPlaybackAndSelf()
+                    }
                 } else {
                     pausedByFocusLoss = true
                     AmbientAudioBus.publish(nextMode, false)

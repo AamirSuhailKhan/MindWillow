@@ -19,8 +19,9 @@ class BootReceiver : BroadcastReceiver() {
             try {
                 val appCtx = context.applicationContext
                 val store = Store.get(appCtx)
-                store.reconcileBackgroundLifecycleLocked(appCtx)
+                store.reconcileBackgroundLifecycleLocked(appCtx, syncSurfaces = false)
                 FocusWidgetProvider.updateAll(appCtx)
+                FocusScheduler.syncOngoingSessionNotification(appCtx, store.snapshot.value)
             } finally {
                 pending.finish()
             }

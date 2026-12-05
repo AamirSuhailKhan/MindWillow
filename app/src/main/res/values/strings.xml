@@ -467,6 +467,7 @@
     <string name="parent_bedtime_config_btn">Configure Bedtime lock schedule</string>
     <string name="parent_health_fmt">Permission Health: Accessibility=%1$s · Usage=%2$s</string>
     <string name="parent_health_ok">OK</string>
+    <string name="parent_health_interrupted">Interrupted</string>
     <string name="parent_health_off">OFF</string>
     <string name="parent_checklist_title">Safety Checklist &amp; Honest Boundaries</string>
     <string name="parent_checklist_body">• FocusUp uses Accessibility + Usage Access rather than Device Owner MDM; a child who opens System Settings could disable it.\n• Android Emergency Dialer and Settings remain accessible for safety.\n• For OS-level account enforcement, pair FocusUp with Google Family Link.</string>

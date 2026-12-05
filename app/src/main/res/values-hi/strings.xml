@@ -467,6 +467,7 @@
     <string name="parent_bedtime_config_btn">सोने का समय शेड्यूल सेट करें</string>
     <string name="parent_health_fmt">अनुमति स्वास्थ्य: एक्सेसिबिलिटी=%1$s · उपयोग=%2$s</string>
     <string name="parent_health_ok">सक्रिय</string>
+    <string name="parent_health_interrupted">बाधित</string>
     <string name="parent_health_off">बंद</string>
     <string name="parent_checklist_title">सुरक्षा जांच सूची व स्पष्ट सीमाएँ</string>
     <string name="parent_checklist_body">• FocusUp Device Owner MDM के बजाय Accessibility + Usage Access उपयोग करता है; System Settings खोलने वाला बच्चा इसे बंद कर सकता है।\n• सुरक्षा हेतु Android आपातकालीन डायलर व Settings उपलब्ध रहते हैं।\n• OS-स्तरीय खाता नियंत्रण के लिए Google Family Link के साथ उपयोग करें।</string>

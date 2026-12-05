@@ -19,7 +19,7 @@ class FocusQuickTileService : TileService() {
     override fun onStartListening() {
         super.onStartListening()
         worker.execute {
-            runCatching { Store.get(applicationContext).activeModeState() }
+            runCatching { Store.get(applicationContext).ensureLoadedLocked() }
             mainHandler.post { syncTileState() }
         }
     }
@@ -28,8 +28,7 @@ class FocusQuickTileService : TileService() {
         super.onClick()
         val store = Store.get(applicationContext)
         worker.execute {
-            store.activeModeState()
-            val snap = store.snapshot.value
+            val snap = store.ensureLoadedLocked()
             val activeDesc = store.currentActiveSessionDescriptor()
             if (snap.parentConfig.kidsModeActive || activeDesc?.kidsLocked == true || activeDesc?.strict == true) {
                 mainHandler.post { openMainApp() }

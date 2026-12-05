@@ -50,6 +50,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -133,15 +134,19 @@ fun BlockScreen(
     var appFilter by remember { mutableIntStateOf(0) } // 0 = All, 1 = Selected, 2 = Limits/Pause
     val allowlistMode = snap.legacyAllowlistMode
 
+    val shieldBound by AppRuntimeState.isAccessibilityBoundFlow.collectAsState()
+    val shieldInterrupted by AppRuntimeState.isAccessibilityInterruptedFlow.collectAsState()
+    val shieldTemporarilyPaused by AppRuntimeState.isShieldTemporarilyPausedFlow.collectAsState()
+
     val health by produceState(
         initialValue = AppRuntimeState.optimisticShieldHealth(permitted, usageAllowed),
         permitted,
         usageAllowed,
         resumeTick,
         shieldPauseTrigger,
-        AppRuntimeState.isAccessibilityBound,
-        AppRuntimeState.isAccessibilityInterrupted,
-        AppRuntimeState.isShieldTemporarilyPaused
+        shieldBound,
+        shieldInterrupted,
+        shieldTemporarilyPaused
     ) {
         value = withContext(Dispatchers.IO) { AppRuntimeState.computeShieldHealth(context) }
     }

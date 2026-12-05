@@ -14,14 +14,15 @@ class FocusAlarmReceiver : BroadcastReceiver() {
                 val appCtx = context.applicationContext
                 val store = Store.get(appCtx)
                 if (action == ACTION_BEDTIME_REMINDER) {
-                    val snap = store.snapshot.value
+                    val snap = store.ensureLoadedLocked()
                     if (snap.gentleBedtimeReminder && !snap.isSessionActive() && !snap.parentConfig.kidsModeActive) {
                         FocusScheduler.postBedtimeReminderNotification(appCtx)
                     }
                     FocusScheduler.scheduleBedtimeReminder(appCtx, snap.gentleBedtimeReminder)
                 } else {
-                    store.reconcileBackgroundLifecycleLocked(appCtx)
+                    store.reconcileBackgroundLifecycleLocked(appCtx, syncSurfaces = false)
                     FocusWidgetProvider.updateAll(appCtx)
+                    FocusScheduler.syncOngoingSessionNotification(appCtx, store.snapshot.value)
                 }
             } finally {
                 pending.finish()

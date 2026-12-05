@@ -59,7 +59,7 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -86,6 +86,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import com.stillfocus.app.AppIconCache
+import com.stillfocus.app.AppRuntimeState
 import com.stillfocus.app.AppUsageInfo
 import com.stillfocus.app.InstalledAppInfo
 import com.stillfocus.app.ParentAuthController
@@ -666,10 +667,18 @@ fun ParentAreaContent(
                 }
                 val okLabel = stringResource(R.string.parent_health_ok)
                 val offLabel = stringResource(R.string.parent_health_off)
+                val interruptedLabel = stringResource(R.string.parent_health_interrupted)
+                val shieldBound by AppRuntimeState.isAccessibilityBoundFlow.collectAsState()
+                val shieldInterrupted by AppRuntimeState.isAccessibilityInterruptedFlow.collectAsState()
+                val accessLabel = when {
+                    !permitted -> offLabel
+                    !shieldBound || shieldInterrupted -> interruptedLabel
+                    else -> okLabel
+                }
                 Text(
                     text = stringResource(
                         R.string.parent_health_fmt,
-                        if (permitted) okLabel else offLabel,
+                        accessLabel,
                         if (usageAllowed) okLabel else offLabel
                     ),
                     style = MaterialTheme.typography.bodySmall,

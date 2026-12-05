@@ -158,4 +158,22 @@ class RecoveryRegressionTest {
         assertEquals(7_000L, agg[ig]?.ms)
         assertEquals(2, agg[ig]?.launches)
     }
+
+    @Test
+    fun coldStartReceiversTileAndAudioServiceFollowSafeContracts() {
+        AppRuntimeState.isAccessibilityBound = true
+        AppRuntimeState.isAccessibilityInterrupted = true
+        assertTrue(AppRuntimeState.isAccessibilityBoundFlow.value)
+        assertTrue(AppRuntimeState.isAccessibilityInterruptedFlow.value)
+        AppRuntimeState.isAccessibilityBound = false
+        AppRuntimeState.isAccessibilityInterrupted = false
+
+        val alarmKt = resolveAppFile("src/main/java/com/stillfocus/app/FocusAlarmReceiver.kt").readText(Charsets.UTF_8)
+        assertTrue(alarmKt.contains("store.ensureLoadedLocked()"))
+        val tileKt = resolveAppFile("src/main/java/com/stillfocus/app/FocusQuickTileService.kt").readText(Charsets.UTF_8)
+        assertTrue(tileKt.contains("ensureLoadedLocked()"))
+        val audioSvcKt = resolveAppFile("src/main/java/com/stillfocus/app/AmbientAudioService.kt").readText(Charsets.UTF_8)
+        val resumeBlock = audioSvcKt.substringAfter("ACTION_RESUME ->").substringBefore("else ->")
+        assertTrue(resumeBlock.contains("startForegroundWithType"))
+    }
 }

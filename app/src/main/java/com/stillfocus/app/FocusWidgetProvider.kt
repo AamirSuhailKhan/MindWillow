@@ -23,7 +23,7 @@ class FocusWidgetProvider : AppWidgetProvider() {
         Thread {
             try {
                 val appCtx = context.applicationContext
-                Store.get(appCtx).reconcileBackgroundLifecycleLocked(appCtx)
+                Store.get(appCtx).reconcileBackgroundLifecycleLocked(appCtx, syncSurfaces = false)
                 updateAll(appCtx)
             } finally {
                 pending.finish()
@@ -86,7 +86,6 @@ class FocusWidgetProvider : AppWidgetProvider() {
 
             val nowWall = System.currentTimeMillis()
             val nowElapsed = SystemClock.elapsedRealtime()
-            val boot = bootCount(context)
 
             val systemDark = (localized.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
             val darkWidget = AppearanceMode.resolveEffectiveDark(store.appearanceMode(), systemDark)
