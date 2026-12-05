@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MindWillow — Support &amp; FAQ</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+  <header>
+    <a class="brand" href="index.html"><img src="favicon.svg" alt="">MindWillow</a>
+    <nav>
+      <a href="index.html">Home</a>
+      <a href="privacy.html">Privacy</a>
+      <a href="terms.html">Terms</a>
+      <a href="delete-data.html">Delete Data</a>
+    </nav>
+  </header>
+  <main class="legal">
+    <h1>Support &amp; Frequently Asked Questions</h1>
+    <div class="notice">
+      <strong>PRE-LAUNCH PLACEHOLDERS:</strong> Replace <code>[OPERATOR_NAME]</code> and <code>[SUPPORT_EMAIL]</code> before deploying publicly.
+    </div>
+
+    <h2>Contact Support</h2>
+    <p>Email: <code>[SUPPORT_EMAIL]</code> · Operator: <code>[OPERATOR_NAME]</code></p>
+
+    <h2>Frequently Asked Questions</h2>
+
+    <h3>Why does MindWillow ask for AccessibilityService and Usage Access?</h3>
+    <p>AccessibilityService lets MindWillow detect when a restricted app or Shorts feed opens so it can display a calming shield overlay on-device. Usage Access computes local daily app screen-time statistics and enforces daily app limits. Neither permission ever sends screen text or browsing history off your phone.</p>
+
+    <h3>Why did blocking pause after my phone cleaned background apps (e.g., Infinix XOS / Xiaomi MIUI)?</h3>
+    <p>Some Android manufacturer battery managers aggressively reclaim background accessibility services. Open MindWillow's <strong>Shield</strong> tab or <strong>Settings &gt; Battery optimization settings</strong> to exempt MindWillow and re-enable Accessibility if Android stopped it.</p>
+
+    <h3>Does Kids Mode contain ads or purchases?</h3>
+    <p>No. In Kids Mode, under-18 age contexts, and unknown/unselected age contexts, MindWillow keeps zero ad SDK initialization and blocks purchase prompts completely.</p>
+
+    <h3>How do offline backups handle my Parent PIN and Access Code?</h3>
+    <p>Exported local JSON backups include only non-secret settings (sessions, tasks, rules, schedules, custom modes, garden history). Caregiver PIN hashes, biometric settings, and backend tokens are never exported.</p>
+
+    <h3>How do I cancel a subscription or delete my data?</h3>
+    <p>Subscriptions must be cancelled directly in Google Play Store &gt; Payments &amp; subscriptions. See our <a href="delete-data.html">Data Deletion Instructions</a> to erase local and optional remote data.</p>
+  </main>
+  <footer>
+    <span>MindWillow · Support: [SUPPORT_EMAIL]</span>
+    <nav>
+      <a href="index.html">Home</a>
+      <a href="privacy.html">Privacy</a>
+      <a href="terms.html">Terms</a>
+      <a href="delete-data.html">Delete Data</a>
+    </nav>
+  </footer>
+</body>
+
+</html>

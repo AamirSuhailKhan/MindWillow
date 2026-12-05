@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MindWillow — Data &amp; Account Deletion</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+  <header>
+    <a class="brand" href="index.html"><img src="favicon.svg" alt="">MindWillow</a>
+    <nav>
+      <a href="index.html">Home</a>
+      <a href="support.html">Support</a>
+      <a href="privacy.html">Privacy</a>
+      <a href="terms.html">Terms</a>
+    </nav>
+  </header>
+  <main class="legal">
+    <h1>Data &amp; Account Deletion</h1>
+    <div class="notice">
+      <strong>OPERATOR ACTION:</strong> Update <code>[SUPPORT_EMAIL]</code> and live website URL inside Google Play Console Data Safety before publishing.
+    </div>
+
+    <h2>Option 1: In-App Deletion (Immediate &amp; Complete)</h2>
+    <p>MindWillow does not require usernames, passwords, or email accounts. In the default <code>adfree</code> build, all study data lives solely on your device.</p>
+    <ol>
+      <li>Open MindWillow and go to the <strong>Settings / More</strong> tab.</li>
+      <li>Scroll to <strong>Delete local and remote data</strong>.</li>
+      <li>Confirm deletion (if Kids Mode, School/Bedtime, or Strict lock is active, finish the session or enter your Parent PIN first).</li>
+      <li>All local SQLite tables (sessions, focus garden, modes, rules, planner tasks, usage logs) and Keystore keys erase immediately offline. If the optional monetized backend is reachable, associated install, claim, spend, and purchase-link records are deleted from Cloudflare D1 immediately (or queued safely locally until next internet connection).</li>
+    </ol>
+
+    <h2>Option 2: Uninstall</h2>
+    <p>Uninstalling MindWillow deletes the on-device SQLite database (<code>stillfocus.db</code>) and Keystore preferences permanently (<code>android:allowBackup="false"</code> prevents Android Drive backup retention).</p>
+
+    <h2>Option 3: Email Deletion Request (Optional Backend Records)</h2>
+    <p>If you lost access to a device that used the optional adult rewarded/subscription backend, contact <code>[SUPPORT_EMAIL]</code> with your SHA-256 install token or 64-character MindWillow Access Code (or Google Play Order ID for purchase unlinking).</p>
+
+    <p><strong>Note on Subscriptions:</strong> Deleting app or backend data does not automatically cancel recurring Google Play billing. Cancel active subscriptions in Google Play &gt; Payments &amp; subscriptions.</p>
+  </main>
+  <footer>
+    <span>MindWillow · Support: [SUPPORT_EMAIL]</span>
+    <nav>
+      <a href="index.html">Home</a>
+      <a href="support.html">Support</a>
+      <a href="privacy.html">Privacy</a>
+      <a href="terms.html">Terms</a>
+    </nav>
+  </footer>
+</body>
+
+</html>

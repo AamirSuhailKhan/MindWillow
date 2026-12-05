@@ -4,57 +4,64 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>FocusUp — Privacy Policy Draft</title>
+  <title>MindWillow — Privacy Policy Draft</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="style.css">
 </head>
 
 <body>
   <header>
-    <a class="brand" href="index.html">focusup.</a>
-    <nav><a href="index.html">Home</a><a href="terms.html">Terms</a></nav>
+    <a class="brand" href="index.html"><img src="favicon.svg" alt="">MindWillow</a>
+    <nav>
+      <a href="index.html">Home</a>
+      <a href="support.html">Support</a>
+      <a href="terms.html">Terms</a>
+      <a href="delete-data.html">Delete Data</a>
+    </nav>
   </header>
   <main class="legal">
     <h1>Privacy Policy</h1>
-    <div class="notice">DRAFT — Operator action required before launch: replace [OPERATOR_NAME], [SUPPORT_EMAIL], and
-      [EFFECTIVE_DATE], verify regional legal requirements, and ensure live Play/AdMob Data Safety declarations match.
+    <div class="notice">
+      <strong>DRAFT REQUIRING OWNER &amp; LEGAL COMPLETION BEFORE LAUNCH:</strong> Replace <code>[OPERATOR_NAME]</code>,
+      <code>[BUSINESS_OR_DEVELOPER_IDENTITY]</code>, <code>[SUPPORT_EMAIL]</code>, <code>[DATA_CONTROLLER_CONTACT]</code>,
+      <code>[EFFECTIVE_DATE]</code>, and <code>[APPLICABLE_JURISDICTION]</code>. Confirm legal review for India (DPDP Act),
+      child privacy rules, Google Play User Data Policy, and AdMob/UMP declarations before publishing.
     </div>
-    <p>Operator: [OPERATOR_NAME] · Effective: [EFFECTIVE_DATE] · Support: [SUPPORT_EMAIL]</p>
+    <p>
+      Product: MindWillow (Android package <code>com.stillfocus.app</code>)<br>
+      Operator: [OPERATOR_NAME] ([BUSINESS_OR_DEVELOPER_IDENTITY]) · Effective: [EFFECTIVE_DATE]<br>
+      Support: [SUPPORT_EMAIL] · Privacy / Data Contact: [DATA_CONTROLLER_CONTACT] · Jurisdiction: [APPLICABLE_JURISDICTION]
+    </p>
 
-    <h2>1. Local On-Device Study, Kids Mode &amp; Blocking Data</h2>
-    <p>Focus sessions, mode profiles, study tasks, chapters, subjects, exam countdowns, recurring schedules, Parent Area
-      settings, approved apps, daily usage limits, and garden progress stay locally on your device in SQLite. Usage
-      Access lets the app calculate screen-time statistics locally. Optional Accessibility permission lets FocusUp
-      detect the foreground package name and, only when those user-enabled modes are active, supported short-video view
-      identifiers or supported browser address bars. FocusUp never intercepts HTTPS traffic, never installs MITM
-      certificates, never logs keystrokes or screenshots, and never collects or transmits browsing history or child
-      data.</p>
+    <h2>1. Local-First On-Device Processing</h2>
+    <p>MindWillow is built offline-first. Focus sessions, timers, 24 mode profiles, tasks, chapters, subjects, exam countdowns, recurring schedules, Parent settings, approved apps, daily limits, blocked-attempt counts, and botanical garden records stay on your device inside an app-private SQLite database (<code>stillfocus.db</code>) with Android cloud/device auto-backup disabled (<code>android:allowBackup="false"</code>).</p>
 
-    <h2>2. Security &amp; Private Access Identity</h2>
-    <p>When using optional online adult reward credits or subscriptions, the app generates a random 32-byte installation
-      access secret encrypted at rest via Android Keystore (AES-256-GCM) with cloud/device backup disabled. Local Parent
-      caregiver PIN hashes (salted PBKDF2WithHmacSHA256) and recovery codes are likewise protected inside Android
-      Keystore and never leave your device. Note: a local caregiver PIN locks on-device settings and does not represent
-      verifiable statutory parental consent under DPDP rules.</p>
+    <h2>2. AccessibilityService &amp; Usage Access Disclosure</h2>
+    <p>MindWillow uses Android's optional <strong>AccessibilityService</strong> only after your explicit in-app disclosure and manual confirmation inside Android System Settings. MindWillow is a digital wellbeing and voluntary app-boundary utility—not an assistive disability tool (<code>isAccessibilityTool</code> is not set).</p>
+    <ul>
+      <li><strong>What it reads transiently in memory:</strong> The foreground application package name, window state, and—only when you enable YouTube Study Mode, Shorts/Reels blocking, or Browser Safe Browsing/Allowlist rules—visible short-video container IDs, public YouTube channel/title metadata, or supported browser address-bar hostnames.</li>
+      <li><strong>What it never does:</strong> MindWillow never uploads accessibility events off-device, never transmits browsing history or screen content, never logs keystrokes or passwords, never takes screenshots automatically, and never installs MITM proxy certificates.</li>
+      <li><strong>Usage Access (<code>PACKAGE_USAGE_STATS</code>):</strong> Optional system permission used strictly on-device to summarize app screen time and enforce user-set daily app budgets.</li>
+    </ul>
 
-    <h2>3. Strict Ad-Free Child Isolation &amp; Optional Adult Features (18+)</h2>
-    <p>Basic focus modes, study planning, and Kids Mode work completely offline with zero ads and zero purchases. In
-      Kids Mode, under-18 profiles, or unselected age profiles, FocusUp does not initialize ad requests or display
-      advertisements. Optional Google Play subscriptions and optional rewarded ads (strictly gated behind adult 18+
-      confirmation and Google User Messaging Platform consent) transmit necessary identifiers only to Google Play,
-      Google AdMob, and our Cloudflare Worker verification service.</p>
+    <h2>3. Security, Caregiver Vault &amp; Children's Privacy</h2>
+    <p>Caregiver PIN hashes (salted PBKDF2WithHmacSHA256), recovery codes, and installation billing/reward tokens are stored locally using Android Keystore (<code>AES-256-GCM</code>). Kids Mode, under-18 profiles, and unknown/unselected age profiles are isolated offline with zero advertisements, zero ad SDK initialization, and zero Google Play billing requests. A local caregiver PIN locks on-device MindWillow settings and does not constitute verifiable statutory parental consent under DPDP or international children's privacy statutes.</p>
 
-    <h2>4. User Control &amp; Data Deletion</h2>
-    <p>You can revoke Usage Access or Accessibility permissions anytime in Android Settings or uninstall the app. Use
-      <em>More &gt; Delete local and remote data</em> to erase local SQLite/Keystore data and delete associated backend
-      reward/verification records (internet required for remote deletion). Deleting app data does not cancel a Google
-      Play subscription; cancel subscriptions directly in Google Play.</p>
+    <h2>4. Optional Online Adult Features (18+ Monetized Edition Only)</h2>
+    <p>The default <code>adfree</code> edition contains no AdMob SDK, no UMP consent SDK, no Advertising ID permission, and works entirely offline. Only if an adult (18+) uses a configured <code>monetized</code> build and chooses optional Google Play subscriptions or optional rewarded focus sessions (subject to Google UMP consent where required) will a random 32-byte installation identifier, Google Play purchase token, or AdMob server-side verification claim communicate with Google Play, Google AdMob, and MindWillow's Cloudflare Worker &amp; D1 service over HTTPS.</p>
 
-    <h2>5. Third-Party Processors</h2>
-    <p>Google Play, Google AdMob / UMP, and Cloudflare Workers &amp; D1 process billing, consent/ads, and verification
-      requests under their respective privacy policies. Contact [SUPPORT_EMAIL] for privacy or deletion questions.</p>
+    <h2>5. User Control &amp; Data Deletion</h2>
+    <p>You can pause, modify, or disable Accessibility and Usage Access permissions at any time in Android Settings, or uninstall MindWillow. To erase all local databases, Keystore secrets, and (if previously used) backend reward/purchase link records, open <strong>More &gt; Delete local and remote data</strong> inside the app or follow our <a href="delete-data.html">Data Deletion Guide</a>.</p>
   </main>
-  <footer><a href="index.html">Home</a><a href="terms.html">Terms</a></footer>
+  <footer>
+    <span>MindWillow · Operator: [OPERATOR_NAME] · Privacy: [DATA_CONTROLLER_CONTACT]</span>
+    <nav>
+      <a href="index.html">Home</a>
+      <a href="support.html">Support</a>
+      <a href="terms.html">Terms</a>
+      <a href="delete-data.html">Delete Data</a>
+    </nav>
+  </footer>
 </body>
 
 </html>
