@@ -122,4 +122,137 @@ class CompletionFeatureTest {
             )
         )
     }
+
+    @Test
+    fun notificationFilterRespectsExpiredPausedModesAndEssentialExceptions() {
+        val studyMode = ModeCatalog.defaultModes().first { it.id == "study" }
+        val activeClock = ActiveModeClock(
+            startWall = 1_000L,
+            startElapsed = 1_000L,
+            durationMs = 60_000L,
+            bootCount = 1,
+            paused = false
+        )
+        val nowLocal = java.time.LocalDateTime.of(2026, 12, 5, 14, 0)
+
+        val whileRunning = NotificationFilterPolicy.resolveRestrictedPackages(
+            blockedRulePackages = setOf("com.reddit.frontpage"),
+            timedAppBlock = TimedAppBlock(
+                packages = setOf("com.zhiliaoapp.musically"),
+                clock = FocusClock(
+                    startWall = 1_000L,
+                    startElapsed = 1_000L,
+                    durationMs = 30_000L,
+                    bootCount = 1
+                )
+            ),
+            activeModeId = studyMode.id,
+            activeModeClock = activeClock,
+            modes = listOf(studyMode),
+            nowWall = 10_000L,
+            nowElapsed = 10_000L,
+            bootCount = 1,
+            nowLocal = nowLocal
+        )
+        assertTrue("com.reddit.frontpage" in whileRunning)
+        assertTrue("com.zhiliaoapp.musically" in whileRunning)
+        assertTrue(studyMode.apps.first() in whileRunning)
+
+        val whilePaused = NotificationFilterPolicy.resolveRestrictedPackages(
+            blockedRulePackages = emptySet(),
+            timedAppBlock = null,
+            activeModeId = studyMode.id,
+            activeModeClock = activeClock.copy(paused = true),
+            modes = listOf(studyMode),
+            nowWall = 10_000L,
+            nowElapsed = 10_000L,
+            bootCount = 1,
+            nowLocal = nowLocal
+        )
+        assertTrue(whilePaused.isEmpty())
+
+        val afterExpiry = NotificationFilterPolicy.resolveRestrictedPackages(
+            blockedRulePackages = emptySet(),
+            timedAppBlock = TimedAppBlock(
+                packages = setOf("com.zhiliaoapp.musically"),
+                clock = FocusClock(
+                    startWall = 1_000L,
+                    startElapsed = 1_000L,
+                    durationMs = 30_000L,
+                    bootCount = 1
+                )
+            ),
+            activeModeId = studyMode.id,
+            activeModeClock = activeClock,
+            modes = listOf(studyMode),
+            nowWall = 120_000L,
+            nowElapsed = 120_000L,
+            bootCount = 1,
+            nowLocal = nowLocal
+        )
+        assertTrue(afterExpiry.isEmpty())
+
+        val essentialPkgs = listOf(
+            "android",
+            "com.android.systemui",
+            "com.google.android.dialer",
+            "com.android.deskclock",
+            "com.android.emergency",
+            "com.android.settings"
+        )
+        essentialPkgs.forEach { pkg ->
+            assertFalse(
+                NotificationFilterPolicy.shouldDismiss(
+                    pkg = pkg,
+                    ownPkg = "com.stillfocus.app",
+                    category = "social",
+                    isOngoing = false,
+                    protectedPackages = emptySet(),
+                    listenerEnabled = true,
+                    userOptedIn = true,
+                    restrictedPackagesNow = essentialPkgs.toSet()
+                ),
+                "Essential pkg $pkg must never be dismissed"
+            )
+        }
+        listOf("call", " Call ", "alarm", "sys", "err", "transport", "progress").forEach { cat ->
+            assertFalse(
+                NotificationFilterPolicy.shouldDismiss(
+                    pkg = "com.instagram.android",
+                    ownPkg = "com.stillfocus.app",
+                    category = cat,
+                    isOngoing = false,
+                    protectedPackages = emptySet(),
+                    listenerEnabled = true,
+                    userOptedIn = true,
+                    restrictedPackagesNow = setOf("com.instagram.android")
+                ),
+                "Essential category $cat must never be dismissed"
+            )
+        }
+        assertFalse(
+            NotificationFilterPolicy.shouldDismiss(
+                pkg = "com.instagram.android",
+                ownPkg = "com.stillfocus.app",
+                category = "social",
+                isOngoing = false,
+                protectedPackages = emptySet(),
+                listenerEnabled = false,
+                userOptedIn = true,
+                restrictedPackagesNow = setOf("com.instagram.android")
+            )
+        )
+        assertFalse(
+            NotificationFilterPolicy.shouldDismiss(
+                pkg = "com.instagram.android",
+                ownPkg = "com.stillfocus.app",
+                category = "social",
+                isOngoing = false,
+                protectedPackages = emptySet(),
+                listenerEnabled = true,
+                userOptedIn = false,
+                restrictedPackagesNow = setOf("com.instagram.android")
+            )
+        )
+    }
 }

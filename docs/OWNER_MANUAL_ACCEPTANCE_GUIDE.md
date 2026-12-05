@@ -3,7 +3,23 @@
 > **Purpose:** Complete step-by-step physical phone acceptance guide for the owner to run personally after local development finishes. No physical device testing or Wireless ADB pairing was performed during the final build recovery sprint (`OWNER_MANUAL_ACCEPTANCE_PENDING`).
 > **Target Device:** `Infinix NOTE 50X 5G` (`Infinix_X6857B`, Android 16, `720×1600`, XOS)
 > **Safe Data Rule:** **NEVER** run `adb shell pm clear com.stillfocus.app` or wipe `stillfocus.db` / `stillfocus_vault.xml` on your primary test install unless testing an isolated synthetic QA install. Always use `adb install -r`!
+> **QA Isolation Warning:** `app-adfree-qa.apk` (`com.stillfocus.app.qa`) has its own separate database, preferences, Keystore keys, and alarms, so it will **not** touch your main `com.stillfocus.app` data. **HOWEVER, NEVER enable Accessibility Service or Notification Listener for BOTH `MindWillow` and `MindWillow QA` at the same time** — running two accessibility blockers simultaneously will cause competing overlays and false blocks. Always toggle the other build's Accessibility OFF before testing one.
 > **Diagnostic Script Helper:** Use [scripts/device-gate.ps1](../scripts/device-gate.ps1) (safe read-only `-Scenario StatusOnly` by default).
+
+---
+
+## Part 1 — Quick Smoke Tests (~10 Minutes, Run First)
+
+Run these 6 fast checks right after installing `app-adfree-debug.apk` to confirm the core loop is healthy before spending time on the comprehensive matrix:
+
+| Smoke ID | Check (English / Hinglish) | Exact Steps | Expected Result | Pass / Fail |
+|---|---|---|---|---|
+| `SMK-01` | **Safe Upgrade & Data Check** (`Purana data safe hai?`) | Run `adb install -r app\build\outputs\apk\adfree\debug\app-adfree-debug.apk`; open `Modes`, `Progress`, `Garden` | App opens cleanly as **MindWillow** (`2.3.0`); existing sessions, custom modes, and Caregiver PIN remain intact | `PENDING` |
+| `SMK-02` | **3-Step Quick Block** (`3-step jaldi block`) | On `Home` / `Shield`, tap **Quick Block** -> Step 1 pick Instagram -> Step 2 pick `15m` -> Step 3 keep exceptions -> Start -> open Instagram | Solid overlay appears immediately with zero flash/touch-through; `Return home` exits cleanly; dialer/camera still open | `PENDING` |
+| `SMK-03` | **Focus Timer, Plant Growth & Audio** (`Timer + Paudha + Awaaz`) | Open `Focus` -> pick *Small Oak* or *Peace Lily* -> preview *Rain* sound -> start `2m` Focus -> pause/resume -> finish | Plant grows smoothly `0% -> 100%`, audio preview stops/plays cleanly, and 1 plant + session saves in `Garden` & `Progress` | `PENDING` |
+| `SMK-04` | **YouTube Study Guard** (`Sirf padhai wale channels`) | Activate `YouTube Study Mode` (`@khanacademy` approved) -> open YouTube -> watch `@khanacademy` -> tap Home & Shorts | `@khanacademy` plays cleanly; YouTube Home, Shorts, and non-approved channels block immediately | `PENDING` |
+| `SMK-05` | **Notification Filter & Shade** (`Shade & Notifications`) | Pull Notification Shade over a blocked overlay -> close shade; optionally enable Notification Filter in `Shield` -> verify Alarm/Call stay intact | Shade suspends overlay cleanly and restores it on close; non-ongoing blocked-app alerts clear while alarms/calls remain untouched | `PENDING` |
+| `SMK-06` | **Kids Mode & QA Isolation** (`Bachchon ka mode`) | *(Optional in `com.stillfocus.app.qa`)* Enable Kids Mode + PIN -> test unapproved app & regular YouTube -> exit with PIN | Unapproved apps blocked, regular YouTube redirects to Kids checklist, and PIN required to exit | `PENDING` |
 
 ---
 
@@ -37,7 +53,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\device-gate.ps1 -Scenario Sta
 
 ---
 
-## Master Manual Test Record (Sections A–J)
+## Part 2 — Comprehensive Acceptance Tests (Sections A–K)
 
 > Fill **Actual Result**, **Pass / Fail**, and **Evidence Path** directly in your copy as you execute each test on hardware.
 
@@ -65,6 +81,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\device-gate.ps1 -Scenario Sta
 | `MAN-B06` | Google Chrome (`com.android.chrome`) | **P0** | Blocked URL (`example.com`) or Browser Study allowlist active | **30 launches/navigations** (type URL, scroll to hide omnibox, cookies/3-dot popup, NTP) | Allowlisted domain (`khanacademy.org`) stays open across scroll/3-dot menus; non-allowlisted site holds solid block | `_ / 30` | `_` | `_` | `_` | `PENDING` | `PENDING` | Screen recording |
 | `MAN-B07` | Brave Browser (`com.brave.browser`) | **P0** | Same Browser Study / domain block rules active | **30 launches/navigations** (URL entry, Brave shields popup, scroll, tabs) | Same deterministic fail-closed domain enforcement + zero menu false blocks | `_ / 30` | `_` | `_` | `_` | `PENDING` | `PENDING` | Screen recording |
 | `MAN-B08` | Mixed Multi-App Transitions | **P0** | Study Mode + Timed block mixed setup | **100 real manual transitions** cycling Home -> Recents -> WhatsApp/Dialer (allowed) <-> Blocked Apps <-> Notification Shade <-> Rotation <-> Split-Screen | **100% safe apps open cleanly; blocked apps restrict immediately; Shade suspends & restores overlay cleanly; dual split panes hold overlay** (`310 total trials across B01–B08`) | `_ / 100` | `_` | `_` | `_` | `PENDING` | `PENDING` | Summary log + video notes |
+| `MAN-B09` | 3-Step Quick Block (`GardenQuickBlock`) | **P0** | Accessibility ON; no active timed block | Tap **Quick Block** -> Step 1 pick 2 apps -> Step 2 choose `15m` -> Step 3 review exceptions -> Activate -> lock/wake phone -> wait expiry | `TimedAppBlock` activates immediately, survives screen-off, keeps exception apps open, and clears automatically on expiry | `N/A` | `_` | `_` | `_` | `PENDING` | `PENDING` | Quick Block screenshots |
 
 ---
 
@@ -138,6 +155,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\device-gate.ps1 -Scenario Sta
 |---|---|---|---|---|---|---|---|
 | `MAN-G01` | Botanical Arch Logo & Palette | **P1** | Check App Drawer icon, Home header, Focus screen, Dark Canopy (`Settings -> Appearance -> Dark Canopy`) | Identical MindWillow Botanical Arch everywhere; rich midnight green surfaces in Dark Canopy (no white flash or lilac dialogs) | `PENDING` | `PENDING` | Light & Dark shots |
 | `MAN-G02` | Real Plant Growth (`10` Species) & Builder / Simple View | **P1** | Pick *Small Oak* or *Peace Lily* -> run `2m` Focus countdown -> watch `0% -> 100%`; rotate mid-run; test 4-step Custom Mode Builder & Settings `Simple View (Easy Mode)` | Oak sapling & acorn / Peace Lily white spathe bloom monotonically from real elapsed %; break pauses growth (`0%`); Builder steps `1..4` save custom schedule & Simple View simplifies Home/nav cleanly | `PENDING` | `PENDING` | Start/Mid/Done/Garden shots |
+| `MAN-G04` | All `10` Botanical Species, `Garden` & `Planner` | **P1** | Cycle all 10 species in `Focus` / `Garden`: **Fern, Lavender, Bonsai, Sakura, Lotus, Sunflower, Bamboo, Willow, Small Oak, Peace Lily**; open `Planner` -> add task, chapter & exam | All 10 species show distinct living botanical shapes and animate smoothly; `Garden` displays earned species & session count; `Planner` saves and persists tasks/exams cleanly | `PENDING` | `PENDING` | Garden + Planner shots |
 | `MAN-G03` | Large Text (`200%`), Hindi (`हिन्दी`) & Landscape | **P1** | Set Android System Font Size = Largest (`2.0x`) + Hindi + Landscape (`1600×720`) across all 4 main tabs, Planner, Settings, Dialogs | Zero clipped text, zero overlapped buttons, adaptive 4-tab menu/`NavigationRail` activates cleanly, Pomodoro 2-line break labels wrap cleanly | `PENDING` | `PENDING` | `200%` / HI / Landscape shots |
 
 ---
@@ -148,7 +166,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\device-gate.ps1 -Scenario Sta
 |---|---|---|---|---|---|---|---|
 | `MAN-H01` | Widget & Quick Settings Tile | **P1** | Pin **MindWillow** Home Widget -> tap Widget -> start Focus -> verify live Chronometer; drag Quick Tile -> toggle -> verify sync during normal vs Strict/Kids lock | Widget opens Focus tab (`open_tab=1`), counts live, zero negative timer; Tile starts/stops normal sessions and opens MainActivity safely when Strict/Kids lock applies | `PENDING` | `PENDING` | Homescreen + QS shots |
 | `MAN-H02` | Floating Timer Pill & Notifications | **P1** | Enable Floating Timer -> launch allowed app -> drag pill to corner -> rotate screen -> tap *Hide*; pull shade -> test ongoing session notification | Pill clamps cleanly inside safe screen insets, shows **X**, drags cleanly, & ongoing chronometer updates without duplicate completion alerts | `PENDING` | `PENDING` | App+Pill & Notif shots |
-| `MAN-H03` | `8` Soundscapes (Preview + Vol), Notification Filter & Reboot | **P1** | Test all 8 Focus sounds via **Preview** & **Volume** slider -> start Focus -> lock 2m -> finish; optionally enable **Notification Distraction Filter** in `Shield` -> verify alert from blocked app snoozes while Alarm/Phone stay intact; (**Reboot:** owner choice) | All 8 soundscapes adjust volume cleanly & stop at session end; blocked-app non-ongoing alerts clear while ongoing/alarms stay untouched; Reboot reconciles timers via `BootReceiver` | `PENDING` | `PENDING` | Audio + Notif log |
+| `MAN-H03` | `8` Soundscapes (Preview + Vol), Notification Filter & Reboot | **P1** | Test all **8** Focus sounds (**Rain, Forest, Waves, Stream, Night, Fireplace, Wind, White Noise**) via **Preview** (start one -> tap another to verify preview cancellation) & **Volume** slider -> start Focus -> lock 2m -> finish; optionally enable **Notification Distraction Filter** in `Shield` -> verify alert from blocked app snoozes while Alarm/Phone stay intact; (**Reboot:** owner choice) | All 8 soundscapes play cleanly, switch without overlap, persist volume, and stop at session end; blocked-app non-ongoing alerts clear while ongoing/alarms stay untouched; Reboot reconciles timers via `BootReceiver` | `PENDING` | `PENDING` | Audio + Notif log |
 | `MAN-H04` | SAF JSON Backup (`schema = 6`), Sanitized Diagnostics & TalkBack | **P1** | Export `mindwillow-backup.json` (`0` PIN hashes/secrets) -> Import `MERGE` -> test **Sanitized diagnostic summary** copy in Settings -> enable **TalkBack** across main tabs | JSON contains `schema: 6` & 0 secrets; copied diagnostics contain version/reason codes with zero PII/messages; TalkBack announces controls cleanly | `PENDING` | `PENDING` | Exported JSON + Diag + TalkBack |
 
 ---
@@ -176,3 +194,16 @@ adb logcat -d -s StrictMode:* FocusShield:* AndroidRuntime:E
 | `MAN-J01` | Adult `18+` vs Child/Unknown Isolation | Keep `Age = Unknown` / enable Kids Mode -> open `Settings`; next set `Adult (18+)` | `Unknown`/Kids hides ads/subscribe UI & zeroes `BillingClient`/UMP; `Adult (18+)` initializes billing & UMP cleanly | `PENDING` |
 | `MAN-J02` | Play License-Tester Monthly Subscription & Pending Flow | Configure Play Console License Tester + Worker -> test Purchase, Slow Card (**Pending**), Cancel in Grace, Restore on fresh install | Verifies active state, `"Payment pending"` banner, grace notice, & cross-reinstall restore (`30d` rebind cap enforced) | `PENDING` |
 | `MAN-J03` | UMP Consent, Rewarded Test Ad (`+60m`) & Crash Spend Recovery | Request EU/non-EU UMP form -> watch test ad -> start 30m premium session -> toggle Airplane mode mid-request -> restore network | SSV grants `+60m`; interrupted `/spend` auto-recovers preserving `stopwatchMode` + `intention` or refunds cleanly via `/refund` | `PENDING` |
+
+---
+
+### Section K — Regain Side-by-Side Comparison Benchmark (Owner Verification)
+
+> Compare **MindWillow** (`com.stillfocus.app`) directly against **Regain** on the same Infinix NOTE 50X 5G under identical conditions.
+
+| Benchmark ID | Comparison Area | Steps on Both Apps | MindWillow Expected Advantage / Parity | MindWillow Result | Regain Result | Pass / Notes |
+|---|---|---|---|---|---|---|
+| `MAN-K01` | **App & Shorts/Reels Blocking Speed** | Block Instagram + YouTube Shorts -> launch 10x each from Recents & Launcher | Immediate opaque overlay with zero touch-through or flash | `PENDING` | `PENDING` | `PENDING` |
+| `MAN-K02` | **YouTube Study Allowlist** | Allow only `@khanacademy` -> play lesson, then tap Home/Shorts/Comments | Plays approved channel cleanly while blocking Home, Shorts & Comments | `PENDING` | `PENDING` | `PENDING` |
+| `MAN-K03` | **Modes, Garden & Soundscapes** | Compare focus modes (`24` local), living plant growth (`10` species), and built-in offline audio (`8` soundscapes) | Full offline focus + botanical growth + audio without account login | `PENDING` | `PENDING` | `PENDING` |
+| `MAN-K04` | **Kids Mode & Offline Privacy** | Check caregiver PIN, offline kids activities, zero telemetry/ads in `adfree`, and local JSON backup | 100% offline-capable free core, zero ad SDK in `adfree`, Keystore PIN + offline recovery | `PENDING` | `PENDING` | `PENDING` |

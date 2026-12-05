@@ -10,7 +10,6 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.stillfocus.core.ModeCatalog
 import com.stillfocus.core.NotificationFilterPolicy
-import com.stillfocus.core.safePackage
 import java.time.LocalDateTime
 
 /**
@@ -40,27 +39,26 @@ class FocusNotificationService : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         sbn ?: return
         val appCtx = applicationContext
+        if (AppRuntimeState.isShieldTemporarilyPaused || !hasNotificationListenerAccess(appCtx)) return
         val store = Store.get(appCtx)
         val snap = store.ensureLoadedLocked()
+        if (!snap.notifFilterEnabled) return
         val nowWall = System.currentTimeMillis()
         val nowElapsed = SystemClock.elapsedRealtime()
         val boot = bootCount(appCtx)
         val nowLocal = LocalDateTime.now()
 
-        val restricted = HashSet<String>(snap.rules.filter { it.blocked }.map { it.pkg })
-        snap.timedAppBlock?.takeIf { it.isActive(nowWall, nowElapsed, boot) }?.packages?.let {
-            restricted.addAll(it)
-        }
-        val activeModeId = snap.activeMode?.modeId
-        if (!activeModeId.isNullOrBlank()) {
-            val activeMode = snap.modes.firstOrNull { it.id == activeModeId }
-            if (activeMode != null && !activeMode.allowlistMode) {
-                restricted.addAll(activeMode.apps)
-            }
-        }
-        snap.modes
-            .filter { !it.futureScoped && it.enabled && it.scheduleEnabled && it.isScheduledActive(nowLocal) && !it.allowlistMode }
-            .forEach { restricted.addAll(it.apps) }
+        val restricted = NotificationFilterPolicy.resolveRestrictedPackages(
+            blockedRulePackages = snap.rules.filter { it.blocked }.map { it.pkg }.toSet(),
+            timedAppBlock = snap.timedAppBlock,
+            activeModeId = snap.activeMode?.modeId,
+            activeModeClock = snap.activeMode?.clock,
+            modes = snap.modes,
+            nowWall = nowWall,
+            nowElapsed = nowElapsed,
+            bootCount = boot,
+            nowLocal = nowLocal
+        )
 
         val shouldDismiss = NotificationFilterPolicy.shouldDismiss(
             pkg = sbn.packageName.orEmpty(),
@@ -72,7 +70,7 @@ class FocusNotificationService : NotificationListenerService() {
             userOptedIn = snap.notifFilterEnabled,
             restrictedPackagesNow = restricted
         )
-        if (shouldDismiss && !AppRuntimeState.isShieldTemporarilyPaused) {
+        if (shouldDismiss) {
             runCatching { cancelNotification(sbn.key) }
         }
     }

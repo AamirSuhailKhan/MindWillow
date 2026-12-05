@@ -1,5 +1,7 @@
 package com.stillfocus.core
 
+import java.time.LocalDateTime
+
 /**
  * Pure policy filter deciding whether an incoming Android status-bar notification may be
  * dismissed locally during active focus/restriction windows.
@@ -48,5 +50,36 @@ object NotificationFilterPolicy {
         val normCat = category?.trim()?.lowercase().orEmpty()
         if (normCat in essentialCategories) return false
         return pkg in restrictedPackagesNow
+    }
+
+    fun resolveRestrictedPackages(
+        blockedRulePackages: Set<String>,
+        timedAppBlock: TimedAppBlock?,
+        activeModeId: String?,
+        activeModeClock: ActiveModeClock?,
+        modes: List<ModeConfig>,
+        nowWall: Long,
+        nowElapsed: Long,
+        bootCount: Int,
+        nowLocal: LocalDateTime
+    ): Set<String> {
+        val restricted = HashSet<String>(blockedRulePackages)
+        timedAppBlock?.takeIf { it.isActive(nowWall, nowElapsed, bootCount) }?.packages?.let {
+            restricted.addAll(it)
+        }
+        if (!activeModeId.isNullOrBlank() &&
+            activeModeClock != null &&
+            !activeModeClock.paused &&
+            activeModeClock.remaining(nowWall, nowElapsed, bootCount) > 0L
+        ) {
+            val mode = modes.firstOrNull { it.id == activeModeId }
+            if (mode != null && !mode.allowlistMode) {
+                restricted.addAll(mode.apps)
+            }
+        }
+        modes
+            .filter { !it.futureScoped && it.enabled && it.scheduleEnabled && it.isScheduledActive(nowLocal) && !it.allowlistMode }
+            .forEach { restricted.addAll(it.apps) }
+        return restricted
     }
 }
