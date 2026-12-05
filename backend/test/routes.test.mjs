@@ -463,3 +463,59 @@ test('atomic rate limiter enforces strict cap under concurrent burst and resets 
 
   db.close();
 });
+
+test('request JSON validation returns 413/400 and /ssv enforces IP rate limit', async () => {
+  const db = makeDb();
+  const env = { DB: d1(db), PRODUCT_ID: 'monthly' };
+  const token = '1'.repeat(64);
+
+  const postRaw = (path, rawBody, extraHeaders = {}) =>
+    worker.fetch(
+      new Request('https://example.test' + path, {
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer ' + token,
+          'content-type': 'application/json',
+          'cf-connecting-ip': '7.7.7.7',
+          ...extraHeaders
+        },
+        body: rawBody
+      }),
+      env
+    );
+
+  // Oversized JSON payload -> 413
+  const bigRes = await postRaw('/spend', JSON.stringify({ minutes: 10, requestId: randomUUID(), pad: 'x'.repeat(12_100) }));
+  assert.equal(bigRes.status, 413);
+
+  // Oversized UTF-8 multi-byte payload -> 413
+  const utf8Res = await postRaw('/spend', JSON.stringify({ pad: 'अ'.repeat(4_500) }));
+  assert.equal(utf8Res.status, 413);
+
+  // Malformed JSON and non-object JSON -> 400
+  assert.equal((await postRaw('/spend', '{malformed')).status, 400);
+  assert.equal((await postRaw('/spend', '[1,2,3]')).status, 400);
+  assert.equal((await postRaw('/spend', 'null')).status, 400);
+
+  // /ssv IP rate limit allows 60 requests/hour and returns 429 on 61st
+  for (let i = 0; i < 60; i++) {
+    const r = await worker.fetch(
+      new Request('https://example.test/ssv?bad=1', {
+        method: 'GET',
+        headers: { 'cf-connecting-ip': '8.8.8.8' }
+      }),
+      env
+    );
+    assert.equal(r.status, 400);
+  }
+  const throttled = await worker.fetch(
+    new Request('https://example.test/ssv?bad=1', {
+      method: 'GET',
+      headers: { 'cf-connecting-ip': '8.8.8.8' }
+    }),
+    env
+  );
+  assert.equal(throttled.status, 429);
+
+  db.close();
+});

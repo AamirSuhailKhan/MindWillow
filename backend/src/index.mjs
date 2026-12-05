@@ -30,6 +30,13 @@ const REBIND_WINDOW_MS = 30 * DAY;
 const MAX_SESSION_MINUTES = 720;
 const REWARD_GRANT_MINUTES = 60;
 
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
 let keysCache = null;
 let lastKeyFetchAttempt = 0;
 let oauth = null;
@@ -147,12 +154,31 @@ async function state(env, id, cachedExpiry = null, cachedStatus = null, allowExt
 }
 
 async function body(req) {
+  const declaredLen = Number(req.headers.get('content-length') || 0);
+  if (Number.isFinite(declaredLen) && declaredLen > 12_000) {
+    throw new HttpError(413, 'Payload too large');
+  }
   const s = await req.text();
-  if (s.length > 12_000) throw Error('Body too large');
-  return JSON.parse(s || '{}');
+  if (new TextEncoder().encode(s).length > 12_000) {
+    throw new HttpError(413, 'Payload too large');
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(s || '{}');
+  } catch {
+    throw new HttpError(400, 'Invalid JSON body');
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new HttpError(400, 'Invalid JSON body');
+  }
+  return parsed;
 }
 
 async function ssv(req, env) {
+  const reqNow = Date.now();
+  if (!(await checkRateLimit(env, ipKey(req, 'ssv'), 60, HOUR, reqNow))) {
+    return json({ error: 'Too many requests' }, 429);
+  }
   let signed, fields;
   try {
     signed = parseSignedQuery(req.url);
@@ -381,7 +407,10 @@ export default {
       }
 
       return json({ error: 'Not found' }, 404);
-    } catch {
+    } catch (err) {
+      if (err instanceof HttpError) {
+        return json({ error: err.message }, err.status);
+      }
       return json({ error: 'Request failed; retry or contact support' }, 503);
     }
   }
