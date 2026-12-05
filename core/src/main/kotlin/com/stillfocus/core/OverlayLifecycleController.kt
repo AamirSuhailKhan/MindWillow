@@ -73,13 +73,11 @@ class OverlayLifecycleController {
     private var homeTransitionUntilElapsedMs: Long = 0L
     private var activeEpisodePkg: String = ""
     private var activeEpisodeReason: String = ""
-    private var episodeTemporarilySuspendedBySystem: Boolean = false
 
     fun onOverlayAttached(key: OverlayRestrictionKey, remainingLabel: String?) {
         attachedKey = key
         lastRemainingLabel = remainingLabel
         transientUnknownTicks = 0
-        episodeTemporarilySuspendedBySystem = false
     }
 
     /**
@@ -93,20 +91,16 @@ class OverlayLifecycleController {
         val sameEpisode = activeEpisodePkg == key.pkg && activeEpisodeReason == key.reasonCode
         activeEpisodePkg = key.pkg
         activeEpisodeReason = key.reasonCode
-        episodeTemporarilySuspendedBySystem = false
         return !sameEpisode
     }
 
     fun onSuspendedBySystemWindow() {
-        if (activeEpisodePkg.isNotBlank()) {
-            episodeTemporarilySuspendedBySystem = true
-        }
+        transientUnknownTicks = 0
     }
 
     fun onAppLeftOrSessionEnded() {
         activeEpisodePkg = ""
         activeEpisodeReason = ""
-        episodeTemporarilySuspendedBySystem = false
     }
 
     fun onOverlayDetached() {

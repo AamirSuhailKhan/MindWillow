@@ -106,11 +106,22 @@ fun parseYouTubeTarget(raw: String, customLabel: String = ""): YouTubeStudyItem?
     if (trimmed.startsWith("@")) return null
 
     val uri = runCatching {
-        val normalized = if ("://" in trimmed) trimmed else "https://youtube.com/${trimmed.trimStart('/')}"
+        val normalized = when {
+            "://" in trimmed -> trimmed
+            trimmed.startsWith("youtube.com/", ignoreCase = true) ||
+                trimmed.startsWith("www.youtube.com/", ignoreCase = true) ||
+                trimmed.startsWith("m.youtube.com/", ignoreCase = true) ||
+                trimmed.startsWith("music.youtube.com/", ignoreCase = true) ||
+                trimmed.startsWith("youtu.be/", ignoreCase = true) -> "https://$trimmed"
+            else -> "https://youtube.com/${trimmed.trimStart('/')}"
+        }
         URI(normalized)
     }.getOrNull()
 
-    if (uri != null && uri.scheme.equals("https", ignoreCase = true) && uri.userInfo == null) {
+    if (uri != null &&
+        (uri.scheme.equals("https", ignoreCase = true) || uri.scheme.equals("http", ignoreCase = true)) &&
+        uri.userInfo == null
+    ) {
         val host = uri.host?.lowercase().orEmpty()
         val path = uri.path.orEmpty().trim('/')
         val query = uri.rawQuery.orEmpty()
@@ -133,6 +144,11 @@ fun parseYouTubeTarget(raw: String, customLabel: String = ""): YouTubeStudyItem?
             val videoId = queryMap["v"]
             if (path == "watch" && !videoId.isNullOrBlank() && videoId.matches(Regex("[A-Za-z0-9_-]{11}"))) {
                 return YouTubeStudyItem(0L, YouTubeRuleKind.VIDEO, videoId, customLabel.ifBlank { "Video $videoId" })
+            }
+            if (path.startsWith("live/")) {
+                val liveId = path.removePrefix("live/").substringBefore('/')
+                if (!liveId.matches(Regex("[A-Za-z0-9_-]{11}"))) return null
+                return YouTubeStudyItem(0L, YouTubeRuleKind.VIDEO, liveId, customLabel.ifBlank { "Video $liveId" })
             }
             if (path.startsWith("@")) {
                 val handle = "@" + path.removePrefix("@").substringBefore('/').lowercase()
@@ -472,6 +488,9 @@ fun isLikelyBrowserPackage(pkg: String): Boolean {
     val lower = pkg.lowercase()
     return lower.contains("browser") ||
         lower.contains("duckduckgo") ||
+        lower.contains("firefox") ||
+        lower.contains("fenix") ||
+        lower.contains("mozilla.focus") ||
         lower.contains("opera") ||
         lower.contains("ucmobile") ||
         lower.contains("kiwibrowser") ||
@@ -487,6 +506,7 @@ fun isLikelyBrowserPackage(pkg: String): Boolean {
 val BROWSER_URL_VIEW_IDS = setOf(
     "url_bar",
     "mozac_browser_toolbar_url_view",
+    "mozac_browser_toolbar_edit_url_view",
     "url_field",
     "location_bar_edit_text",
     "url_bar_text",
@@ -508,6 +528,18 @@ private val BENIGN_START_TITLES = setOf(
     "start page"
 )
 
+private val GENERIC_BROWSER_WINDOW_TITLES = setOf(
+    "chrome",
+    "google chrome",
+    "brave",
+    "firefox",
+    "microsoft edge",
+    "edge",
+    "opera",
+    "samsung internet",
+    "vivaldi"
+)
+
 fun isBenignBrowserStartScreen(
     pageTitle: String,
     detectedViewIds: Set<String>
@@ -519,9 +551,20 @@ fun isBenignBrowserStartScreen(
         cleanTitle.startsWith("search or type")
     return when {
         cleanTitle in BENIGN_START_TITLES || cleanTitle.startsWith("search or type") -> true
-        hasNtpId && titleBenign -> true
+        hasNtpId && (titleBenign || cleanTitle in GENERIC_BROWSER_WINDOW_TITLES) -> true
         else -> false
     }
+}
+
+private fun hasUnsafeTitleKeyword(
+    pageTitle: String,
+    enabledCategories: Set<DomainCategory>,
+    kidsRestricted: Boolean
+): Boolean {
+    if (pageTitle.isBlank()) return false
+    if (DomainCategory.ADULT_UNSAFE !in enabledCategories && !kidsRestricted) return false
+    val lowerTitle = pageTitle.lowercase()
+    return UNSAFE_TITLE_KEYWORDS.any { it in lowerTitle }
 }
 
 fun supportedBrowserNames(): List<String> = SUPPORTED_BROWSERS.values.distinct()
@@ -574,11 +617,8 @@ fun evaluateBrowserAccess(
         return BlockAction.BLOCK_BROWSER_DOMAIN
     }
 
-    if ((DomainCategory.ADULT_UNSAFE in enabledCategories || kidsRestricted) && pageTitle.isNotBlank()) {
-        val lowerTitle = pageTitle.lowercase()
-        if (UNSAFE_TITLE_KEYWORDS.any { it in lowerTitle }) {
-            return BlockAction.BLOCK_BROWSER_UNSAFE
-        }
+    if (hasUnsafeTitleKeyword(pageTitle, enabledCategories, kidsRestricted)) {
+        return BlockAction.BLOCK_BROWSER_UNSAFE
     }
 
     return null
@@ -837,6 +877,11 @@ fun evaluateBrowserObservation(
     val host = observation?.resolvedHost ?: fallbackHost
     val title = observation?.effectiveTitle?.ifBlank { pageTitle } ?: pageTitle
     val viewIds = observation?.mergedViewIds?.ifEmpty { detectedViewIds } ?: detectedViewIds
+
+    if (hasUnsafeTitleKeyword(title, enabledCategories, kidsRestricted)) {
+        val unsafeReason = if (kidsRestricted) "kids_safe_browsing" else "safe_browsing_blocked"
+        return BrowserAccessEvaluation(BlockAction.BLOCK_BROWSER_UNSAFE, unsafeReason)
+    }
 
     if (allowlistMode && host == null && observation?.addressEntryPending == true) {
         return BrowserAccessEvaluation(null, "address_entry")

@@ -849,6 +849,17 @@ object ModePolicyEngine {
         val strict = ctx.activeStrict || activeModes.any { it.strictMode }
         val modeDisablesEmergency = strict || activeModes.any { !it.allowEmergency }
 
+        // 5. Adult emergency bypass applies BEFORE non-strict adult blocks/limits, ONLY when
+        // non-strict, allowEmergency=true across all active modes, non-Kids, non-Schedule, and non-YouTube-Study.
+        if (!modeDisablesEmergency &&
+            !kids.kidsModeActive &&
+            !parentScheduleActive &&
+            !(pkg == YOUTUBE_PKG && activeModes.any { it.youtubeStudyOnly }) &&
+            ctx.nowElapsedMs < ctx.emergencyBypassUntilElapsed
+        ) {
+            return PolicyDecision(BlockAction.ALLOW, "emergency_bypass")
+        }
+
         // Check app daily limits & daily launch limits across legacy rule + all active modes
         val candidateMinuteLimits = buildList {
             if (ctx.legacyAppLimitMin > 0) add(ctx.legacyAppLimitMin to null)
@@ -920,16 +931,6 @@ object ModePolicyEngine {
             )
         }
 
-        // 5. Adult emergency bypass applies ONLY when non-strict, non-Kids, and not overridden by independent TimedAppBlock
-        if (!modeDisablesEmergency &&
-            !kids.kidsModeActive &&
-            !parentScheduleActive &&
-            !(pkg == YOUTUBE_PKG && activeModes.any { it.youtubeStudyOnly }) &&
-            ctx.nowElapsedMs < ctx.emergencyBypassUntilElapsed
-        ) {
-            return PolicyDecision(BlockAction.ALLOW, "emergency_bypass")
-        }
-
         // 6. Content-level filters (YouTube Study / Shorts / Reels / Safe Browsing / Browser Study)
         val shortsRequested = ctx.legacyShortsEnabled ||
             activeModes.any { it.blockShorts || it.youtubeStudyOnly }
@@ -983,20 +984,21 @@ object ModePolicyEngine {
 
         // Browser Study + Safe Browsing
         val safeBrowsingMode = activeModes.firstOrNull { it.blockUnsafeDomains }
-        val browserAllowMode = activeModes.firstOrNull { it.browserAllowlistMode }
+        val allowModes = activeModes.filter { it.browserAllowlistMode }
+        val primaryAllowMode = allowModes.firstOrNull()
         val legacyDomainsActive = ctx.legacyDomains.isNotEmpty()
         val hasDomainPolicy = safeBrowsingMode != null ||
-            browserAllowMode != null ||
+            allowModes.isNotEmpty() ||
             activeModes.any { it.domains.isNotEmpty() } ||
             legacyDomainsActive ||
             ctx.enabledBrowserCategories.isNotEmpty()
 
         if (hasDomainPolicy && (isSupportedBrowser(pkg) || isLikelyBrowserPackage(pkg))) {
-            if (!isSupportedBrowser(pkg) && (browserAllowMode != null || safeBrowsingMode != null)) {
+            if (!isSupportedBrowser(pkg) && (primaryAllowMode != null || safeBrowsingMode != null)) {
                 return PolicyDecision(
                     action = BlockAction.BLOCK_BROWSER_UNSUPPORTED,
                     reasonCode = "unsupported_browser",
-                    modeName = (browserAllowMode ?: safeBrowsingMode)?.name,
+                    modeName = (primaryAllowMode ?: safeBrowsingMode)?.name,
                     remainingMs = activeRemainingMs,
                     strict = strict
                 )
@@ -1005,40 +1007,70 @@ object ModePolicyEngine {
                 if (legacyDomainsActive) addAll(ctx.legacyDomains)
                 activeModes.filter { !it.browserAllowlistMode }.forEach { addAll(it.domains) }
             }
-            val mergedAllowDomains = browserAllowMode?.domains ?: emptySet()
             val categories = ctx.enabledBrowserCategories +
                 if (safeBrowsingMode != null) setOf(DomainCategory.ADULT_UNSAFE) else emptySet()
 
-            val webEval = evaluateBrowserObservation(
-                pkg = pkg,
-                observation = ctx.browserObservation,
-                fallbackHost = ctx.detectedBrowserHost,
-                pageTitle = ctx.detectedBrowserTitle,
-                allowlistMode = browserAllowMode != null,
-                customDomains = if (browserAllowMode != null) mergedAllowDomains else mergedBlockDomains,
-                enabledCategories = categories,
-                kidsRestricted = false,
-                detectedViewIds = ctx.detectedViewIds
-            )
-            if (webEval.action != null) {
-                return PolicyDecision(
-                    action = webEval.action,
-                    reasonCode = webEval.reasonCode,
-                    modeName = (browserAllowMode ?: safeBrowsingMode ?: activeModes.firstOrNull())?.name,
-                    remainingMs = activeRemainingMs,
-                    strict = strict
+            // Enforce blocklists, categories, and Safe Browsing even when an allowlist mode is also active.
+            if (mergedBlockDomains.isNotEmpty() || categories.isNotEmpty()) {
+                val blockEval = evaluateBrowserObservation(
+                    pkg = pkg,
+                    observation = ctx.browserObservation,
+                    fallbackHost = ctx.detectedBrowserHost,
+                    pageTitle = ctx.detectedBrowserTitle,
+                    allowlistMode = false,
+                    customDomains = mergedBlockDomains,
+                    enabledCategories = categories,
+                    kidsRestricted = false,
+                    detectedViewIds = ctx.detectedViewIds
                 )
+                if (blockEval.action != null) {
+                    return PolicyDecision(
+                        action = blockEval.action,
+                        reasonCode = blockEval.reasonCode,
+                        modeName = (safeBrowsingMode ?: activeModes.firstOrNull())?.name,
+                        remainingMs = activeRemainingMs,
+                        strict = strict
+                    )
+                }
+            }
+
+            // Intersect all active browser allowlist modes (every allowlist mode must permit the host/page).
+            for (allowMode in allowModes) {
+                val allowEval = evaluateBrowserObservation(
+                    pkg = pkg,
+                    observation = ctx.browserObservation,
+                    fallbackHost = ctx.detectedBrowserHost,
+                    pageTitle = ctx.detectedBrowserTitle,
+                    allowlistMode = true,
+                    customDomains = allowMode.domains,
+                    enabledCategories = categories,
+                    kidsRestricted = false,
+                    detectedViewIds = ctx.detectedViewIds
+                )
+                if (allowEval.action != null) {
+                    return PolicyDecision(
+                        action = allowEval.action,
+                        reasonCode = allowEval.reasonCode,
+                        modeName = allowMode.name,
+                        remainingMs = activeRemainingMs,
+                        strict = strict
+                    )
+                }
             }
         }
 
-        // 6. Mindful breathing pause (only when no hard block fired)
+        // 7. Mindful breathing pause (only when no hard block fired)
         val pauseSet = ctx.legacyPauseApps + activeModes.flatMap { it.mindfulPauseApps }
+        val hardBlockedInMode = effectiveEnforcement && activeModes.any { mode ->
+            mode.validateAllowlist(ctx.installedUserPackages).safeToActivate &&
+                if (mode.allowlistMode) pkg !in mode.apps else pkg in mode.apps
+        }
         if (shouldTriggerMindfulPause(
                 pkg = pkg,
                 own = ctx.ownPkg,
                 protected = ctx.protectedPackages,
                 pausePackages = pauseSet,
-                enforcementActive = effectiveEnforcement && activeModes.any { pkg in it.apps },
+                enforcementActive = hardBlockedInMode,
                 limitReached = false,
                 nowElapsedMs = ctx.nowElapsedMs,
                 pausePassUntilMs = ctx.pausePassUntilElapsed

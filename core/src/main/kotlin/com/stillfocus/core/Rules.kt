@@ -108,7 +108,7 @@ fun normalizeDomainRule(raw: String): String? {
  */
 fun extractBrowserHost(rawText: String): String? {
     val trimmed = rawText.trim()
-    if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() }) return null
+    if (trimmed.isEmpty()) return null
     val lower = trimmed.lowercase()
     if (lower.startsWith("about:") || lower.startsWith("chrome://") ||
         lower.startsWith("edge://") || lower.startsWith("moz-extension://") ||
@@ -118,7 +118,23 @@ fun extractBrowserHost(rawText: String): String? {
         return null
     }
     val withScheme = when {
-        "://" in trimmed -> trimmed
+        "://" in trimmed -> {
+            val schemeEnd = trimmed.indexOf("://")
+            val authorityStart = schemeEnd + 3
+            val pathStart = trimmed.indexOfAny(charArrayOf('/', '?', '#'), startIndex = authorityStart)
+            val authority = if (pathStart == -1) trimmed.substring(authorityStart) else trimmed.substring(authorityStart, pathStart)
+            if (trimmed.substring(0, schemeEnd).any { it.isWhitespace() } || authority.any { it.isWhitespace() }) {
+                return null
+            }
+            if (pathStart == -1) {
+                trimmed
+            } else {
+                val tail = trimmed.substring(pathStart).replace(" ", "%20")
+                if (tail.any { it.isWhitespace() }) return null
+                trimmed.substring(0, pathStart) + tail
+            }
+        }
+        trimmed.any { it.isWhitespace() } -> return null
         DOMAIN_CANDIDATE_REGEX.matches(lower) -> "https://$trimmed"
         else -> return null
     }

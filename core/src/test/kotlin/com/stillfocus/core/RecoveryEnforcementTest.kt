@@ -65,4 +65,108 @@ class RecoveryEnforcementTest {
         }
         assertEquals(BlockAction.ALLOW, ModePolicyEngine.evaluate(c.copy(nowElapsedMs = 10000L + 15 * MINUTE_MS)).action)
     }
+
+    @Test fun nonStrictAdultEmergencyBypassAllowsNonStrictBlocksWithoutWeakeningStrictOrLimits() {
+        val study = ModeCatalog.defaultModes().first { it.id == "study" }.copy(
+            strictMode = false,
+            allowEmergency = true,
+            appLimitsMin = mapOf(game to 10),
+            appLaunchLimits = mapOf(game to 2)
+        )
+        val nonStrictCtx = ctx.copy(
+            pkg = game,
+            activeMode = study,
+            todayUsageMsByPkg = mapOf(game to 20 * MINUTE_MS),
+            todayLaunchesByPkg = mapOf(game to 5),
+            emergencyBypassUntilElapsed = 500_000L
+        )
+        val bypassed = ModePolicyEngine.evaluate(nonStrictCtx)
+        assertEquals(BlockAction.ALLOW, bypassed.action)
+        assertEquals("emergency_bypass", bypassed.reasonCode)
+
+        val noEmergencyMode = study.copy(allowEmergency = false)
+        assertEquals(
+            BlockAction.BLOCK_FULL,
+            ModePolicyEngine.evaluate(nonStrictCtx.copy(activeMode = noEmergencyMode)).action
+        )
+
+        val strictStudy = study.copy(strictMode = true)
+        assertEquals(
+            BlockAction.BLOCK_FULL,
+            ModePolicyEngine.evaluate(nonStrictCtx.copy(activeMode = strictStudy)).action
+        )
+    }
+
+    @Test fun concurrentBrowserModesEnforceBlocklistAndIntersectAllowlistsAndMindfulAllowlistPause() {
+        val template = ModeCatalog.defaultModes().first { it.id == "study" }
+        val allowA = template.copy(
+            id = "allow_a",
+            name = "Allow A",
+            apps = setOf("com.android.chrome", "com.notes.app"),
+            allowlistMode = true,
+            browserAllowlistMode = true,
+            domains = setOf("khanacademy.org", "wikipedia.org"),
+            mindfulPauseApps = setOf("com.notes.app")
+        )
+        val allowB = template.copy(
+            id = "allow_b",
+            name = "Allow B",
+            allowlistMode = false,
+            apps = emptySet(),
+            browserAllowlistMode = true,
+            domains = setOf("khanacademy.org", "reddit.com"),
+            blockUnsafeDomains = true
+        )
+        val blockMode = template.copy(
+            id = "block_reddit",
+            name = "Block Reddit",
+            allowlistMode = false,
+            apps = emptySet(),
+            browserAllowlistMode = false,
+            domains = setOf("reddit.com")
+        )
+        val base = ctx.copy(
+            pkg = "com.android.chrome",
+            activeMode = allowA,
+            activeScheduleModes = listOf(allowB, blockMode),
+            detectedBrowserHost = "khanacademy.org"
+        )
+        assertEquals(BlockAction.ALLOW, ModePolicyEngine.evaluate(base).action)
+        // Allowed in A but disallowed in B -> blocked by allowlist intersection
+        assertEquals(BlockAction.BLOCK_BROWSER_DOMAIN, ModePolicyEngine.evaluate(base.copy(detectedBrowserHost = "wikipedia.org")).action)
+        // Allowed in B & B's allowlist didn't hide blocklist mode -> blocked
+        assertEquals(BlockAction.BLOCK_BROWSER_DOMAIN, ModePolicyEngine.evaluate(base.copy(detectedBrowserHost = "reddit.com")).action)
+        // Allowed app in allowlist mode still honors mindfulPauseApps
+        assertEquals(BlockAction.MINDFUL_PAUSE, ModePolicyEngine.evaluate(base.copy(pkg = "com.notes.app")).action)
+    }
+
+    @Test fun youtubeParserAndBrowserHeuristicsHandleEdgeFormatsSafely() {
+        assertEquals(YouTubeRuleKind.VIDEO, parseYouTubeTarget("youtube.com/live/dQw4w9WgXcQ")?.kind)
+        assertEquals("dQw4w9WgXcQ", parseYouTubeTarget("http://youtu.be/dQw4w9WgXcQ?t=5")?.value)
+        assertEquals("@khanacademy", parseYouTubeTarget("youtube.com/@KhanAcademy")?.value)
+        assertEquals("org.mozilla.fenix".let { isLikelyBrowserPackage(it) }, true)
+        assertEquals("org.mozilla.firefox_beta".let { isLikelyBrowserPackage(it) }, true)
+        assertEquals("org.mozilla.focus".let { isLikelyBrowserPackage(it) }, true)
+        assertTrue("mozac_browser_toolbar_edit_url_view" in BROWSER_URL_VIEW_IDS)
+        assertTrue(isBenignBrowserStartScreen("Chrome", setOf("com.android.chrome:id/new_tab_page_layout")))
+        assertEquals(false, isBenignBrowserStartScreen("Chrome", emptySet()))
+        assertEquals("google.com", extractBrowserHost("https://google.com/search?q=hello world"))
+        assertEquals(null, extractBrowserHost("youtube.com study music"))
+        val unsafeWhileTyping = evaluateBrowserObservation(
+            pkg = "com.android.chrome",
+            observation = BrowserObservationResult(
+                resolvedHost = null,
+                surfaceState = BrowserSurfaceState.ADDRESS_ENTRY,
+                effectiveTitle = "nsfw search results",
+                mergedViewIds = setOf("com.android.chrome:id/url_bar"),
+                addressEntryPending = true
+            ),
+            fallbackHost = null,
+            allowlistMode = true,
+            customDomains = setOf("khanacademy.org"),
+            enabledCategories = setOf(DomainCategory.ADULT_UNSAFE),
+            kidsRestricted = false
+        )
+        assertEquals(BlockAction.BLOCK_BROWSER_UNSAFE, unsafeWhileTyping.action)
+    }
 }
