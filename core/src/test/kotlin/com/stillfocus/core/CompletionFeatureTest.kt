@@ -137,6 +137,11 @@ class CompletionFeatureTest {
 
         val whileRunning = NotificationFilterPolicy.resolveRestrictedPackages(
             blockedRulePackages = setOf("com.reddit.frontpage"),
+            legacyAllowlistMode = false,
+            legacySessionActive = true,
+            legacyScheduleActive = false,
+            shieldTemporarilyPaused = false,
+            strictActive = false,
             timedAppBlock = TimedAppBlock(
                 packages = setOf("com.zhiliaoapp.musically"),
                 clock = FocusClock(
@@ -158,8 +163,88 @@ class CompletionFeatureTest {
         assertTrue("com.zhiliaoapp.musically" in whileRunning)
         assertTrue(studyMode.apps.first() in whileRunning)
 
+        // Outside active session/schedule, legacy Block Apps list must NOT cancel notifications.
+        val whileIdleWithSavedRule = NotificationFilterPolicy.resolveRestrictedPackages(
+            blockedRulePackages = setOf("com.reddit.frontpage"),
+            legacyAllowlistMode = false,
+            legacySessionActive = false,
+            legacyScheduleActive = false,
+            timedAppBlock = null,
+            activeModeId = null,
+            activeModeClock = null,
+            modes = listOf(studyMode),
+            nowWall = 10_000L,
+            nowElapsed = 10_000L,
+            bootCount = 1,
+            nowLocal = nowLocal
+        )
+        assertTrue(whileIdleWithSavedRule.isEmpty())
+
+        // Allowlist mode selects ALLOWED apps, so they must never be treated as blocked notifications.
+        val whileAllowlistActive = NotificationFilterPolicy.resolveRestrictedPackages(
+            blockedRulePackages = setOf("com.notes.allowed"),
+            legacyAllowlistMode = true,
+            legacySessionActive = true,
+            legacyScheduleActive = false,
+            timedAppBlock = null,
+            activeModeId = null,
+            activeModeClock = null,
+            modes = emptyList(),
+            nowWall = 10_000L,
+            nowElapsed = 10_000L,
+            bootCount = 1,
+            nowLocal = nowLocal
+        )
+        assertFalse("com.notes.allowed" in whileAllowlistActive)
+
+        // Shield temporary pause stops non-strict mode/rules but keeps independent TimedAppBlock and Strict modes enforced.
+        val timedPkg = "com.zhiliaoapp.musically"
+        val shieldPausedNonStrict = NotificationFilterPolicy.resolveRestrictedPackages(
+            blockedRulePackages = setOf("com.reddit.frontpage"),
+            legacyAllowlistMode = false,
+            legacySessionActive = true,
+            legacyScheduleActive = false,
+            shieldTemporarilyPaused = true,
+            strictActive = false,
+            timedAppBlock = TimedAppBlock(
+                packages = setOf(timedPkg),
+                clock = FocusClock(1_000L, 1_000L, 30_000L, 1)
+            ),
+            activeModeId = studyMode.id,
+            activeModeClock = activeClock,
+            modes = listOf(studyMode),
+            nowWall = 10_000L,
+            nowElapsed = 10_000L,
+            bootCount = 1,
+            nowLocal = nowLocal
+        )
+        assertEquals(setOf(timedPkg), shieldPausedNonStrict)
+
+        val strictMode = ModeCatalog.defaultModes().first { it.id == "deep_focus" }
+        val shieldPausedStrict = NotificationFilterPolicy.resolveRestrictedPackages(
+            blockedRulePackages = setOf("com.reddit.frontpage"),
+            legacyAllowlistMode = false,
+            legacySessionActive = true,
+            legacyScheduleActive = false,
+            shieldTemporarilyPaused = true,
+            strictActive = true,
+            timedAppBlock = null,
+            activeModeId = strictMode.id,
+            activeModeClock = activeClock,
+            modes = listOf(strictMode),
+            nowWall = 10_000L,
+            nowElapsed = 10_000L,
+            bootCount = 1,
+            nowLocal = nowLocal
+        )
+        assertTrue(strictMode.apps.first() in shieldPausedStrict)
+        assertTrue("com.reddit.frontpage" in shieldPausedStrict)
+
         val whilePaused = NotificationFilterPolicy.resolveRestrictedPackages(
-            blockedRulePackages = emptySet(),
+            blockedRulePackages = setOf("com.reddit.frontpage"),
+            legacyAllowlistMode = false,
+            legacySessionActive = true,
+            legacyScheduleActive = false,
             timedAppBlock = null,
             activeModeId = studyMode.id,
             activeModeClock = activeClock.copy(paused = true),

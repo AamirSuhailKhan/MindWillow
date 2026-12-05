@@ -39,7 +39,7 @@ class FocusNotificationService : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         sbn ?: return
         val appCtx = applicationContext
-        if (AppRuntimeState.isShieldTemporarilyPaused || !hasNotificationListenerAccess(appCtx)) return
+        if (!hasNotificationListenerAccess(appCtx)) return
         val store = Store.get(appCtx)
         val snap = store.ensureLoadedLocked()
         if (!snap.notifFilterEnabled) return
@@ -47,9 +47,17 @@ class FocusNotificationService : NotificationListenerService() {
         val nowElapsed = SystemClock.elapsedRealtime()
         val boot = bootCount(appCtx)
         val nowLocal = LocalDateTime.now()
+        val legacySessionActive = snap.active?.let {
+            it.kind == "focus" && it.remainingAt(nowWall, nowElapsed, boot) > 0L
+        } == true
 
         val restricted = NotificationFilterPolicy.resolveRestrictedPackages(
             blockedRulePackages = snap.rules.filter { it.blocked }.map { it.pkg }.toSet(),
+            legacyAllowlistMode = snap.legacyAllowlistMode,
+            legacySessionActive = legacySessionActive,
+            legacyScheduleActive = Store.isScheduleActive(snap.plans, nowLocal),
+            shieldTemporarilyPaused = AppRuntimeState.isShieldTemporarilyPaused,
+            strictActive = snap.isStrictActive(),
             timedAppBlock = snap.timedAppBlock,
             activeModeId = snap.activeMode?.modeId,
             activeModeClock = snap.activeMode?.clock,

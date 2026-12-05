@@ -54,6 +54,11 @@ object NotificationFilterPolicy {
 
     fun resolveRestrictedPackages(
         blockedRulePackages: Set<String>,
+        legacyAllowlistMode: Boolean = false,
+        legacySessionActive: Boolean = false,
+        legacyScheduleActive: Boolean = false,
+        shieldTemporarilyPaused: Boolean = false,
+        strictActive: Boolean = false,
         timedAppBlock: TimedAppBlock?,
         activeModeId: String?,
         activeModeClock: ActiveModeClock?,
@@ -63,23 +68,43 @@ object NotificationFilterPolicy {
         bootCount: Int,
         nowLocal: LocalDateTime
     ): Set<String> {
-        val restricted = HashSet<String>(blockedRulePackages)
+        val restricted = HashSet<String>()
+        // Independent timed quick-blocks continue enforcing even when shield/mode is temporarily paused.
         timedAppBlock?.takeIf { it.isActive(nowWall, nowElapsed, bootCount) }?.packages?.let {
             restricted.addAll(it)
         }
-        if (!activeModeId.isNullOrBlank() &&
+        val activePaused = activeModeClock?.paused == true
+        val activeRunning = !activeModeId.isNullOrBlank() &&
             activeModeClock != null &&
-            !activeModeClock.paused &&
+            !activePaused &&
             activeModeClock.remaining(nowWall, nowElapsed, bootCount) > 0L
-        ) {
+
+        if (activeRunning) {
             val mode = modes.firstOrNull { it.id == activeModeId }
-            if (mode != null && !mode.allowlistMode) {
+            if (mode != null && !mode.allowlistMode && (!shieldTemporarilyPaused || mode.strictMode || strictActive)) {
                 restricted.addAll(mode.apps)
             }
         }
         modes
-            .filter { !it.futureScoped && it.enabled && it.scheduleEnabled && it.isScheduledActive(nowLocal) && !it.allowlistMode }
+            .filter {
+                !it.futureScoped &&
+                    it.enabled &&
+                    it.scheduleEnabled &&
+                    it.isScheduledActive(nowLocal) &&
+                    !it.allowlistMode &&
+                    (!shieldTemporarilyPaused || it.strictMode || strictActive)
+            }
             .forEach { restricted.addAll(it.apps) }
+
+        // Legacy Block Apps rules apply only when a non-paused focus session or plan schedule is active
+        // in blocklist mode (never allowlist mode, and suspended when non-strict shield is paused).
+        val legacyRuleEffective = (legacySessionActive || legacyScheduleActive) &&
+            !legacyAllowlistMode &&
+            !activePaused &&
+            (!shieldTemporarilyPaused || strictActive)
+        if (legacyRuleEffective) {
+            restricted.addAll(blockedRulePackages)
+        }
         return restricted
     }
 }
