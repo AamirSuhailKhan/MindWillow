@@ -54,7 +54,7 @@ Supports user-selectable custom swatches (`#204A39`, `#3A6351`, `#456D59`, `#1D4
 All font files reside offline in `app/src/main/res/font/`:
 - **Display / Headings (`HeadingFontFamily`):** `plus_jakarta_sans_semibold.ttf` (`29,780` B) & `plus_jakarta_sans_bold.ttf` (`29,740` B).
 - **Body / Numerals (`BodyFontFamily`):** `inter_regular.ttf` (`66,912` B), `inter_medium.ttf` (`66,992` B), `inter_semibold.ttf` (`67,144` B).
-- **Devanagari (`hi`):** Clean automatic OS fallback to `Noto Sans Devanagari`; **828 strings** and **35 plural groups** verified at 100% key and placeholder parity between `values/strings.xml` and `values-hi/strings.xml` via `Milestone7AppTest`.
+- **Devanagari (`hi`):** Clean automatic OS fallback to `Noto Sans Devanagari`; **872 strings** and **36 plural groups** verified at 100% key and placeholder parity between `values/strings.xml` and `values-hi/strings.xml` via `Milestone7AppTest`.
 
 ---
 
@@ -64,8 +64,8 @@ All font files reside offline in `app/src/main/res/font/`:
    - Strictly computed from persisted focus session progress (`elapsed / plannedDuration`, or `elapsed / 60m` milestone in Stopwatch mode). Returns `0f` during Pomodoro breaks so breaks never inflate plant growth.
    - Stops cleanly when paused, resumes cleanly from exact millisecond deltas across screen rotation, backgrounding, process kill, theme switch, and reboot.
 2. **Continuous 6-Phase Botanical Sequence:** `0` Seed -> `1` Sprout -> `2` Growing leaves -> `3` Budding -> `4` Flourishing -> `5` Full bloom (`<=0.005f`..`>0.85f`), smoothly interpolated via `animateFloatAsState` (disabled when `reduceMotion = true`).
-3. **8 Distinct Implemented Species (`PlantSpecies`):**
-   - *Sunflower* (`सूरजमुखी`), *Garden Daisy* (`गुलबहार`), *Lavender* (`लैवेंडर`), *Spring Tulip* (`ट्यूलिप`), *Woodland Fern* (`फर्न` with pinnate leaflets and unfurling fiddlehead crosier), *Mini Bonsai* (`बोनसाई` with forked gnarled trunk and layered foliage clouds), *Jade Succulent* (`जेड पौधा` with concentric inner rosette layer), and *Cherry Blossom* (`चेरी ब्लॉसम` with 5-petal rotated sakura clusters).
+3. **10 Distinct Implemented Species (`PlantSpecies`):**
+   - *Sunflower* (`सूरजमुखी`), *Garden Daisy* (`गुलबहार`), *Lavender* (`लैवेंडर`), *Spring Tulip* (`ट्यूलिप`), *Woodland Fern* (`फर्न` with pinnate leaflets and unfurling fiddlehead crosier), *Mini Bonsai* (`बोनसाई` with forked gnarled trunk and layered foliage clouds), *Jade Succulent* (`जेड पौधा` with concentric inner rosette layer), *Cherry Blossom* (`चेरी ब्लॉसम` with 5-petal rotated sakura clusters), *Small Oak* (`छोटा ओक` with forked sturdy limbs & full-bloom acorn), and *Peace Lily* (`पीस लिली` with lanceolate emerald leaves, curved ivory spathe & golden spadix).
    - Unimplemented species are never displayed.
 4. **Persistent Garden Sanctuary (`LivingGardenSanctuaryCard` & `GardenIllustration`):**
    - Links completed sessions with stable ID, species tag, subject, intention, timestamp, and duration (`1` leaf = `25m`, progression levels `1` Seed -> `5` Grove). Interrupted/discarded sessions never award completed plants or destroy previously earned garden entries.

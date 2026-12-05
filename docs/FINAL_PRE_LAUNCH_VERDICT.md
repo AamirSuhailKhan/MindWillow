@@ -1,6 +1,6 @@
 # Final Pre-Launch Verdict & Release Gate Assessment — **MindWillow** (`com.stillfocus.app`)
 
-> **Date / Baseline Commit:** `2026-12-05` · Latest code commit **`aba17d6`** (plus consolidated docs & hygiene commit) · Zero additional spend (`₹0`) · Strictly honest local vs hardware vs external separation.
+> **Date / Baseline Commit:** `2026-12-05` · Latest code commit **`f8d44fd`** (plus consolidated docs hygiene commit) · Zero additional spend (`₹0`) · Strictly honest local vs hardware vs external separation.
 
 ---
 
@@ -8,22 +8,22 @@
 
 | Layer | Verdict | Authoritative Basis |
 |---|---|---|
-| **Overall Release Status** | **`ENGINEERING-READY RELEASE CANDIDATE — OWNER ACCEPTANCE PENDING`** | Every code defect identified in `ISS-01..ISS-20` & `FU-REC-01..08` is fixed cleanly in Kotlin/Compose/Node.js, verified by green unit tests, Android Lint, R8 builds, and SDK binary audits. |
-| **Local Development & CI Quality Gate** | **`READY`** | `:core:test` **`63/63`**, `:app:testAdfreeDebugUnitTest` **`28/28`**, `:app:testMonetizedDebugUnitTest` **`28/28`**, `node --test` **`12/12`**, `:app:lintAdfreeDebug` & `:app:lintMonetizedDebug` **`0` errors**, `assembleAdfreeDebug`/`Release`/`bundleAdfreeRelease`/`assembleMonetizedDebug` all `BUILD SUCCESSFUL`, `assembleMonetizedRelease` properly **fails closed** at `:app:checkProductionConfig`. |
-| **Physical Hardware Gate (`Infinix NOTE 50X 5G`)** | **`OWNER MANUAL ACCEPTANCE PENDING`** | No `adb` / physical-device runs were executed during the final recovery commits (`4afb1ef..aba17d6`). Historical pre-recovery checks (`4499e0e`/`726b4ff`) confirmed core stability, and the full post-recovery checklist (**Sections A–J, `310` launch trials + `24` modes**) is ready in [OWNER_MANUAL_ACCEPTANCE_GUIDE.md](OWNER_MANUAL_ACCEPTANCE_GUIDE.md). |
-| **Commercial Play Publishing** | **`NOT APPROVED`** *(Requires Manual + External Gates)* | Remains blocked cleanly on: (1) Owner manual physical QA pass, (2) Final **MindWillow** brand/operator identity confirmation & hosted `website/` legal URLs, (3) Play Console registration/keystore/12-tester closed test track, and (4) if releasing `monetized`, live Cloudflare D1/Worker + Play Billing + AdMob/UMP setup. |
+| **Overall Release Status** | **`ENGINEERING-READY RELEASE CANDIDATE — OWNER ACCEPTANCE PENDING`** | Every real code defect across `ISS-01..ISS-20` & `FU-REC-01..08` (plus external `MW-001..208` provenance reconciliation, 10 botanical species, 8 soundscapes + volume/preview, optional `FocusNotificationService`, 4-step Custom Mode Builder, Simple View, sanitized diagnostic export, and isolated `adfreeQa` build) is verified locally across Gradle, Lint, R8, SDK inspection, and Node backend tests. |
+| **Local Development & CI Quality Gate** | **`READY`** | `:core:test` **`66/66`**, `:app:testAdfreeDebugUnitTest` **`29/29`**, `:app:testMonetizedDebugUnitTest` **`29/29`**, `node --test` **`12/12`**, `:app:lintAdfreeDebug` & `:app:lintMonetizedDebug` **`0` errors (`12` warnings)**, `assembleAdfreeDebug`/`assembleAdfreeQa`/`assembleAdfreeRelease`/`bundleAdfreeRelease`/`assembleMonetizedDebug` **`BUILD SUCCESSFUL`**, `assembleMonetizedRelease` properly **fails closed** (`exit 1`). |
+| **Physical Hardware Gate (`Infinix NOTE 50X 5G`)** | **`OWNER MANUAL ACCEPTANCE PENDING`** | No `adb` / physical-device runs were executed during recovery/completion commits (`4afb1ef..f8d44fd`). Historical pre-recovery checks (`4499e0e`/`726b4ff`) confirmed core stability, and the full post-recovery checklist (**Sections A–J, `310` launch trials + `24` modes + `.qa` PIN test + `10` plants + `8` sounds + Notification filter**) awaits owner verification in [OWNER_MANUAL_ACCEPTANCE_GUIDE.md](OWNER_MANUAL_ACCEPTANCE_GUIDE.md). |
+| **Commercial Play Publishing** | **`NOT APPROVED`** *(Requires Manual + External Gates)* | Remains blocked cleanly on: (1) Owner manual physical QA pass, (2) Final **MindWillow** brand/operator identity confirmation & hosted `website/` legal URLs, (3) Play Console registration/keystore/12-tester closed test track, and (4) if releasing `monetized`, live Cloudflare D1/Worker + Play Billing + AdMob/UMP setup (`100 -> 1,000,000` user cost model in [MONETIZATION_AND_BACKEND_REPORT.md](MONETIZATION_AND_BACKEND_REPORT.md)). |
 
 ---
 
 ## 2. Flavor-by-Flavor Shipping Readiness
 
 ### A. **`adfree` Flavor (`isDefault = true` — Offline Free / Family-Isolated Release Track)**
-- **Engineering Status:** **Compiles cleanly (`app-adfree-release-unsigned.apk` `3.19 MB`, `app-adfree-release.aab` `5.90 MB`, `zipalign` exit `0`)** with **`0` Google Mobile Ads, `0` UMP, `0` `AD_ID`, `0` `AdServices`, `0` `WorkManager`**, `android:allowBackup="false"`, `android:usesCleartextTraffic="false"`, `AmbientAudioService` R8 keep rule intact, and full 24-mode + YouTube Study + Kids PIN/activities functionality working offline for `₹0`.
+- **Engineering Status:** **Compiles cleanly (`app-adfree-release-unsigned.apk` `3.25 MB`, `app-adfree-release.aab` `5.97 MB`, `app-adfree-qa.apk` `19.92 MB`, `zipalign` exit `0`)** with **`0` Google Mobile Ads, `0` UMP, `0` `AD_ID`, `0` `AdServices`, `0` `WorkManager`**, `android:allowBackup="false"`, `android:usesCleartextTraffic="false"`, `AmbientAudioService` + `FocusNotificationService` verified intact, and full 24-mode + YouTube Study + Kids PIN/activities functionality working offline for `₹0`.
 - **What Remains:** Owner manual acceptance pass -> upload keystore signing -> legal website deploy (`privacy.html`, `terms.html`, `support.html`, `delete-data.html`) -> Play Console submission & 12-tester closed test.
 - *Recommendation:* Ship **`adfreeRelease`** first to Google Play Closed Testing if publishing to general/family audiences before adding commercial ad complexity.
 
 ### B. **`monetized` Flavor (`ADS_ENABLED = true` — Strict `18+` Adult Hybrid Track)**
-- **Engineering Status:** **Compile/Test/Lint green (`testMonetizedDebugUnitTest` `28/28`, `lintMonetizedDebug` `0` errors)** with fixed `ADULT_18_PLUS` Billing reconnect, crash-safe `/spend` + `stopwatchMode`/`intention` recovery, honest regional pricing format (`plus_offer_fmt`), strict HTTP `413/400` + `/ssv` IP rate-limited Cloudflare Worker (`12/12` Node tests), and **`checkProductionConfig` verified failing closed (`exit 1`)** when `API_URL`/`ADMOB_*` are unset.
+- **Engineering Status:** **Compile/Test/Lint green (`testMonetizedDebugUnitTest` `29/29`, `lintMonetizedDebug` `0` errors)** with fixed `ADULT_18_PLUS` Billing reconnect, crash-safe `/spend` + `stopwatchMode`/`intention` recovery, honest regional pricing format (`plus_offer_fmt`), strict HTTP `413/400` + `/ssv` IP rate-limited Cloudflare Worker (`12/12` Node tests), full `100 -> 1,000,000` scale cost model, and **`checkProductionConfig` verified failing closed (`exit 1`)** when `API_URL`/`ADMOB_*` are unset.
 - **What Remains:** All of **`adfree`** gates **plus** live Cloudflare Worker + D1 (`0001..0003`), Play Console `stillfocus_monthly` SKU, AdMob Rewarded (`60 focus_minutes` SSV), UMP consent, `app-ads.txt`, and `MAN-J01..J03` Play License Tester verification (`Target Audience: 18+`).
 
 ---

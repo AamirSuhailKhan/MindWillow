@@ -44,4 +44,19 @@ Verified locally against SQLite + Web Crypto `node:test` (`node --test backend\t
 ## 4. Fail-Closed Release Production Gate (`app/build.gradle.kts`)
 
 - `checkProductionConfig` hooks `preMonetizedReleaseBuild` and blocks public `monetizedRelease` compilation unless valid HTTPS `API_URL`, live `ADMOB_APP_ID`, and live `ADMOB_REWARDED_ID` are set in local `%USERPROFILE%\.gradle\gradle.properties`.
-- **Unit Economics Note (Projected Estimate — Pre-Launch):** Keeping core modes, planner, blocking, garden, and Kids 100% local in SQLite eliminates server traffic from offline users cleanly inside Cloudflare Workers/D1 free tiers until scale requires paid plans.
+
+---
+
+## 5. Pre-Launch Unit Economics & Scale Cost Model (`100 -> 1,000,000` Users, Part 54)
+
+> **Projected Estimates Only:** Zero live Play Console, D1, or AdMob revenue figures exist prior to launch. Numbers below model Cloudflare Workers (`Free` vs `Paid $5/mo`) and Cloudflare D1 (`Free: 5M reads/day · 100k writes/day` vs `Paid: 25B reads/mo · 50M writes/mo`) assuming ~25% of installs opt into adult `18+` online features and each active `monetized` user generates ~2 reads + ~1 write per active day (`State` + `Reward/Spend`):
+
+| Active Monthly Users (MAU) | Daily Online `monetized` Users (~25%) | Daily D1 Reads / Writes | Cloudflare Infra Tier | Store / GST / Refunds Note (`₹15/mo` Hypothetical Floor) | Projected Monthly Infra Cost |
+|---|---|---|---|---|---|
+| **100 MAU** | ~25/day (~750/mo active adult) | ~50 reads · ~25 writes | **Workers + D1 Free Tier** | Play service fee (`15%`), INR GST/FX deductions (~`18%` GST if applicable), refunds; ~1–2 paid subs (`<= ₹25` gross) cannot fund fixed support overhead alone | **$0 (`₹0`)** |
+| **1,000 MAU** | ~250/day | ~500 reads · ~250 writes | **Workers + D1 Free Tier** | Same Play `15%` fee tier (<$1M); if ~2% adult conversion (`~20` subs at `₹15`), gross `~₹300/mo`, net post-Play/GST `~₹210–₹240/mo`; Rewarded SSV yields modest eCPM variance in India | **$0 (`₹0`)** |
+| **10,000 MAU** | ~2,500/day | ~5,000 reads · ~2,500 writes | **Workers + D1 Free Tier** | Within D1 Free `100k writes/day` ceiling (`2.5%` utilization); `~200` subs at `₹15` (`~₹3,000` gross -> `~₹2,100` net) covers domain renewal cleanly | **$0 (`₹0`)** |
+| **100,000 MAU** | ~25,000/day | ~50k reads · ~25k writes (peak ~60k writes) | **Upgrade to Workers Paid (`$5/mo`) + D1 Paid (`$5/mo` base)** | Approaching daily free write cap on burst days (`RATE_LIMITS` upserts); Play regional minimum pricing (`₹15` may be adjusted to regional Play minimums/purchasing power parity); ~2,000 subs (`₹15`) yields substantial margin over `$5–$10` serverless cost | **~$5–$10/mo** *(if D1 burst exceeds free write quota)* |
+| **1,000,000 MAU** | ~250,000/day | ~500k reads (~15M/mo) · ~250k writes (~7.5M/mo) | **Cloudflare Workers Paid + D1 Paid** | Below 25B D1 reads / 50M D1 writes included tier! Primary costs shift to **customer support moderation, Play refund disputes, third-party YT/OS maintenance**, rather than serverless Worker bill (~`$5–$15/mo`) | **~$5–$20/mo serverless** + Owner support time |
+
+- **Critical Viability Caveats:** (1) Profitable unit economics at `₹15/month` in India depend heavily on Play Console minimum transaction fees, UPI/billing failure rates, and support overhead—verify live regional pricing inside Play Console **Monetize > Subscriptions** before fixing retail copy. (2) Keeping core focus/blocking/planner/Kids 100% offline guarantees that even a viral spike of offline/`adfree` users adds **$0 server load** and protects server stability with `/state` 60s Play cooldowns and `/spend/status` zero-Play-API reads.
