@@ -154,43 +154,104 @@ object UsageTracker {
         return queryWindowUsage(context, startMs, nowMs)
     }
 
+    internal enum class SystemUsageEventKind {
+        FOREGROUND,
+        PAUSE,
+        SCREEN_OFF
+    }
+
+    internal data class SystemUsageEvent(
+        val pkg: String,
+        val className: String?,
+        val timestamp: Long,
+        val kind: SystemUsageEventKind
+    )
+
+    internal fun buildRawUsageEvents(events: List<SystemUsageEvent>): List<RawUsageEvent> {
+        if (events.isEmpty()) return emptyList()
+        val sorted = events.sortedBy { it.timestamp }
+        val result = ArrayList<RawUsageEvent>(sorted.size)
+        val openForeground = HashSet<String>()
+        var i = 0
+        while (i < sorted.size) {
+            val ev = sorted[i]
+            when (ev.kind) {
+                SystemUsageEventKind.SCREEN_OFF -> {
+                    for (activePkg in openForeground) {
+                        result.add(RawUsageEvent(activePkg, ev.timestamp, isForeground = false, isBackground = true))
+                    }
+                    openForeground.clear()
+                    i++
+                }
+                SystemUsageEventKind.FOREGROUND -> {
+                    if (ev.pkg.isNotBlank()) {
+                        openForeground.add(ev.pkg)
+                        result.add(RawUsageEvent(ev.pkg, ev.timestamp, isForeground = true, isBackground = false))
+                    }
+                    i++
+                }
+                SystemUsageEventKind.PAUSE -> {
+                    if (ev.pkg.isBlank()) {
+                        i++
+                        continue
+                    }
+                    // Internal navigation inside the same package (ActivityA paused -> ActivityB resumed <= 2s
+                    // with no intervening package or screen-off) must NOT close foreground or inflate launches.
+                    val next = sorted.getOrNull(i + 1)
+                    val isInternalSwitch = next != null &&
+                        next.kind == SystemUsageEventKind.FOREGROUND &&
+                        next.pkg == ev.pkg &&
+                        !ev.className.isNullOrBlank() &&
+                        !next.className.isNullOrBlank() &&
+                        ev.className != next.className &&
+                        (next.timestamp - ev.timestamp) in 0L..2_000L
+                    if (isInternalSwitch && ev.pkg in openForeground) {
+                        i += 2
+                    } else {
+                        openForeground.remove(ev.pkg)
+                        result.add(RawUsageEvent(ev.pkg, ev.timestamp, isForeground = false, isBackground = true))
+                        i++
+                    }
+                }
+            }
+        }
+        return result
+    }
+
     fun queryWindowUsage(context: Context, startMs: Long, endMs: Long): List<AppUsageInfo> {
         if (!hasUsageAccess(context) || endMs <= startMs) return emptyList()
         val manager = context.getSystemService(UsageStatsManager::class.java) ?: return emptyList()
         return runCatching {
             val lookbackStart = (startMs - 12L * 3600_000L).coerceAtLeast(0L)
             val usageEvents = manager.queryEvents(lookbackStart, endMs)
-            val rawEvents = ArrayList<RawUsageEvent>(256)
+            val systemEvents = ArrayList<SystemUsageEvent>(256)
             val event = UsageEvents.Event()
             while (usageEvents.hasNextEvent()) {
                 usageEvents.getNextEvent(event)
-                val pkg = event.packageName ?: continue
+                val pkg = event.packageName.orEmpty()
                 val type = event.eventType
                 @Suppress("DEPRECATION")
-                val isFg = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    type == UsageEvents.Event.ACTIVITY_RESUMED || type == UsageEvents.Event.MOVE_TO_FOREGROUND
-                } else {
-                    type == UsageEvents.Event.MOVE_TO_FOREGROUND
+                val kind = when {
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+                        type == UsageEvents.Event.SCREEN_NON_INTERACTIVE -> SystemUsageEventKind.SCREEN_OFF
+                    (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && type == UsageEvents.Event.ACTIVITY_RESUMED) ||
+                        type == UsageEvents.Event.MOVE_TO_FOREGROUND -> SystemUsageEventKind.FOREGROUND
+                    (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && type == UsageEvents.Event.ACTIVITY_PAUSED) ||
+                        type == UsageEvents.Event.MOVE_TO_BACKGROUND -> SystemUsageEventKind.PAUSE
+                    else -> null
                 }
-                @Suppress("DEPRECATION")
-                val isBg = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    type == UsageEvents.Event.ACTIVITY_PAUSED ||
-                        type == UsageEvents.Event.ACTIVITY_STOPPED ||
-                        type == UsageEvents.Event.MOVE_TO_BACKGROUND
-                } else {
-                    type == UsageEvents.Event.MOVE_TO_BACKGROUND
-                }
-                if (isFg || isBg) {
-                    rawEvents.add(
-                        RawUsageEvent(
+                if (kind != null && (kind == SystemUsageEventKind.SCREEN_OFF || pkg.isNotBlank())) {
+                    systemEvents.add(
+                        SystemUsageEvent(
                             pkg = pkg,
+                            className = event.className,
                             timestamp = event.timeStamp,
-                            isForeground = isFg,
-                            isBackground = isBg
+                            kind = kind
                         )
                     )
                 }
             }
+            val rawEvents = buildRawUsageEvents(systemEvents)
             val map = aggregateUsageDetails(rawEvents, startMs, endMs)
             map.entries
                 .filter { it.value.ms > 0L || it.value.launches > 0 }

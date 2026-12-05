@@ -6,6 +6,7 @@ import com.stillfocus.core.LocalBackupCodec
 import com.stillfocus.core.MINUTE_MS
 import com.stillfocus.core.ModeCatalog
 import com.stillfocus.core.PlantSpecies
+import com.stillfocus.core.aggregateUsageDetails
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -136,5 +137,25 @@ class RecoveryRegressionTest {
         assertTrue(mainKt.contains("produceState(") && mainKt.contains("hasBlocking(this@MainActivity)"))
         val blockKt = resolveAppFile("src/main/java/com/stillfocus/app/ui/screens/BlockScreen.kt").readText(Charsets.UTF_8)
         assertTrue(blockKt.contains("produceState(") && blockKt.contains("AppRuntimeState.computeShieldHealth(context)"))
+    }
+
+    @Test
+    fun usageTrackerCollapsesInternalActivitySwitchesAndClosesOnScreenOff() {
+        val ig = "com.instagram.android"
+        val launcher = "com.android.launcher3"
+        val raw = UsageTracker.buildRawUsageEvents(
+            listOf(
+                UsageTracker.SystemUsageEvent(ig, "MainActivity", 1_000L, UsageTracker.SystemUsageEventKind.FOREGROUND),
+                UsageTracker.SystemUsageEvent(ig, "MainActivity", 2_000L, UsageTracker.SystemUsageEventKind.PAUSE),
+                UsageTracker.SystemUsageEvent(ig, "ReelViewerActivity", 2_080L, UsageTracker.SystemUsageEventKind.FOREGROUND),
+                UsageTracker.SystemUsageEvent(ig, "ReelViewerActivity", 5_000L, UsageTracker.SystemUsageEventKind.PAUSE),
+                UsageTracker.SystemUsageEvent(launcher, "Launcher", 5_100L, UsageTracker.SystemUsageEventKind.FOREGROUND),
+                UsageTracker.SystemUsageEvent(ig, "MainActivity", 10_000L, UsageTracker.SystemUsageEventKind.FOREGROUND),
+                UsageTracker.SystemUsageEvent("", null, 13_000L, UsageTracker.SystemUsageEventKind.SCREEN_OFF)
+            )
+        )
+        val agg = aggregateUsageDetails(raw, 0L, 20_000L)
+        assertEquals(7_000L, agg[ig]?.ms)
+        assertEquals(2, agg[ig]?.launches)
     }
 }
