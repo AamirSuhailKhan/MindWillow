@@ -221,7 +221,7 @@
     <string name="plus_grace">रियायती अवधि — Play में भुगतान अपडेट करें</string>
     <string name="plus_cancelled">रद्द — अवधि समाप्त होने तक सक्रिय</string>
     <string name="plus_pending">भुगतान पुष्टि लंबित है</string>
-    <string name="plus_offer_fmt">प्रस्तावित ₹15/माह · Google Play मूल्य: %1$s</string>
+    <string name="plus_offer_fmt">वैकल्पिक मासिक योजना · Google Play मूल्य: %1$s</string>
     <string name="plus_desc">कॉन्फ़िगर होने पर वयस्कों के लिए वैकल्पिक ऑनलाइन Plus योजना। बुनियादी फ़ोकस, 24 मोड, Shorts/Reels फ़िल्टर, सुरक्षित ब्राउज़िंग, अध्ययन लाइब्रेरी, योजना और आँकड़े हमेशा मुफ़्त रहेंगे।</string>
     <plurals name="plus_credits_fmt">
         <item quantity="one">%1$d इनाम उन्नत मिनट उपलब्ध</item>

@@ -166,7 +166,28 @@ class Monetization(private val activity: MainActivity, private val store: Store)
                 subscriptionStatus = "SUBSCRIPTION_STATE_ACTIVE"
             }
             refresh()
+            connect(silentRestore = true)
         }
+    }
+
+    private fun savePendingSpendMeta(requestId: String, stopwatchMode: Boolean, intention: String) {
+        val obj = JSONObject()
+            .put("stopwatchMode", stopwatchMode)
+            .put("intention", intention.take(120))
+        store.prefs.edit { putString("pending_spend_meta_$requestId", obj.toString()) }
+    }
+
+    private fun readPendingSpendMeta(requestId: String): Pair<Boolean, String> {
+        val raw = store.prefs.getString("pending_spend_meta_$requestId", null).orEmpty()
+        if (raw.isBlank()) return false to ""
+        return runCatching {
+            val obj = JSONObject(raw)
+            obj.optBoolean("stopwatchMode", false) to obj.optString("intention", "")
+        }.getOrElse { false to "" }
+    }
+
+    private fun clearPendingSpendMeta(requestId: String) {
+        store.prefs.edit { remove("pending_spend_meta_$requestId") }
     }
 
     fun connect(silentRestore: Boolean = true) {
@@ -350,6 +371,7 @@ class Monetization(private val activity: MainActivity, private val store: Store)
         val requestId = UUID.randomUUID().toString()
         withContext(Dispatchers.IO) {
             store.createPendingSpend(requestId, minutes, subject, strict, "focus")
+            savePendingSpendMeta(requestId, stopwatchMode, intention)
         }
 
         if (debugLocal) {
@@ -357,6 +379,7 @@ class Monetization(private val activity: MainActivity, private val store: Store)
                 message = lstr(R.string.notice_insufficient_credits)
                 withContext(Dispatchers.IO) {
                     store.updatePendingSpendState(requestId, PendingSpend.STATE_CANCELLED, "Insufficient debug credits")
+                    clearPendingSpendMeta(requestId)
                 }
                 return false
             }
@@ -379,6 +402,7 @@ class Monetization(private val activity: MainActivity, private val store: Store)
             if (started) {
                 withContext(Dispatchers.IO) {
                     store.updatePendingSpendState(requestId, PendingSpend.STATE_CONSUMED)
+                    clearPendingSpendMeta(requestId)
                 }
                 return true
             }
@@ -387,6 +411,7 @@ class Monetization(private val activity: MainActivity, private val store: Store)
             message = lstr(R.string.notice_session_failed)
             withContext(Dispatchers.IO) {
                 store.updatePendingSpendState(requestId, PendingSpend.STATE_CANCELLED, lstr(R.string.billing_spend_no_session))
+                clearPendingSpendMeta(requestId)
             }
             return false
         }
@@ -395,6 +420,7 @@ class Monetization(private val activity: MainActivity, private val store: Store)
             message = lstr(R.string.billing_spend_no_backend)
             withContext(Dispatchers.IO) {
                 store.updatePendingSpendState(requestId, PendingSpend.STATE_CANCELLED, lstr(R.string.billing_spend_no_backend))
+                clearPendingSpendMeta(requestId)
             }
             return false
         }
@@ -409,8 +435,11 @@ class Monetization(private val activity: MainActivity, private val store: Store)
             applyState(result)
             result.optBoolean("allowed", false)
         }.getOrElse {
+            val recoveredSelf = recoverPendingSpends(autoStartRequestId = requestId)
+            if (recoveredSelf) {
+                return true
+            }
             message = lstr(R.string.billing_spend_check_failed_fmt, it.message.orEmpty())
-            recoverPendingSpends()
             return false
         }
 
@@ -418,6 +447,7 @@ class Monetization(private val activity: MainActivity, private val store: Store)
             message = lstr(R.string.notice_insufficient_credits)
             withContext(Dispatchers.IO) {
                 store.updatePendingSpendState(requestId, PendingSpend.STATE_CANCELLED, lstr(R.string.billing_spend_insufficient))
+                clearPendingSpendMeta(requestId)
             }
             return false
         }
@@ -439,6 +469,7 @@ class Monetization(private val activity: MainActivity, private val store: Store)
         if (started) {
             withContext(Dispatchers.IO) {
                 store.updatePendingSpendState(requestId, PendingSpend.STATE_CONSUMED)
+                clearPendingSpendMeta(requestId)
             }
             pendingRecovery = null
             return true
@@ -450,11 +481,11 @@ class Monetization(private val activity: MainActivity, private val store: Store)
         return false
     }
 
-    suspend fun recoverPendingSpends() {
+    suspend fun recoverPendingSpends(autoStartRequestId: String? = null): Boolean {
         val unresolved = withContext(Dispatchers.IO) { store.unresolvedPendingSpends() }
         if (unresolved.isEmpty()) {
             pendingRecovery = null
-            return
+            return false
         }
         val currentActive = withContext(Dispatchers.IO) { store.active() }
         for (item in unresolved) {
@@ -462,6 +493,7 @@ class Monetization(private val activity: MainActivity, private val store: Store)
                 if (debugLocal || BuildConfig.API_URL.isBlank()) {
                     withContext(Dispatchers.IO) {
                         store.updatePendingSpendState(item.requestId, PendingSpend.STATE_CANCELLED)
+                        clearPendingSpendMeta(item.requestId)
                     }
                     continue
                 }
@@ -476,6 +508,7 @@ class Monetization(private val activity: MainActivity, private val store: Store)
                 } else {
                     withContext(Dispatchers.IO) {
                         store.updatePendingSpendState(item.requestId, PendingSpend.STATE_CANCELLED)
+                        clearPendingSpendMeta(item.requestId)
                     }
                 }
             }
@@ -487,31 +520,56 @@ class Monetization(private val activity: MainActivity, private val store: Store)
         if (debited != null && currentActive == null) {
             val ageMs = System.currentTimeMillis() - debited.createdAt
             if (ageMs <= 3 * 60_000L) {
+                val (swMode, savedIntention) = withContext(Dispatchers.IO) {
+                    readPendingSpendMeta(debited.requestId)
+                }
                 val started = withContext(Dispatchers.IO) {
-                    store.start(debited.minutes, debited.subject, debited.strict, premium = true, kind = debited.kind)
+                    store.tryStartStandaloneTimerLocked(
+                        minutes = debited.minutes,
+                        subject = debited.subject,
+                        strict = debited.strict,
+                        premium = true,
+                        kind = debited.kind,
+                        stopwatchMode = swMode,
+                        intention = savedIntention
+                    ) == com.stillfocus.core.TransitionResult.Allowed
                 }
                 if (started) {
                     withContext(Dispatchers.IO) {
                         store.updatePendingSpendState(debited.requestId, PendingSpend.STATE_CONSUMED)
+                        clearPendingSpendMeta(debited.requestId)
                     }
                     pendingRecovery = null
                     message = lstr(R.string.billing_recovered_banner)
-                    return
+                    return autoStartRequestId == null || debited.requestId == autoStartRequestId
                 }
             }
         }
         pendingRecovery = debited
+        return false
     }
 
     fun resumeRecoveredSession() {
         val item = pendingRecovery ?: return
         activity.lifecycleScope.launch {
+            val (swMode, savedIntention) = withContext(Dispatchers.IO) {
+                readPendingSpendMeta(item.requestId)
+            }
             val started = withContext(Dispatchers.IO) {
-                store.start(item.minutes, item.subject, item.strict, premium = true, kind = item.kind)
+                store.tryStartStandaloneTimerLocked(
+                    minutes = item.minutes,
+                    subject = item.subject,
+                    strict = item.strict,
+                    premium = true,
+                    kind = item.kind,
+                    stopwatchMode = swMode,
+                    intention = savedIntention
+                ) == com.stillfocus.core.TransitionResult.Allowed
             }
             if (started) {
                 withContext(Dispatchers.IO) {
                     store.updatePendingSpendState(item.requestId, PendingSpend.STATE_CONSUMED)
+                    clearPendingSpendMeta(item.requestId)
                 }
                 pendingRecovery = null
                 message = lstr(R.string.billing_recovered_started)
@@ -541,6 +599,7 @@ class Monetization(private val activity: MainActivity, private val store: Store)
                 store.prefs.edit { putInt("debug_credits", credits) }
                 withContext(Dispatchers.IO) {
                     store.updatePendingSpendState(requestId, PendingSpend.STATE_CANCELLED)
+                    clearPendingSpendMeta(requestId)
                 }
             }
             return true
@@ -551,6 +610,7 @@ class Monetization(private val activity: MainActivity, private val store: Store)
             applyState(res)
             withContext(Dispatchers.IO) {
                 store.updatePendingSpendState(requestId, PendingSpend.STATE_CANCELLED)
+                clearPendingSpendMeta(requestId)
             }
             true
         }.getOrElse {

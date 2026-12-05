@@ -221,7 +221,7 @@
     <string name="plus_grace">Grace period — update payment in Play</string>
     <string name="plus_cancelled">Cancelled — active until period end</string>
     <string name="plus_pending">Payment pending confirmation</string>
-    <string name="plus_offer_fmt">Proposed ₹15/month · Google Play price: %1$s</string>
+    <string name="plus_offer_fmt">Optional monthly plan · Google Play price: %1$s</string>
     <string name="plus_desc">Optional adult plan for MindWillow\'s online Plus tier when configured. Core blocking, 24 modes, Shorts/Reels filters, Safe Browsing categories, Study Library, planner, and stats stay free.</string>
     <plurals name="plus_credits_fmt">
         <item quantity="one">%1$d rewarded advanced minute available</item>

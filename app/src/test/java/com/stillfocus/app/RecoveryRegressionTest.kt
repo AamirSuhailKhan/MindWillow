@@ -215,4 +215,16 @@ class RecoveryRegressionTest {
         val mainKt = resolveAppFile("src/main/java/com/stillfocus/app/MainActivity.kt").readText(Charsets.UTF_8)
         assertTrue(mainKt.contains("stripPlantTag(focusIntention)"))
     }
+
+    @Test
+    fun monetizationContextSwitchAndRecoveryPreserveStopwatchAndIntentionAndAvoidPricePromises() {
+        val moneyKt = resolveAppFile("src/main/java/com/stillfocus/app/Monetization.kt").readText(Charsets.UTF_8)
+        assertTrue(moneyKt.contains("connect(silentRestore = true)"))
+        assertTrue(moneyKt.contains("savePendingSpendMeta(requestId, stopwatchMode, intention)"))
+        assertTrue(moneyKt.contains("recoverPendingSpends(autoStartRequestId = requestId)"))
+        assertTrue(moneyKt.contains("stopwatchMode = swMode"))
+
+        val enStrings = resolveAppFile("src/main/res/values/strings.xml").readText(Charsets.UTF_8)
+        assertTrue(!enStrings.contains("Proposed ₹15/month"))
+    }
 }

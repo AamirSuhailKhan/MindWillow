@@ -7,6 +7,7 @@
 -keep class com.stillfocus.app.FocusWidgetProvider { *; }
 -keep class com.stillfocus.app.FocusQuickTileService { *; }
 -keep class com.stillfocus.app.FocusAlarmReceiver { *; }
+-keep class com.stillfocus.app.AmbientAudioService { *; }
 -keep class com.stillfocus.app.BootReceiver { *; }
 
 # Keep Google Play Billing & AdMob / UMP reflection classes cleanly

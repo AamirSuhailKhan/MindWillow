@@ -26,3 +26,7 @@ node_modules/
 .wrangler/
 .idea/
 artifacts/v30-device-acceptance/videos/*.mp4
+MindWillow-Complete-Launch-Candidate-Source.zip
+MindWillow-Latest-Broken-Baseline.zip
+*.aab
+*.apk
