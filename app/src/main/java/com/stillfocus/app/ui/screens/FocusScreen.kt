@@ -1007,13 +1007,23 @@ private fun FocusControlsSection(
                 onClick = onStartBreak,
                 modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
             ) {
-                Text(stringResource(R.string.focus_break_btn), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    stringResource(R.string.focus_break_btn),
+                    maxLines = 2,
+                    textAlign = TextAlign.Center,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
             TextButton(
                 onClick = onStartLongBreak,
                 modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
             ) {
-                Text(stringResource(R.string.focus_long_break), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    stringResource(R.string.focus_long_break),
+                    maxLines = 2,
+                    textAlign = TextAlign.Center,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     } else {
