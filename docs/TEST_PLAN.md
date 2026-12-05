@@ -1,30 +1,40 @@
-# Test Plan — FocusUp `V2.4 Candidate` (`versionName = 2.3.0`, `versionCode = 4`)
+# Test Plan — **MindWillow** Launch Candidate (`com.stillfocus.app`, `aba17d6`)
 
-## 1. Automated Suite Gate (Run Before Any Release Build)
+## 1. Automated Local Suite Gate (`READY` — Observed on `aba17d6`)
 
 ```powershell
-# Full core, both Android flavor unit tests, lint & APK builds (JDK 17)
-.\gradlew.bat :core:test :app:testAdfreeDebugUnitTest :app:testMonetizedDebugUnitTest :app:lintAdfreeDebug assembleAdfreeDebug assembleMonetizedDebug --no-daemon --console=plain
+# 1. Pure-Kotlin policy engine + both Android flavors + Android Lint (JDK 17)
+.\gradlew.bat :core:test :app:testAdfreeDebugUnitTest :app:testMonetizedDebugUnitTest :app:lintAdfreeDebug :app:lintMonetizedDebug --max-workers=2 --console=plain
 
-# Optional full release R8 + monetized lint check
-.\gradlew.bat :app:lintMonetizedDebug assembleAdfreeRelease --no-daemon --console=plain
+# 2. Release R8 APK/AAB & Debug APKs
+.\gradlew.bat :app:assembleAdfreeDebug :app:assembleAdfreeRelease :app:bundleAdfreeRelease :app:assembleMonetizedDebug --max-workers=2 --console=plain
 
-# Cloudflare Worker API & D1 duration/rate-limit checks
+# 3. Verify fail-closed monetizedRelease gate (expected exit code 1 without prod URL/IDs)
+.\gradlew.bat :app:assembleMonetizedRelease --console=plain
+
+# 4. Cloudflare Worker D1 + payload/SSV security tests
 node --test backend\test\*.test.mjs
 ```
 
-Latest observed baseline (`2026-12-01`): `:core:test` (`48/48`), `:app:testAdfreeDebugUnitTest` (`18/18`), `:app:testMonetizedDebugUnitTest` (`18/18`), `node --test` (`10/10`), `0` Lint errors (`10` warnings: `8` dependency/Gradle advisories + `2` physical-edge `Gravity.LEFT/RIGHT` `RtlHardcoded` notices).
+- **Latest Verified Local Baseline (`2026-12-05`, `aba17d6`):**
+  - `:core:test`: **`63 / 63` PASSED** (`0` fail, `0` skipped)
+  - `:app:testAdfreeDebugUnitTest`: **`28 / 28` PASSED** (`0` fail, `0` skipped)
+  - `:app:testMonetizedDebugUnitTest`: **`28 / 28` PASSED** (`0` fail, `0` skipped)
+  - `:app:lintAdfreeDebug` & `:app:lintMonetizedDebug`: **`0` errors · `12` warnings** each
+  - `node --test backend\test\*.test.mjs`: **`12 / 12` PASSED** (`0` fail, `0` skipped)
 
 ---
 
-## 2. Infinix NOTE 50X 5G Acceptance Status (`2026-12-01`)
+## 2. Physical Hardware Acceptance Gate (`OWNER_MANUAL_ACCEPTANCE_PENDING`)
 
-Verified live via Wireless ADB (`adfreeDebug`, Android 16 / API 36, `720×1600`):
-1. **In-Place Upgrade & `schema = 6` Backup Merge (`FU-303`):** **PASS** (`v8` `integrity_check = ok`, `foreign_key_check = []`; SAF Export -> `"Physics"` Merge -> `study_preferences.subjects_csv = 'PHYSICS'` -> Replace cleanup verified).
-2. **Blocking Overlay Stability (`FU-301/302`):** **PASS** (`20x` consecutive blocked launches, Notification Shade suspend/resume, Landscape compact, Split-Screen FocusUp+LudoKing, PiP Micro, & 10s strict exit countdown).
-3. **YouTube `21.47.483` Study Mode (`FU-308`):** **PASS** (`@khanacademy`, `@iit -> nptelhrd` alias, `@3blue1brown` play; Comments sheet & `@MrBeast` block; Deep Focus lesson gate blocks as expected).
-4. **UI/UX, Localization, Insights & Performance (`FU-309/310`):** **PASS** (`22b` Shield Ready, `23` template wrap, `24a/b` Settings back-bar & adfree copy, `25` Insights period titles, `29a` Clear History modal, Dark Canopy, Hindi, `200%` scale, Landscape, TalkBack, `0.31%` jank / `p99 = 32ms`).
+Post-recovery source fixes (`4afb1ef..aba17d6`) must be verified manually by the owner on physical hardware (`Infinix NOTE 50X 5G`, Android 16, `720×1600`) without wiping existing personal `stillfocus.db` data (`adb install -r`, **never** `pm clear` on primary install).
 
-### Remaining Manual / External Checks When Owner Resets PIN or Installs Target APKs
-- Clear & re-set Caregiver PIN once (`Settings -> Parent Area`) if needed to exercise fresh PIN unlock, recovery code rotation, and Kids Mode exit on-device (previous test PIN hash in `stillfocus_vault.xml` was preserved untouched per zero-data-wipe rules).
-- Install official **YouTube Kids** / **Regain** if direct side-by-side latency/Kids-app playback acceptance is desired, and test a full physical device power reboot (`BootReceiver`).
+Follow the complete test workbook in **[docs/OWNER_MANUAL_ACCEPTANCE_GUIDE.md](OWNER_MANUAL_ACCEPTANCE_GUIDE.md)** (**Sections A–J**):
+- **Section A:** In-place upgrade, **MindWillow** identity, `v9` DB & Vault preservation, Restricted Settings / Accessibility disclosure flow.
+- **Section B (`310` Launches):** `30` launches each across `FourPlayers`, `Amazon`, `YouTube`, `Instagram`, `Snapchat`, `Chrome`, `Brave` (normal UI switches + optional `device-gate.ps1 -Scenario ReopenStress` with video inspection) + `100` mixed transitions (Shade, Rotation, Split-Screen).
+- **Section C:** `30m` timer lock, `1h` background stability, `3h` XOS memory-reclaim recovery UI.
+- **Section D:** Empty YT Study fail-closed check, `@khanacademy` playback vs Home/Shorts/Comments/`@MrBeast`, strict edit locks.
+- **Section E:** Caregiver PIN (on isolated test profile), `BIOMETRIC_STRONG`, offline recovery ack, YouTube Kids redirect, interactive offline Breathing/Quiz/Reader/Sketch modules.
+- **Section F:** Individual live verification of all **`24` built-in modes** (`study`..`screen_reduction`) + `group_study` Future Preview lock.
+- **Section G–I:** Botanical Arch branding, 8 living plant growth progressions, `200%` font scale, Hindi (`हिन्दी`), Landscape, Widget, Quick Tile, Floating Pill, `AmbientAudio`, `Reboot`, SAF `schema = 6` JSON backup, TalkBack, and `am start -W` / `gfxinfo` / `meminfo`.
+- **Section J:** Sandbox Billing, UMP, Rewarded SSV (`+60m`), and crash spend recovery on `monetized` only after [PRODUCTION_CONFIGURATION_GUIDE.md](PRODUCTION_CONFIGURATION_GUIDE.md).

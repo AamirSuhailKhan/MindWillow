@@ -8,6 +8,7 @@ artifacts/stage-d-acceptance/logs/*
 !artifacts/stage-d-acceptance/logs/yt_watch_real_ids.xml
 !artifacts/stage-d-acceptance/logs/original_screen_timeout.txt
 .gradle/
+.kotlin/
 **/build/
 local.properties
 *.jks

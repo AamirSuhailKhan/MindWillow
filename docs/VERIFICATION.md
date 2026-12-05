@@ -1,52 +1,48 @@
-# Verification Evidence — FocusUp (`versionName = 2.3.0`, `versionCode = 4`, SQLite `v9`, Backup `schema = 6`)
+# Verification Evidence — **MindWillow** (`com.stillfocus.app`, `versionName = 2.3.0`, `versionCode = 4`)
 
-> **Verification Honesty Rule:** On **`2026-12-05`**, both Consolidated Batch 1–3 (`4499e0e`, APK `E5E7A072...`) and the final 2-line wrap fix (`726b4ff`, APK SHA-256 `C02A91394864537016F41D3249DB085B2BF314D80441DE3BAE8B83DEB05EF06A`) were installed in place on the physical **Infinix NOTE 50X 5G** (`Infinix_X6857B`, `720×1600`, Android 16) and verified live with `stillfocus.db` + `stillfocus_vault.xml` preserved, `Crashed services: {}`, and zero `StrictMode` / `AndroidRuntime` crash lines.
+> **Strict Truth Policy:** Every local test metric, lint result, APK/AAB byte count, and SHA-256 digest in Section 1–3 was measured directly against HEAD **`aba17d6`** (plus consolidated docs). Physical Infinix NOTE 50X 5G captures from **`4499e0e` / `726b4ff`** are retained in Section 4 as **historical pre-recovery hardware baselines**, while post-recovery hardware verification (**`4afb1ef..aba17d6`**) is explicitly classified **`OWNER_MANUAL_ACCEPTANCE_PENDING`** per [OWNER_MANUAL_ACCEPTANCE_GUIDE.md](OWNER_MANUAL_ACCEPTANCE_GUIDE.md).
 
 ---
 
-## 1. Latest Automated Verification (`2026-12-05`, commit `726b4ff`)
+## 1. Latest Automated Verification (`2026-12-05`, Commit `aba17d6`)
 
-| Check | Exact Command / Scope | Observed Result |
+| Check | Exact Executed Command | Verified Output |
 |---|---|---|
-| **Core Unit Tests** | `.\gradlew.bat :core:test :app:testAdfreeDebugUnitTest :app:lintAdfreeDebug --console=plain` | **`60 / 60` PASSED** (`0` fail, `0` err, `0` skip via `core/build/test-results/test/*.xml`) |
-| **App Flavor Unit Tests (`adfree`)** | `.\gradlew.bat :core:test :app:testAdfreeDebugUnitTest :app:lintAdfreeDebug --console=plain` | **`24 / 24` PASSED** (`0` fail, `0` err, `0` skip via `app/build/test-results/testAdfreeDebugUnitTest/*.xml`) |
-| **Android Lint (`adfreeDebug`)** | `.\gradlew.bat :app:lintAdfreeDebug --console=plain` | **`0` errors · `15` warnings** (`app/build/reports/lint-results-adfreeDebug.txt`) |
-| **Latest Debug APK (`adfree`, `726b4ff`)** | `.\gradlew.bat :app:assembleAdfreeDebug --console=plain` | **`BUILD SUCCESSFUL in 2m 40s`** (`22,251,473` bytes · `SHA256=C02A91394864537016F41D3249DB085B2BF314D80441DE3BAE8B83DEB05EF06A`, **DEVICE VERIFIED**) |
-| **Prior Batch Baseline (`monetized` & Release, `2026-12-03`)** | `.\gradlew.bat :app:testMonetizedDebugUnitTest :app:lintMonetizedDebug :app:assembleAdfreeRelease` | `24 / 24` PASSED, `0` errors / `15` warnings (`monetized` & `adfreeRelease` predate the `726b4ff` 2-line wrap edit) |
-| **Cloudflare Worker Backend Suite** | `node --test backend\test\*.test.mjs` | **`11 / 11` PASSED** (`625.1713 ms`, `0` fail, `0` skipped; `backend/` unchanged since `71e4134`) |
+| **Core Policy & Parser Tests** | `.\gradlew.bat :core:test --max-workers=2 --console=plain` | **`63 / 63` PASSED** (`0` fail, `0` err, `0` skipped) |
+| **Android `adfree` Unit Suite** | `.\gradlew.bat :app:testAdfreeDebugUnitTest --max-workers=2 --console=plain` | **`28 / 28` PASSED** (`0` fail, `0` err, `0` skipped) |
+| **Android `monetized` Unit Suite** | `.\gradlew.bat :app:testMonetizedDebugUnitTest --max-workers=2 --console=plain` | **`28 / 28` PASSED** (`0` fail, `0` err, `0` skipped) |
+| **Android Lint (`adfreeDebug` & `monetizedDebug`)** | `.\gradlew.bat :app:lintAdfreeDebug :app:lintMonetizedDebug --max-workers=2 --console=plain` | **`0` errors · `12` warnings** on BOTH flavors (`8` dependency advisories + `2` `mdpi`/`hdpi` `IconLauncherShape` + `2` intentional `FocusAccessibility.kt:1321,1972` `Gravity.LEFT/RIGHT`; `0` `UnusedResources` across `828` EN/HI strings & `35` plurals) |
+| **Release & Bundle Compilation** | `.\gradlew.bat :app:assembleAdfreeDebug :app:assembleAdfreeRelease :app:bundleAdfreeRelease :app:assembleMonetizedDebug --max-workers=2 --console=plain` | **`BUILD SUCCESSFUL in 5m 12s`** (`137` tasks: `44` executed, `93` up-to-date) |
+| **Fail-Closed Release Guard Check** | `.\gradlew.bat :app:assembleMonetizedRelease --console=plain` | **Expected FAIL (`exit 1`)** at `:app:checkProductionConfig` (`Set a deployed HTTPS API_URL in ~/.gradle/gradle.properties`) |
+| **Cloudflare Worker D1 & Route Tests** | `node --test backend\test\*.test.mjs` | **`12 / 12` PASSED** (`6014.8118 ms` total, `0` fail, `0` skipped; incl. `413` oversized payload, `400` malformed JSON, `/ssv` `60/hr` IP rate limit) |
 
 ---
 
-## 2. Fresh APK Artifacts & SHA-256 Checksums
+## 2. Fresh APK & AAB Artifacts + Binary Inspection (`aba17d6`, SDK `36.0.0`)
 
-| Artifact | Byte Size | SHA-256 | Notes |
+| Artifact | Byte Size | SHA-256 Digest | Verified SDK Inspection (`apkanalyzer` / `zipalign` / `apksigner`) |
 |---|---|---|---|
-| `app\build\outputs\apk\adfree\debug\app-adfree-debug.apk` (`726b4ff`) | `22,251,473` bytes | `C02A91394864537016F41D3249DB085B2BF314D80441DE3BAE8B83DEB05EF06A` | Installed & verified live on Infinix NOTE 50X 5G (`2026-12-05 14:47:23 IST`) |
-| Prior Batch 1–3 APK (`4499e0e`, `2026-12-05 14:08 IST`) | `22,251,473` bytes | `E5E7A072E208DFF6FAD04AD35B0267A402D5EF1C3365406DC6468C11C61A914F` | Verified `12/12` `device-gate.ps1` + YT Study/Shorts + Dark/Light/Landscape UI |
-| `app\build\outputs\apk\adfree\release\app-adfree-release-unsigned.apk` (`2026-12-03`) | `3,246,790` bytes | `1618B227E978A3D3B19A1BC97ED5AE9A2DA4844BE53B856639B6AC3DDC204835` | Pre-`726b4ff` R8 minified unsigned release APK |
-| `app\build\outputs\apk\monetized\debug\app-monetized-debug.apk` (`2026-12-03`) | `26,240,258` bytes | `0489DD0A7A3C8CE6E60C01818642FF8193BAA3F9A2E2BC471DEBE75016C90FB7` | Pre-`726b4ff` monetized debug variant |
+| `app\build\outputs\apk\adfree\debug\app-adfree-debug.apk` | `22,261,553` B (`21.23 MB`) | `54e0a05688432c29dbbb325b9249da14b13a217273c38cd965c5ebd23381a9d5` | `10` DEX · `zipalign -c 4`: `0` · `apksigner verify`: `0` (Android Debug SHA-256 `e0dd...fabc`) · **`0` Ads/UMP/AdServices/WorkManager** · `12` permissions (`allowBackup="false"`, `usesCleartextTraffic="false"`) |
+| `app\build\outputs\apk\adfree\release\app-adfree-release-unsigned.apk` | `3,340,562` B (`3.19 MB`) | `bdc7f93892afc40d321c694ea915575cddf7cb76b584dc1ebd92fa7eac05c701` | **`1` DEX** (**`84.99%` R8 size shrink**, `mapping.txt` `53,363,069` B / `374,717` lines) · `zipalign -c 4`: `0` · `AmbientAudioService` + `FocusAccessibility` kept · **`0` Ads/UMP/`AD_ID`/`WorkManager`** (unsigned pending owner `.jks`) |
+| `app\build\outputs\bundle\adfreeRelease\app-adfree-release.aab` | `6,185,353` B (`5.90 MB`) | `6ca9cbc7abccb398035e26349889eee878deab0be935ae20cc1cabac1c17739b` | `167` ZIP entries (`67` `base/res/`, `1` `classes.dex`) · Manifest has **`0` `gms.ads`/`AD_ID`/`androidx.work`** · `FocusAccessibility` & `AmbientAudioService` verified intact |
+| `app\build\outputs\apk\monetized\debug\app-monetized-debug.apk` | `26,253,414` B (`25.04 MB`) | `a7453532c750b1ef32ed5354d4b8a4a3110d98f04038d1fdad4e84b4261ece64` | `11` DEX · `zipalign -c 4`: `0` · `apksigner verify`: `0` · `17` permissions + `gms.ads` (`695`), `ump` (`21`), `adservices` (`34`), `androidx.work` (`318`) gated behind `ADULT_18_PLUS` |
 
-**Preserved Baseline Backup Archive (`2026-12-01` pre-recovery source snapshot):**
-- `MindWillow-Latest-Broken-Baseline.zip`: `1,146,216` bytes · SHA-256 `cc9418080999611b4d79ede4e80babda6058c9777aedff28559e6c05e8519038`
+- **Bundled Native Libraries (`.so`):** Exclusively `libandroidx.graphics.path.so` (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`) across all artifacts.
+- **Preserved Historical Pre-Recovery Snapshot (`2026-12-01`):** `MindWillow-Latest-Broken-Baseline.zip` (`1,146,216` B, `SHA256=cc9418080999611b4d79ede4e80babda6058c9777aedff28559e6c05e8519038`).
+- **Source Launch-Candidate Archive:** `MindWillow-Complete-Launch-Candidate-Source.zip` (hash & size verified separately in [FINAL_PRE_LAUNCH_VERDICT.md](FINAL_PRE_LAUNCH_VERDICT.md)).
 
 ---
 
-## 3. Physical Hardware Evidence (`Infinix_X6857B`, `2026-12-05`, `4499e0e` + `726b4ff`)
+## 3. Post-Recovery Hardware Gate (`4afb1ef..aba17d6`)
 
-- **Pre-Upgrade Diagnosis (`14:06 IST` on `2026-12-03` build):** `dumpsys accessibility` showed `FocusAccessibility` under `Crashed services` due to Transsion/Infinix XOS memory-reclaim kills (`dumpsys activity exit-info` reason `13` subreasons `205`/`202`/`209` and `REMOVE TASK`, zero `AndroidRuntime` crashes).
-- **In-Place Install & State Preservation (`726b4ff`, `14:47:23 IST`):** `adb install -r` succeeded (`versionCode=4`, `versionName=2.3.0`, APK `C02A9139...`); `FocusUp blocking` bound cleanly (`Crashed services:{}`); `stillfocus.db` (`200,704` B), `stillfocus_vault.xml` (`958` B), and battery whitelist (`user,com.stillfocus.app,10133`) preserved.
-- **Timed Block Reopen Stress (`4499e0e`, `.\scripts\device-gate.ps1 -TargetPackage com.JindoBlu.FourPlayers -Reopens 12 -DelayMs 1500`):**
-  - **`12 / 12` `overlay=True`** (`artifacts/device-gate/20261205-141228/device-gate.mp4`, `10,711,941` B). Reviewing every recorded frame confirmed zero game-menu flash across 12 `force-stop` launches and immediate recovery over Infinix's transient `XBOOST AI` popup (`00:26 -> 00:28`).
-- **Notification Shade Suspend & Restore Over Active Block (`726b4ff`, `14:55 IST`):**
-  - Expanded `cmd statusbar expand-notifications` while `1 2 3 4 Player Games` was actively blocked: FocusUp suspended `ACCESSIBILITY_OVERLAY` cleanly so notifications remained unobstructed (`artifacts/device-gate/verify-726b4ff/shade_expanded.png` & `shade_expanded_win.txt`).
-  - Collapsed `cmd statusbar collapse`: `Window #0 ACCESSIBILITY_OVERLAY` immediately re-attached (`12 min remaining`, `shade_restored.png` & `shade_restored_win.txt`). Stopped temporary timed block afterwards (`after_stopb.png`).
-- **YouTube Study Mode (`15m`) & `Block Reels & Shorts` (`4499e0e`):**
-  - YouTube Study Mode immediately displayed `ACCESSIBILITY_OVERLAY` (`"YouTube feed distraction paused"`) over `Shell$HomeActivity` (`yt_study.png`, `yt_windows.txt`).
-  - `Block Reels & Shorts` kept YouTube Home accessible (`yt_home_open.png`) while immediately blocking `https://www.youtube.com/shorts` via `reel_watch_fragment_root` / `reel_recycler` (`yt_shorts_block.png`, `"Short-video feed blocked"`), plus blocked XOS SmartPanel floating YouTube mini-window (`after_end.png`).
-- **720×1600 UI, Light/Dark, Landscape, `<1m` & EN↔HI (`4499e0e` + `726b4ff`):**
-  - **2-Line Break Wrap Fix (`726b4ff`):** Verified `"Start 5-minute Pomodoro break"` wrapped cleanly onto 2 centered lines next to `"Long break"` with zero ellipsis (`focus_break_726b4ff.png`).
-  - **`<1m` History (`726b4ff`):** Completed a 15s session and unchecked `"Hide canceled sessions under 1 min"` in `Progress -> Session history`; row rendered cleanly as `2026-12-05 · General 22s` (`session_history_sub1m.png`).
-  - **EN↔HI Toggle (`726b4ff`):** Switched to `हिन्दी (Hindi)` via `Settings -> Language`, verified full Hindi Home & Focus UI (`hindi_home.png`, `hindi_focus.png`, including `"5-मिनट पोमोडोरो ब्रेक शुरू करें"`), and restored `सिस्टम डिफ़ॉल्ट` (`home_en.png`) + `Shorts & Reels: Allowed`.
-  - **Themes & Orientation (`4499e0e`):** Verified Light Sanctuary, Dark Canopy (`dark_home.png`, `dark_focus.png`, `dark_more_bottom.png` collapsed `Developer info`), card-less running timer (`focus_running_light.png`), and Landscape `NavigationRail` (`focus_land.png`).
-- **`StrictMode` / Crash Logs:** Zero `StrictMode` violations and zero `AndroidRuntime` crashes across startup, stress, Notification Shade, and EN↔HI checks (`final-after-hi.txt`, `Crashed services:{}`).
-- **Honest Unexecuted Optional Edge Cases on Post-Dec02 Code (Pre-verified in `V3.0` baseline `7925009`/`ec51501`):** physical power reboot (`BootReceiver`), home-screen widget pin, live TalkBack speech traversal, lock/unlock countdown expiry, and approved `@khanacademy` vs unapproved YouTube watch-video playback.
+- **`OWNER_MANUAL_ACCEPTANCE_PENDING`:** Zero `adb` device installs were performed during post-`726b4ff` edits (`4afb1ef..aba17d6`). Complete step-by-step hardware QA covering **Sections A–J** (**`310` launch trials + all `24` built-in modes + `group_study` preview + Dark/HI/200%/Reboot/Backup**) awaits the owner in [OWNER_MANUAL_ACCEPTANCE_GUIDE.md](OWNER_MANUAL_ACCEPTANCE_GUIDE.md).
+
+---
+
+## 4. Historical Pre-Recovery Hardware Baselines (`4499e0e` + `726b4ff` on `Infinix_X6857B`, `2026-12-05`)
+
+> Preserved strictly as **pre-recovery reference context** (`726b4ff`, prior to `4afb1ef..aba17d6`):
+- Confirmed prior Accessibility unbinds (`2026-12-03`) resulted from Transsion/XOS background reclaim kills (`dumpsys activity exit-info` reason `13`) with zero `AndroidRuntime` crashes.
+- Preserved `stillfocus.db` (`200,704` B) and `stillfocus_vault.xml` (`958` B) across in-place `adb install -r` upgrades (`4499e0e` -> `726b4ff`).
+- Verified `12/12` `com.JindoBlu.FourPlayers` reopen containment over `XBOOST AI` (`artifacts/device-gate/20261205-141228/device-gate.mp4`), Notification Shade suspend/restore, YouTube Study home block + Shorts `reel_watch_fragment_root` + XOS mini-window block, `720×1600` Dark/Light/Landscape/2-line wrap, `<1m` `22s` history entry, EN↔HI toggle, and `0` `StrictMode`/Crash lines.
+- Pre-recovery `V3.0` (`ec51501`) recorded Cold Start `1,014 ms`, Hot Start `91 ms`, and `0.31%` UI jank.
