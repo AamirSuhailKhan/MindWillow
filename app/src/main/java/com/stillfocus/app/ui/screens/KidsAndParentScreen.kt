@@ -12,9 +12,15 @@ import android.os.Build
 import android.os.CancellationSignal
 import android.os.PersistableBundle
 import android.os.SystemClock
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -63,17 +69,27 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -120,7 +136,9 @@ fun KidsModeScreen(
     snap: StoreSnapshot,
     apps: List<InstalledAppInfo>,
     usageList: List<AppUsageInfo>,
-    onNotice: (String) -> Unit
+    onNotice: (String) -> Unit,
+    reduceMotion: Boolean = false,
+    onAuthenticatedExit: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -130,9 +148,11 @@ fun KidsModeScreen(
     val approvedPackages = remember(parentConfig.approvedApps, appMap) {
         parentConfig.approvedApps.filter { it != context.packageName && it != YOUTUBE_KIDS_PKG && it != "com.google.android.youtube" }.sorted()
     }
-    var showUnlockDialog by remember { mutableStateOf(false) }
+    var showUnlockDialog by rememberSaveable { mutableStateOf(false) }
 
-    val ytKidsIntent = remember { context.packageManager.getLaunchIntentForPackage(YOUTUBE_KIDS_PKG) }
+    val ytKidsIntent = remember(apps, parentConfig.youtubeKidsGuidedDone) {
+        context.packageManager.getLaunchIntentForPackage(YOUTUBE_KIDS_PKG)
+    }
     val extras = LocalFocusExtras.current
     val cs = MaterialTheme.colorScheme
     val kidTilePalettes = listOf(
@@ -279,8 +299,9 @@ fun KidsModeScreen(
                             Text(capText, style = MaterialTheme.typography.bodySmall, color = tileInk.copy(alpha = 0.8f))
                         }
                         Spacer(Modifier.width(8.dp))
+                        val limitReached = limitMin > 0 && usedMin >= limitMin
                         Button(
-                            enabled = canLaunch,
+                            enabled = canLaunch && !limitReached,
                             shape = RoundedCornerShape(999.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = cs.primary,
@@ -295,34 +316,24 @@ fun KidsModeScreen(
                                     onNotice(context.getString(R.string.kids_open_missing_notice))
                                 }
                             }
-                        ) { Text(stringResource(if (canLaunch) R.string.action_open else R.string.action_missing)) }
+                        ) {
+                            Text(
+                                when {
+                                    !canLaunch -> stringResource(R.string.action_missing)
+                                    limitReached -> stringResource(R.string.reason_daily_limit)
+                                    else -> stringResource(R.string.action_open)
+                                }
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // Offline Learning Activities for Child Sanctuary (strictly local, zero ads or tracking)
+        // Interactive Offline Learning Activities for Child Sanctuary (zero ads, zero network, 100% local)
         item {
-            var activeActivity by remember { mutableStateOf<KidsLearningActivity?>(null) }
-            var breathStep by remember { mutableIntStateOf(0) }
-            var activitySecsLeft by remember { mutableIntStateOf(0) }
-            LaunchedEffect(activeActivity) {
-                val cur = activeActivity
-                if (cur == null) {
-                    activitySecsLeft = 0
-                } else if (cur.id == "kids_breath") {
-                    while (true) {
-                        delay(3500L)
-                        breathStep = (breathStep + 1) % 3
-                    }
-                } else {
-                    activitySecsLeft = cur.suggestedMinutes * 60
-                    while (activitySecsLeft > 0) {
-                        delay(1000L)
-                        activitySecsLeft -= 1
-                    }
-                }
-            }
+            var selectedActivityId by rememberSaveable { mutableStateOf<String?>(null) }
+            val activeActivity = StudyCatalog.kidsActivities.firstOrNull { it.id == selectedActivityId }
             BotanicalCard(containerColor = extras.matchaSoft) {
                 Text(stringResource(R.string.kids_activities_title), style = MaterialTheme.typography.titleMedium, color = cs.onPrimaryContainer)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -334,32 +345,18 @@ fun KidsModeScreen(
                             else -> stringResource(R.string.kids_activity_creative)
                         }
                         FilterChip(
-                            selected = activeActivity?.id == act.id,
-                            onClick = { activeActivity = if (activeActivity?.id == act.id) null else act },
+                            selected = selectedActivityId == act.id,
+                            onClick = { selectedActivityId = if (selectedActivityId == act.id) null else act.id },
                             label = { Text("$titleStr (${act.suggestedMinutes}m)") }
                         )
                     }
                 }
                 activeActivity?.let { cur ->
-                    val statusMsg = if (cur.id == "kids_breath") {
-                        when (breathStep) {
-                            0 -> stringResource(R.string.kids_breathing_in)
-                            1 -> stringResource(R.string.kids_breathing_hold)
-                            else -> stringResource(R.string.kids_breathing_out)
-                        }
-                    } else {
-                        val remMin = (activitySecsLeft / 60).coerceAtLeast(0)
-                        val remSec = (activitySecsLeft % 60).coerceAtLeast(0)
-                        "${stringResource(R.string.kids_activity_mins_fmt, cur.suggestedMinutes)} · ${"%02d:%02d".format(remMin, remSec)}"
-                    }
-                    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface) {
-                        Text(
-                            text = statusMsg,
-                            modifier = Modifier.fillMaxWidth().padding(12.dp),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = cs.primary
-                        )
-                    }
+                    KidsInteractiveActivityPanel(
+                        activity = cur,
+                        reduceMotion = reduceMotion,
+                        cs = cs
+                    )
                 }
             }
         }
@@ -385,10 +382,259 @@ fun KidsModeScreen(
             onDismiss = { showUnlockDialog = false },
             onAuthenticated = {
                 showUnlockDialog = false
-                store.updateParentConfigAsync { it.copy(kidsModeActive = false) }
-                onNotice(context.getString(R.string.kids_exited_notice))
+                if (onAuthenticatedExit != null) {
+                    onAuthenticatedExit()
+                } else {
+                    store.updateParentConfigAsync { it.copy(kidsModeActive = false) }
+                    onNotice(context.getString(R.string.kids_exited_notice))
+                }
             }
         )
+    }
+}
+
+private data class SketchStroke(
+    val colorArgb: Int,
+    val points: List<Offset>
+)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun KidsInteractiveActivityPanel(
+    activity: KidsLearningActivity,
+    reduceMotion: Boolean,
+    cs: androidx.compose.material3.ColorScheme
+) {
+    Surface(shape = RoundedCornerShape(16.dp), color = cs.surface, modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            when (activity.id) {
+                "kids_breath" -> {
+                    var step by rememberSaveable { mutableIntStateOf(0) }
+                    var cycles by rememberSaveable { mutableIntStateOf(0) }
+                    LaunchedEffect(Unit) {
+                        while (true) {
+                            delay(4000L)
+                            val next = (step + 1) % 3
+                            if (next == 0) cycles += 1
+                            step = next
+                        }
+                    }
+                    val targetScale = when (step) {
+                        0 -> 0.92f
+                        1 -> 0.92f
+                        else -> 0.48f
+                    }
+                    val haloScale by animateFloatAsState(
+                        targetValue = targetScale,
+                        animationSpec = tween(durationMillis = if (reduceMotion) 0 else 3600),
+                        label = "kidsBreathHalo"
+                    )
+                    val promptText = when (step) {
+                        0 -> stringResource(R.string.kids_breathing_in)
+                        1 -> stringResource(R.string.kids_breathing_hold)
+                        else -> stringResource(R.string.kids_breathing_out)
+                    }
+                    Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Canvas(modifier = Modifier.size(136.dp)) {
+                            val outerRadius = size.minDimension * 0.45f
+                            val liveRadius = outerRadius * haloScale
+                            drawCircle(color = cs.primaryContainer.copy(alpha = 0.55f), radius = outerRadius)
+                            drawCircle(color = cs.primary.copy(alpha = 0.25f), radius = liveRadius)
+                            drawCircle(
+                                color = cs.primary,
+                                radius = liveRadius,
+                                style = Stroke(width = 4.dp.toPx())
+                            )
+                        }
+                        Text(promptText, style = MaterialTheme.typography.titleMedium, color = cs.primary)
+                        if (cycles > 0) {
+                            Text(
+                                text = stringResource(R.string.kids_breath_cycle_fmt, cycles),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+                "kids_math" -> {
+                    var questionIdx by rememberSaveable { mutableIntStateOf(0) }
+                    var score by rememberSaveable { mutableIntStateOf(0) }
+                    var streak by rememberSaveable { mutableIntStateOf(0) }
+                    var feedbackMsg by remember { mutableStateOf("") }
+                    val opType = questionIdx % 3
+                    val a = 3 + ((questionIdx * 7 + 5) % 12)
+                    val b = 2 + ((questionIdx * 5 + 3) % 9)
+                    val (promptExpr, correctAns) = when (opType) {
+                        0 -> "$a + $b = ?" to (a + b)
+                        1 -> {
+                            val big = maxOf(a, b) + 3
+                            val small = minOf(a, b)
+                            "$big - $small = ?" to (big - small)
+                        }
+                        else -> {
+                            val x = 2 + (questionIdx % 8)
+                            val y = 2 + ((questionIdx * 3 + 1) % 8)
+                            "$x × $y = ?" to (x * y)
+                        }
+                    }
+                    val options = remember(questionIdx, correctAns) {
+                        listOf(
+                            correctAns,
+                            (correctAns + 2),
+                            (correctAns - 1).coerceAtLeast(1),
+                            (correctAns + 4)
+                        ).distinct().let { list ->
+                            val shift = questionIdx % list.size
+                            list.drop(shift) + list.take(shift)
+                        }
+                    }
+                    val correctNotice = stringResource(R.string.kids_math_correct_msg)
+                    val retryNoticeFmt = stringResource(R.string.kids_math_retry_fmt, correctAns)
+                    Text(
+                        text = stringResource(R.string.kids_math_score_fmt, score, streak),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = cs.primary
+                    )
+                    Text(
+                        text = stringResource(R.string.kids_math_question_fmt, promptExpr),
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = cs.onSurface
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        options.forEach { opt ->
+                            OutlinedButton(
+                                onClick = {
+                                    if (opt == correctAns) {
+                                        score += 1
+                                        streak += 1
+                                        feedbackMsg = correctNotice
+                                    } else {
+                                        streak = 0
+                                        feedbackMsg = retryNoticeFmt
+                                    }
+                                    questionIdx += 1
+                                },
+                                modifier = Modifier.defaultMinSize(minWidth = 68.dp, minHeight = 48.dp)
+                            ) {
+                                Text(opt.toString(), style = MaterialTheme.typography.titleMedium)
+                            }
+                        }
+                    }
+                    if (feedbackMsg.isNotBlank()) {
+                        Text(feedbackMsg, style = MaterialTheme.typography.bodySmall, color = cs.primary)
+                    }
+                }
+                "kids_reading" -> {
+                    var page by rememberSaveable { mutableIntStateOf(0) }
+                    val stories = listOf(
+                        stringResource(R.string.kids_read_1_title) to stringResource(R.string.kids_read_1_body),
+                        stringResource(R.string.kids_read_2_title) to stringResource(R.string.kids_read_2_body),
+                        stringResource(R.string.kids_read_3_title) to stringResource(R.string.kids_read_3_body),
+                        stringResource(R.string.kids_read_4_title) to stringResource(R.string.kids_read_4_body)
+                    )
+                    val safePage = page.coerceIn(0, stories.lastIndex)
+                    val (storyTitle, storyBody) = stories[safePage]
+                    Text(
+                        text = stringResource(R.string.kids_read_page_fmt, safePage + 1, stories.size),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.primary
+                    )
+                    Text(storyTitle, style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+                    Text(storyBody, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            enabled = safePage > 0,
+                            onClick = { page = (safePage - 1).coerceAtLeast(0) },
+                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 46.dp)
+                        ) { Text(stringResource(R.string.kids_read_prev)) }
+                        Button(
+                            onClick = { page = (safePage + 1) % stories.size },
+                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 46.dp)
+                        ) { Text(stringResource(R.string.kids_read_next)) }
+                    }
+                }
+                else -> {
+                    val palette = listOf(
+                        Color(0xFF204A39),
+                        Color(0xFFB27B29),
+                        Color(0xFF2F637A),
+                        Color(0xFF6B4C7A)
+                    )
+                    var selectedColorArgb by rememberSaveable { mutableIntStateOf(palette.first().toArgb()) }
+                    val strokes = remember { mutableStateListOf<SketchStroke>() }
+                    var activeStrokePoints by remember { mutableStateOf<List<Offset>>(emptyList()) }
+                    Text(stringResource(R.string.kids_sketch_hint), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        palette.forEach { swatch ->
+                            val selected = swatch.toArgb() == selectedColorArgb
+                            Box(
+                                modifier = Modifier
+                                    .size(if (selected) 32.dp else 26.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(swatch)
+                                    .clickable { selectedColorArgb = swatch.toArgb() }
+                            )
+                        }
+                    }
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(190.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(cs.surfaceVariant.copy(alpha = 0.45f))
+                            .pointerInput(selectedColorArgb) {
+                                detectDragGestures(
+                                    onDragStart = { start ->
+                                        activeStrokePoints = listOf(start)
+                                    },
+                                    onDrag = { change, _ ->
+                                        change.consume()
+                                        activeStrokePoints = activeStrokePoints + change.position
+                                    },
+                                    onDragEnd = {
+                                        if (activeStrokePoints.size >= 2) {
+                                            strokes.add(SketchStroke(selectedColorArgb, activeStrokePoints))
+                                        }
+                                        activeStrokePoints = emptyList()
+                                    },
+                                    onDragCancel = {
+                                        activeStrokePoints = emptyList()
+                                    }
+                                )
+                            }
+                    ) {
+                        fun drawPoly(color: Color, pts: List<Offset>) {
+                            if (pts.size < 2) return
+                            val path = Path().apply {
+                                moveTo(pts.first().x, pts.first().y)
+                                for (i in 1 until pts.size) {
+                                    lineTo(pts[i].x, pts[i].y)
+                                }
+                            }
+                            drawPath(
+                                path = path,
+                                color = color,
+                                style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                            )
+                        }
+                        strokes.forEach { st -> drawPoly(Color(st.colorArgb), st.points) }
+                        drawPoly(Color(selectedColorArgb), activeStrokePoints)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            enabled = strokes.isNotEmpty(),
+                            onClick = { if (strokes.isNotEmpty()) strokes.removeAt(strokes.lastIndex) },
+                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 46.dp)
+                        ) { Text(stringResource(R.string.kids_sketch_undo)) }
+                        OutlinedButton(
+                            enabled = strokes.isNotEmpty(),
+                            onClick = { strokes.clear() },
+                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 46.dp)
+                        ) { Text(stringResource(R.string.kids_sketch_clear)) }
+                    }
+                }
+            }
+        }
     }
 }
 

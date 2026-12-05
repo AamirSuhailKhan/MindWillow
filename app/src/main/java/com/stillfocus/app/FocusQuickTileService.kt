@@ -10,6 +10,7 @@ import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import com.stillfocus.core.TransitionResult
 import com.stillfocus.core.isStandaloneSessionId
+import java.time.LocalDateTime
 import java.util.concurrent.Executors
 
 class FocusQuickTileService : TileService() {
@@ -30,7 +31,11 @@ class FocusQuickTileService : TileService() {
         worker.execute {
             val snap = store.ensureLoadedLocked()
             val activeDesc = store.currentActiveSessionDescriptor()
-            if (snap.parentConfig.kidsModeActive || activeDesc?.kidsLocked == true || activeDesc?.strict == true) {
+            val kidsCfg = snap.parentConfig.toKidsPolicyConfig()
+            val nowLocal = LocalDateTime.now()
+            val scheduleLocked = kidsCfg.schoolSchedule?.active(nowLocal) == true ||
+                kidsCfg.bedtimeSchedule?.active(nowLocal) == true
+            if (snap.parentConfig.kidsModeActive || scheduleLocked || activeDesc?.kidsLocked == true || activeDesc?.strict == true) {
                 mainHandler.post { openMainApp() }
                 return@execute
             }
@@ -90,11 +95,27 @@ class FocusQuickTileService : TileService() {
         val activeMode = snap.activeMode
         val tile = qsTile ?: return
         tile.label = localized.getString(R.string.app_name)
+        val kidsCfg = snap.parentConfig.toKidsPolicyConfig()
+        val nowLocal = LocalDateTime.now()
+        val scheduleLocked = kidsCfg.schoolSchedule?.active(nowLocal) == true ||
+            kidsCfg.bedtimeSchedule?.active(nowLocal) == true
         when {
             snap.parentConfig.kidsModeActive -> {
                 tile.state = Tile.STATE_ACTIVE
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     tile.subtitle = localized.getString(R.string.mode_title_kids)
+                }
+            }
+            kidsCfg.schoolSchedule?.active(nowLocal) == true -> {
+                tile.state = Tile.STATE_ACTIVE
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    tile.subtitle = localized.getString(R.string.parent_school_dialog_title)
+                }
+            }
+            scheduleLocked -> {
+                tile.state = Tile.STATE_ACTIVE
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    tile.subtitle = localized.getString(R.string.parent_bedtime_dialog_title)
                 }
             }
             activeMode != null -> {

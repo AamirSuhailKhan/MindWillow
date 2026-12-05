@@ -1011,4 +1011,24 @@
     <string name="focus_shield_off_desc">Turn on Accessibility protection in Block before starting if you want apps restricted automatically.</string>
     <string name="focus_shield_open_btn">Open Block tab</string>
     <string name="stats_open_usage_btn">Grant usage access</string>
+    <string name="kids_math_question_fmt">Solve: %1$s</string>
+    <string name="kids_math_score_fmt">Score: %1$d · Streak: %2$d</string>
+    <string name="kids_math_correct_msg">Great job! Let\'s try the next one.</string>
+    <string name="kids_math_retry_fmt">Not quite — the answer was %1$d.</string>
+    <string name="kids_breath_cycle_fmt">Calm cycle %1$d</string>
+    <string name="kids_read_page_fmt">Story %1$d of %2$d</string>
+    <string name="kids_read_prev">Previous</string>
+    <string name="kids_read_next">Next</string>
+    <string name="kids_read_1_title">1. Deep Willow Roots</string>
+    <string name="kids_read_1_body">A tall tree begins as a quiet seed under the soil. Each minute you stay curious and calm waters your roots offline.</string>
+    <string name="kids_read_2_title">2. How Leaves Make Energy</string>
+    <string name="kids_read_2_body">Green leaves catch sunlight, water, and air to create food for the whole plant. Take one slow breath and notice five green things nearby.</string>
+    <string name="kids_read_3_title">3. Moon &amp; Evening Tides</string>
+    <string name="kids_read_3_body">Just as oceans follow steady rhythms day and night, resting eyes away from bright screens helps our minds recharge deeply.</string>
+    <string name="kids_read_4_title">4. One Small Page</string>
+    <string name="kids_read_4_body">Big adventures grow one step at a time—one chapter, one puzzle, one kind habit each day.</string>
+    <string name="kids_sketch_hint">Draw gently with your finger below</string>
+    <string name="kids_sketch_undo">Undo</string>
+    <string name="kids_sketch_clear">Clear</string>
+    <string name="more_policy_locked_notice">Settings changes and resets are paused while Kids, School, Bedtime, or Strict lock is active.</string>
 </resources>

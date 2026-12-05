@@ -203,7 +203,7 @@ private fun StudyLibraryMainSection(
                         OutlinedButton(
                             onClick = {
                                 store.addYouTubeItemAsync(YouTubeStudyItem(0L, YouTubeRuleKind.CHANNEL, "@khanacademy", "Khan Academy"))
-                                store.addYouTubeItemAsync(YouTubeStudyItem(0L, YouTubeRuleKind.CHANNEL, "@NCERTOFFICIAL", "NCERT Official"))
+                                store.addYouTubeItemAsync(YouTubeStudyItem(0L, YouTubeRuleKind.CHANNEL, "@ncertofficial", "NCERT Official"))
                                 onNotice(context.getString(R.string.yt_starter_added))
                             },
                             enabled = !editsLocked,
@@ -334,6 +334,7 @@ private fun StudyLibraryMainSection(
                                     )
                                 }
                                 IconButton(
+                                    enabled = !editsLocked,
                                     onClick = { store.updateYouTubeItemMetaAsync(item.id, favorite = !meta.favorite) },
                                     modifier = Modifier.size(48.dp)
                                 ) {
@@ -371,6 +372,7 @@ private fun StudyLibraryMainSection(
                                     shape = RoundedCornerShape(14.dp)
                                 ) { Text(stringResource(R.string.action_open)) }
                                 OutlinedButton(
+                                    enabled = !editsLocked,
                                     onClick = {
                                         editingNoteItem = item
                                         labelDraft = item.label
@@ -448,7 +450,12 @@ private fun StudyLibraryMainSection(
                         enabled = approved || (!editsLocked && candidate != null),
                         onClick = {
                             if (approved) {
-                                if (!snap.canLaunchYouTubeLesson()) {
+                                val savedItem = candidate?.let { c ->
+                                    snap.youtubeItems.firstOrNull { it.kind == c.kind && it.value == c.value }
+                                }
+                                if (savedItem != null) {
+                                    launchApprovedYouTubeLesson(context, store, snap, savedItem, onNotice)
+                                } else if (!snap.canLaunchYouTubeLesson()) {
                                     onNotice(context.getString(R.string.study_lesson_blocked_notice))
                                 } else {
                                     runCatching {
@@ -487,21 +494,24 @@ private fun StudyLibraryMainSection(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = labelDraft,
-                        onValueChange = { if (it.length <= 80) labelDraft = it },
+                        onValueChange = { if (!editsLocked && it.length <= 80) labelDraft = it },
+                        readOnly = editsLocked,
                         label = { Text(stringResource(R.string.study_match_label_hint)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = subjectTagDraft,
-                        onValueChange = { if (it.length <= 60) subjectTagDraft = it },
+                        onValueChange = { if (!editsLocked && it.length <= 60) subjectTagDraft = it },
+                        readOnly = editsLocked,
                         label = { Text(stringResource(R.string.focus_subject_label)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = noteDraft,
-                        onValueChange = { if (it.length <= 500) noteDraft = it },
+                        onValueChange = { if (!editsLocked && it.length <= 500) noteDraft = it },
+                        readOnly = editsLocked,
                         label = { Text(stringResource(R.string.study_note_label)) },
                         minLines = 3,
                         modifier = Modifier.fillMaxWidth()
@@ -510,6 +520,7 @@ private fun StudyLibraryMainSection(
             },
             confirmButton = {
                 Button(
+                    enabled = !editsLocked,
                     onClick = {
                         store.updateYouTubeItemMetaAsync(
                             id = item.id,

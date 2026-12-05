@@ -93,6 +93,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
+import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -125,6 +126,12 @@ fun MoreScreen(
 
     val dndAuto = snap.autoDndEnabled
     val floatingPill = snap.floatingTimerEnabled
+    val kidsPolicyNow = remember(snap.revision, snap.parentConfig) { snap.parentConfig.toKidsPolicyConfig() }
+    val nowLocalMore = LocalDateTime.now()
+    val policySettingsLocked = snap.isStrictActive() ||
+        kidsPolicyNow.kidsModeActive ||
+        kidsPolicyNow.schoolSchedule?.active(nowLocalMore) == true ||
+        kidsPolicyNow.bedtimeSchedule?.active(nowLocalMore) == true
     var showRecovery by remember { mutableStateOf(false) }
     var showFaq by remember { mutableStateOf(false) }
     var showDevInfo by remember { mutableStateOf(false) }
@@ -504,7 +511,13 @@ fun MoreScreen(
                     title = stringResource(R.string.pref_backup_import),
                     leadingIcon = Icons.Default.UploadFile,
                     showDividerAfter = true,
-                    onClick = { importLauncher.launch(arrayOf("application/json", "text/*")) }
+                    onClick = {
+                        if (policySettingsLocked) {
+                            onNotice(context.getString(R.string.more_policy_locked_notice))
+                        } else {
+                            importLauncher.launch(arrayOf("application/json", "text/*"))
+                        }
+                    }
                 )
                 if (isAdultContext) {
                     SanctuarySettingsRow(
@@ -638,7 +651,14 @@ fun MoreScreen(
                     color = cs.onSurfaceVariant
                 )
                 OutlinedButton(
-                    onClick = { showDeleteConfirm = true },
+                    enabled = !policySettingsLocked || snap.parentPinSet,
+                    onClick = {
+                        if (policySettingsLocked && !snap.parentPinSet) {
+                            onNotice(context.getString(R.string.more_policy_locked_notice))
+                        } else {
+                            showDeleteConfirm = true
+                        }
+                    },
                     shape = RoundedCornerShape(999.dp),
                     modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 46.dp)
                 ) {

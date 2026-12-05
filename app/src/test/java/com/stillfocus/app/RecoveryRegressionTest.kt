@@ -196,5 +196,11 @@ class RecoveryRegressionTest {
 
         val kidsKt = resolveAppFile("src/main/java/com/stillfocus/app/ui/screens/KidsAndParentScreen.kt").readText(Charsets.UTF_8)
         assertTrue(kidsKt.contains(".setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)"))
+        assertTrue(kidsKt.contains("var showUnlockDialog by rememberSaveable"))
+        assertTrue(kidsKt.contains("KidsInteractiveActivityPanel"))
+
+        val studyKt = resolveAppFile("src/main/java/com/stillfocus/app/ui/screens/StudyLibrarySection.kt").readText(Charsets.UTF_8)
+        assertTrue(studyKt.contains("@ncertofficial"))
+        assertFalse(studyKt.contains("@NCERTOFFICIAL"))
     }
 }

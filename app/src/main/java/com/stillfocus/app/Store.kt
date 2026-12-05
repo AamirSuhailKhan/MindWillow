@@ -1022,7 +1022,12 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         }
         val curMode = readActiveModeStateRaw()
         val pc = parentConfig()
-        if (pc.kidsModeActive) {
+        val kidsPolicy = pc.toKidsPolicyConfig()
+        val nowLocal = LocalDateTime.now()
+        if (kidsPolicy.kidsModeActive ||
+            kidsPolicy.schoolSchedule?.active(nowLocal) == true ||
+            kidsPolicy.bedtimeSchedule?.active(nowLocal) == true
+        ) {
             return ActiveSessionDescriptor(
                 sessionId = openSession?.id ?: curMode?.clock?.startWall ?: -1L,
                 modeId = "kids",

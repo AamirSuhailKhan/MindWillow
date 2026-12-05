@@ -1006,4 +1006,24 @@
     <string name="focus_shield_off_desc">यदि आप चाहते हैं कि सत्र के दौरान ऐप्स स्वतः ब्लॉक हों, तो ब्लॉक टैब से एक्सेसिबिलिटी सुरक्षा चालू करें।</string>
     <string name="focus_shield_open_btn">ब्लॉक टैब खोलें</string>
     <string name="stats_open_usage_btn">उपयोग अनुमति दें</string>
+    <string name="kids_math_question_fmt">हल करें: %1$s</string>
+    <string name="kids_math_score_fmt">अंक: %1$d · क्रम: %2$d</string>
+    <string name="kids_math_correct_msg">शाबाश! आइए अगला सवाल हल करें।</string>
+    <string name="kids_math_retry_fmt">लगभग सही — सही उत्तर %1$d था।</string>
+    <string name="kids_breath_cycle_fmt">शांत चक्र %1$d</string>
+    <string name="kids_read_page_fmt">कहानी %1$d / %2$d</string>
+    <string name="kids_read_prev">पिछली</string>
+    <string name="kids_read_next">अगली</string>
+    <string name="kids_read_1_title">1. विलो की गहरी जड़ें</string>
+    <string name="kids_read_1_body">ऊँचा पेड़ भी मिट्टी के भीतर एक छोटे बीज से शुरू होता है। आपकी शांत एकाग्रता हर दिन इन जड़ों को सींचती है।</string>
+    <string name="kids_read_2_title">2. पत्तियाँ भोजन कैसे बनाती हैं</string>
+    <string name="kids_read_2_body">हरी पत्तियाँ धूप, पानी और हवा से पूरे पौधे के लिए ऊर्जा बनाती हैं। एक गहरी साँस लें और अपने आसपास पाँच हरी चीज़ें देखें।</string>
+    <string name="kids_read_3_title">3. चाँद और शाम की लय</string>
+    <string name="kids_read_3_body">जैसे समुद्र दिन-रात अपनी लय में चलता है, स्क्रीन से आँखों को आराम देने से मन को गहरा सुकून मिलता है।</string>
+    <string name="kids_read_4_title">4. एक छोटा पन्ना</string>
+    <string name="kids_read_4_body">बड़े सफ़र एक-एक छोटे कदम से पूरे होते हैं — रोज़ एक पन्ना, एक पहेली, एक अच्छी आदत।</string>
+    <string name="kids_sketch_hint">नीचे अपनी उँगली से चित्र बनाएँ</string>
+    <string name="kids_sketch_undo">वापस</string>
+    <string name="kids_sketch_clear">साफ़ करें</string>
+    <string name="more_policy_locked_notice">किड्स, स्कूल, सोने का समय या सख्त लॉक सक्रिय रहते हुए रीसेट और बैकअप बदलाव लॉक हैं।</string>
 </resources>

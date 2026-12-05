@@ -113,6 +113,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
 
 class MainActivity : ComponentActivity() {
     private lateinit var store: Store
@@ -251,7 +254,19 @@ class MainActivity : ComponentActivity() {
         val apps by store.installedApps.collectAsState()
         val usageList by store.todayUsage.collectAsState()
         val session = snap.active
-        val kidsLocked = snap.parentConfig.kidsModeActive
+        val scheduleNow = remember(tick / 60_000L, snap.revision) {
+            LocalDateTime.ofInstant(Instant.ofEpochMilli(tick), ZoneId.systemDefault())
+        }
+        val kidsPolicy = snap.parentConfig.toKidsPolicyConfig()
+        val parentScheduleLocked = kidsPolicy.schoolSchedule?.active(scheduleNow) == true ||
+            kidsPolicy.bedtimeSchedule?.active(scheduleNow) == true
+        var scheduleAdminUnlocked by rememberSaveable { mutableStateOf(false) }
+        LaunchedEffect(parentScheduleLocked, snap.parentConfig.kidsModeActive) {
+            if (!parentScheduleLocked || snap.parentConfig.kidsModeActive) {
+                scheduleAdminUnlocked = false
+            }
+        }
+        val kidsLocked = snap.parentConfig.kidsModeActive || (parentScheduleLocked && !scheduleAdminUnlocked)
         val systemReduced = remember(resumeTick) {
             runCatching {
                 Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) <= 0f
@@ -529,7 +544,19 @@ class MainActivity : ComponentActivity() {
                             snap = snap,
                             apps = apps,
                             usageList = usageList,
-                            onNotice = { notice = it }
+                            onNotice = { notice = it },
+                            reduceMotion = effectiveReduceMotion,
+                            onAuthenticatedExit = {
+                                if (snap.parentConfig.kidsModeActive) {
+                                    store.updateParentConfigAsync { it.copy(kidsModeActive = false) }
+                                    notice = getString(R.string.kids_exited_notice)
+                                } else {
+                                    parentAuth.markUnlocked()
+                                    scheduleAdminUnlocked = true
+                                    shieldSubTab = 3
+                                    tab = 2
+                                }
+                            }
                         )
                         return@Row
                     }
@@ -854,11 +881,13 @@ class MainActivity : ComponentActivity() {
                                 snap = snap,
                                 onNotice = { notice = it },
                                 onStartTimetableFocus = { subj, mins ->
-                                    if (!snap.parentConfig.kidsModeActive) {
+                                    if (!snap.parentConfig.kidsModeActive && !parentScheduleLocked) {
                                         selectedSubject = subj
                                         selectedMinutes = mins.coerceIn(5, 720)
                                         stopwatchMode = false
                                         tab = 1
+                                    } else {
+                                        notice = getString(R.string.modes_kids_locked_notice)
                                     }
                                 }
                             )
