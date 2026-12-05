@@ -666,6 +666,7 @@ private fun AppPickCategory.localizedLabel(): String = when (this) {
     AppPickCategory.SOCIAL -> stringResource(R.string.picker_cat_social)
     AppPickCategory.VIDEO -> stringResource(R.string.picker_cat_video)
     AppPickCategory.GAMES -> stringResource(R.string.picker_cat_games)
+    AppPickCategory.SHOPPING -> stringResource(R.string.picker_cat_shopping)
     AppPickCategory.STUDY_READ -> stringResource(R.string.picker_cat_study)
     AppPickCategory.PRODUCTIVITY -> stringResource(R.string.picker_cat_work)
     AppPickCategory.OTHER -> stringResource(R.string.picker_cat_other)

@@ -15,12 +15,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Lock
@@ -46,6 +49,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.core.content.edit
 import com.stillfocus.app.AppRuntimeState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -540,19 +544,46 @@ fun FocusScreen(
         )
     }
 
+    val soundVol by com.stillfocus.app.AmbientAudioBus.volume.collectAsState()
     if (showSoundDialog) {
         val modes = listOf(
             SoundMode.OFF to stringResource(R.string.sound_off),
             SoundMode.SOFT_RAIN to stringResource(R.string.sound_rain),
             SoundMode.FOREST_WIND to stringResource(R.string.sound_wind),
-            SoundMode.BROWN_NOISE to stringResource(R.string.sound_brown)
+            SoundMode.OCEAN_WAVES to stringResource(R.string.sound_ocean),
+            SoundMode.FLOWING_RIVER to stringResource(R.string.sound_river),
+            SoundMode.BROWN_NOISE to stringResource(R.string.sound_brown),
+            SoundMode.WHITE_NOISE to stringResource(R.string.sound_white),
+            SoundMode.FIREPLACE to stringResource(R.string.sound_fireplace),
+            SoundMode.GENTLE_AMBIENCE to stringResource(R.string.sound_ambience)
         )
+        val soundPrefs = remember { context.getSharedPreferences("stillfocus_prefs", android.content.Context.MODE_PRIVATE) }
         AlertDialog(
             onDismissRequest = { showSoundDialog = false },
             title = { Text(stringResource(R.string.focus_sound_title)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.sound_volume_pct_fmt, (soundVol * 100f).roundToInt()),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    androidx.compose.material3.Slider(
+                        value = soundVol,
+                        onValueChange = { nextVol ->
+                            com.stillfocus.app.AmbientAudioBus.setVolume(context, nextVol)
+                            soundPrefs.edit { putFloat("sound_volume", nextVol.coerceIn(0.15f, 1.0f)) }
+                        },
+                        valueRange = 0.15f..1.0f
+                    )
                     modes.forEach { (mode, label) ->
+                        val selected = activeSound == mode
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -565,19 +596,33 @@ fun FocusScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             RadioButton(
-                                selected = activeSound == mode,
+                                selected = selected,
                                 onClick = {
                                     onSoundChange(mode)
                                     showSoundDialog = false
                                 }
                             )
-                            Text(label, style = MaterialTheme.typography.bodyLarge)
+                            Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                            if (mode != SoundMode.OFF) {
+                                androidx.compose.material3.TextButton(
+                                    onClick = {
+                                        if (selected) onSoundChange(SoundMode.OFF)
+                                        else onSoundChange(mode)
+                                    },
+                                    modifier = Modifier.defaultMinSize(minHeight = 44.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(if (selected) R.string.sound_preview_stop else R.string.sound_preview_play),
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showSoundDialog = false }) { Text(stringResource(R.string.cancel)) }
+                TextButton(onClick = { showSoundDialog = false }) { Text(stringResource(R.string.ok)) }
             }
         )
     }
@@ -791,7 +836,12 @@ private fun FocusControlsSection(
         SoundMode.OFF -> stringResource(R.string.sound_off)
         SoundMode.SOFT_RAIN -> stringResource(R.string.sound_rain)
         SoundMode.FOREST_WIND -> stringResource(R.string.sound_wind)
+        SoundMode.OCEAN_WAVES -> stringResource(R.string.sound_ocean)
+        SoundMode.FLOWING_RIVER -> stringResource(R.string.sound_river)
         SoundMode.BROWN_NOISE -> stringResource(R.string.sound_brown)
+        SoundMode.WHITE_NOISE -> stringResource(R.string.sound_white)
+        SoundMode.FIREPLACE -> stringResource(R.string.sound_fireplace)
+        SoundMode.GENTLE_AMBIENCE -> stringResource(R.string.sound_ambience)
     }
 
     val displaySubject = if (selectedSubject == "General") stringResource(R.string.subject_general) else selectedSubject

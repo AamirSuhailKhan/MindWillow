@@ -37,6 +37,12 @@ object AppRuntimeState {
         get() = _isShieldTemporarilyPaused.value
         set(value) { _isShieldTemporarilyPaused.value = value }
 
+    private val _isNotificationListenerBound = MutableStateFlow(false)
+    val isNotificationListenerBoundFlow: StateFlow<Boolean> = _isNotificationListenerBound.asStateFlow()
+    var isNotificationListenerBound: Boolean
+        get() = _isNotificationListenerBound.value
+        set(value) { _isNotificationListenerBound.value = value }
+
     @Volatile
     var floatingPillHiddenSessionId: Long? = null
 

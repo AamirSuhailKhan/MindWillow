@@ -26,9 +26,27 @@ object AmbientAudioBus {
     private val _isPlaying = MutableStateFlow(false)
     val isPlaying: StateFlow<Boolean> = _isPlaying.asStateFlow()
 
+    private val _volume = MutableStateFlow(0.7f)
+    val volume: StateFlow<Float> = _volume.asStateFlow()
+
     internal fun publish(mode: SoundMode, playing: Boolean) {
         _selectedMode.value = mode
         _isPlaying.value = playing
+    }
+
+    fun setVolume(context: Context, volume: Float) {
+        val clamped = volume.coerceIn(0.15f, 1.0f)
+        _volume.value = clamped
+        if (_selectedMode.value == SoundMode.OFF) return
+        val appCtx = context.applicationContext
+        runCatching {
+            appCtx.startService(
+                Intent(appCtx, AmbientAudioService::class.java).apply {
+                    action = AmbientAudioService.ACTION_VOLUME
+                    putExtra(AmbientAudioService.EXTRA_VOLUME, clamped)
+                }
+            )
+        }
     }
 
     fun setMode(context: Context, mode: SoundMode) {
@@ -41,6 +59,7 @@ object AmbientAudioBus {
         val intent = Intent(appCtx, AmbientAudioService::class.java).apply {
             action = AmbientAudioService.ACTION_PLAY
             putExtra(AmbientAudioService.EXTRA_MODE, mode.id)
+            putExtra(AmbientAudioService.EXTRA_VOLUME, _volume.value)
         }
         runCatching { ContextCompat.startForegroundService(appCtx, intent) }
             .onFailure {
@@ -133,6 +152,11 @@ class AmbientAudioService : Service() {
                 updateForegroundNotification()
                 return START_NOT_STICKY
             }
+            ACTION_VOLUME -> {
+                val vol = intent.getFloatExtra(EXTRA_VOLUME, AmbientAudioBus.volume.value)
+                engine.setVolume(vol)
+                return START_NOT_STICKY
+            }
             ACTION_RESUME -> {
                 startForegroundWithType(buildNotification(playing = false))
                 if (desiredMode == SoundMode.OFF) {
@@ -140,7 +164,7 @@ class AmbientAudioService : Service() {
                 } else if (requestAudioFocus()) {
                     pausedByUser = false
                     pausedByFocusLoss = false
-                    val started = engine.setMode(desiredMode)
+                    val started = engine.setMode(desiredMode, AmbientAudioBus.volume.value)
                     if (started) {
                         AmbientAudioBus.publish(desiredMode, true)
                         updateForegroundNotification()
@@ -156,6 +180,7 @@ class AmbientAudioService : Service() {
             }
             else -> {
                 val id = intent?.getStringExtra(EXTRA_MODE).orEmpty()
+                val reqVol = intent?.getFloatExtra(EXTRA_VOLUME, AmbientAudioBus.volume.value) ?: AmbientAudioBus.volume.value
                 val nextMode = SoundMode.entries.firstOrNull { it.id == id } ?: SoundMode.OFF
                 if (nextMode == SoundMode.OFF) {
                     stopPlaybackAndSelf()
@@ -166,7 +191,7 @@ class AmbientAudioService : Service() {
                 pausedByFocusLoss = false
                 startForegroundWithType(buildNotification(playing = false))
                 if (requestAudioFocus()) {
-                    val started = engine.setMode(nextMode)
+                    val started = engine.setMode(nextMode, reqVol)
                     if (started) {
                         AmbientAudioBus.publish(nextMode, true)
                         updateForegroundNotification()
@@ -257,7 +282,12 @@ class AmbientAudioService : Service() {
         val modeLabel = when (desiredMode) {
             SoundMode.SOFT_RAIN -> localized.getString(R.string.sound_rain)
             SoundMode.FOREST_WIND -> localized.getString(R.string.sound_wind)
+            SoundMode.OCEAN_WAVES -> localized.getString(R.string.sound_ocean)
+            SoundMode.FLOWING_RIVER -> localized.getString(R.string.sound_river)
             SoundMode.BROWN_NOISE -> localized.getString(R.string.sound_brown)
+            SoundMode.WHITE_NOISE -> localized.getString(R.string.sound_white)
+            SoundMode.FIREPLACE -> localized.getString(R.string.sound_fireplace)
+            SoundMode.GENTLE_AMBIENCE -> localized.getString(R.string.sound_ambience)
             SoundMode.OFF -> localized.getString(R.string.sound_off)
         }
         val contentIntent = PendingIntent.getActivity(
@@ -309,7 +339,9 @@ class AmbientAudioService : Service() {
         const val ACTION_PAUSE = "com.stillfocus.app.AUDIO_PAUSE"
         const val ACTION_RESUME = "com.stillfocus.app.AUDIO_RESUME"
         const val ACTION_STOP = "com.stillfocus.app.AUDIO_STOP"
+        const val ACTION_VOLUME = "com.stillfocus.app.AUDIO_VOLUME"
         const val EXTRA_MODE = "sound_mode"
+        const val EXTRA_VOLUME = "sound_volume"
         private const val CHANNEL_AUDIO_ID = "focus_audio"
         private const val NOTIF_AUDIO_ID = 4104
     }

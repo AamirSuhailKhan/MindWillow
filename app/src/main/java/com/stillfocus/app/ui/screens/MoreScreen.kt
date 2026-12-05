@@ -135,6 +135,7 @@ fun MoreScreen(
     var showRecovery by remember { mutableStateOf(false) }
     var showFaq by remember { mutableStateOf(false) }
     var showDevInfo by remember { mutableStateOf(false) }
+    var showDiagExport by remember { mutableStateOf(false) }
     var importCode by remember { mutableStateOf("") }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showDeletePinPrompt by remember { mutableStateOf(false) }
@@ -400,6 +401,14 @@ fun MoreScreen(
                     )
                     HorizontalDivider(color = extras.hairlineBorder.copy(alpha = 0.65f))
                     AccessibleSwitchRow(
+                        label = stringResource(R.string.pref_easy_view),
+                        subtitle = stringResource(R.string.pref_easy_view_desc),
+                        checked = snap.easyViewEnabled
+                    ) { enabled ->
+                        store.setPrefBooleanAsync("easy_mode", enabled)
+                    }
+                    HorizontalDivider(color = extras.hairlineBorder.copy(alpha = 0.65f))
+                    AccessibleSwitchRow(
                         label = stringResource(R.string.pref_floating_timer),
                         subtitle = stringResource(R.string.pref_floating_timer_desc),
                         checked = floatingPill
@@ -623,7 +632,7 @@ fun MoreScreen(
                 SanctuarySettingsRow(
                     title = stringResource(R.string.more_help_faq_title),
                     leadingIcon = Icons.AutoMirrored.Filled.HelpOutline,
-                    showDividerAfter = false,
+                    showDividerAfter = true,
                     onClick = { showFaq = !showFaq },
                     trailing = {
                         Icon(
@@ -639,6 +648,13 @@ fun MoreScreen(
                         color = cs.onSurfaceVariant
                     )
                 }
+                SanctuarySettingsRow(
+                    title = stringResource(R.string.more_diag_export_title),
+                    valueOrSubtitle = stringResource(R.string.more_diag_export_sub),
+                    leadingIcon = Icons.Default.Shield,
+                    showDividerAfter = false,
+                    onClick = { showDiagExport = true }
+                )
             }
         }
 
@@ -929,6 +945,47 @@ fun MoreScreen(
             onAuthenticated = {
                 showDeletePinPrompt = false
                 executeFullDeletion()
+            }
+        )
+    }
+
+    if (showDiagExport) {
+        val diagSummary = remember(snap.revision) {
+            val flavor = if (BuildConfig.ADS_ENABLED) "monetized" else "adfree"
+            val events = BlockingDiagnosticLog.snapshot().takeLast(12).joinToString("; ") { rec ->
+                "${rec.decisionAction}:${rec.reasonCode}:${rec.overlayState}"
+            }.ifBlank { "none" }
+            buildString {
+                appendLine("MindWillow Diagnostics (Sanitized)")
+                appendLine("appId=${BuildConfig.APPLICATION_ID} version=${BuildConfig.VERSION_NAME}(${BuildConfig.VERSION_CODE}) flavor=$flavor sdk=${android.os.Build.VERSION.SDK_INT}")
+                appendLine("a11yBound=${com.stillfocus.app.AppRuntimeState.isAccessibilityBound} interrupted=${com.stillfocus.app.AppRuntimeState.isAccessibilityInterrupted} paused=${com.stillfocus.app.AppRuntimeState.isShieldTemporarilyPaused}")
+                appendLine("notifBound=${com.stillfocus.app.AppRuntimeState.isNotificationListenerBound} notifFilter=${snap.notifFilterEnabled} vaultHealthy=${snap.vaultHealthy}")
+                appendLine("activeMode=${snap.activeMode?.modeId ?: "none"} rules=${snap.rules.size} modes=${snap.modes.size}")
+                append("recentReasons=[$events]")
+            }
+        }
+        AlertDialog(
+            onDismissRequest = { showDiagExport = false },
+            title = { Text(stringResource(R.string.more_diag_export_title)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.more_diag_export_notice), style = MaterialTheme.typography.bodySmall)
+                    SelectionContainer {
+                        Text(diagSummary, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        copySensitiveClip(context, "MindWillow Sanitized Diagnostics", diagSummary)
+                        showDiagExport = false
+                        onNotice(context.getString(R.string.more_diag_copied))
+                    }
+                ) { Text(stringResource(R.string.more_diag_copy_btn)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiagExport = false }) { Text(stringResource(R.string.cancel)) }
             }
         )
     }

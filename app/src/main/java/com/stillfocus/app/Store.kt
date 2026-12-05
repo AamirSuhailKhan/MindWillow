@@ -249,6 +249,8 @@ data class StoreSnapshot(
     val gentleBedtimeReminder: Boolean = false,
     val timedAppBlock: TimedAppBlock? = null,
     val focusBlockSelection: Set<String> = emptySet(),
+    val easyViewEnabled: Boolean = false,
+    val notifFilterEnabled: Boolean = false,
     val revision: Int = 0
 ) {
     fun effectiveRemainingMs(context: Context, nowWallMs: Long = System.currentTimeMillis(), nowElapsedMs: Long = SystemClock.elapsedRealtime()): Long {
@@ -797,6 +799,8 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
             gentleBedtimeReminder = prefs.getBoolean("gentle_bedtime_reminder", false),
             timedAppBlock = readTimedAppBlock(),
             focusBlockSelection = readFocusBlockSelection(),
+            easyViewEnabled = prefs.getBoolean("easy_mode", false),
+            notifFilterEnabled = prefs.getBoolean("notif_filter", false),
             revision = _snapshot.value.revision + 1
         )
         _snapshot.value = snap
@@ -1815,7 +1819,20 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
         }
     }
 
-    fun createCustomModeAsync(name: String, iconKey: String, colorHex: String, durationMin: Int, apps: Set<String>, allowlist: Boolean, strict: Boolean) {
+    fun createCustomModeAsync(
+        name: String,
+        iconKey: String,
+        colorHex: String,
+        durationMin: Int,
+        apps: Set<String>,
+        allowlist: Boolean,
+        strict: Boolean,
+        category: ModeCategory = ModeCategory.CUSTOM,
+        scheduleEnabled: Boolean = false,
+        scheduleStartMin: Int = 9 * 60,
+        scheduleEndMin: Int = 17 * 60,
+        scheduleDays: Set<java.time.DayOfWeek> = java.time.DayOfWeek.entries.toSet()
+    ) {
         val cleanName = name.trim().ifBlank { "Custom Focus" }.take(40)
         val id = "custom_${UUID.randomUUID().toString().take(8)}"
         saveModeAsync(
@@ -1825,11 +1842,15 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
                 name = cleanName,
                 iconKey = iconKey,
                 colorHex = colorHex,
-                category = ModeCategory.CUSTOM,
+                category = category,
                 durationMin = durationMin.coerceIn(5, 720),
                 allowlistMode = allowlist,
                 apps = apps,
-                strictMode = strict
+                strictMode = strict,
+                scheduleEnabled = scheduleEnabled && scheduleStartMin != scheduleEndMin && scheduleDays.isNotEmpty(),
+                scheduleStartMin = scheduleStartMin,
+                scheduleEndMin = scheduleEndMin,
+                scheduleDays = scheduleDays
             )
         )
     }

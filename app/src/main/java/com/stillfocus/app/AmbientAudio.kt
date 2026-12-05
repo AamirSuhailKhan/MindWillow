@@ -11,6 +11,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.PI
+import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -18,7 +19,12 @@ enum class SoundMode(val id: String) {
     OFF("off"),
     SOFT_RAIN("rain"),
     FOREST_WIND("wind"),
-    BROWN_NOISE("brown")
+    OCEAN_WAVES("ocean"),
+    FLOWING_RIVER("river"),
+    BROWN_NOISE("brown"),
+    WHITE_NOISE("white"),
+    FIREPLACE("fireplace"),
+    GENTLE_AMBIENCE("ambience")
 }
 
 class AmbientAudio(private val context: Context) {
@@ -31,10 +37,20 @@ class AmbientAudio(private val context: Context) {
     private var gainScale: Float = 1f
 
     @Volatile
+    private var userVolume: Float = 0.7f
+
+    @Volatile
     var activeMode: SoundMode = SoundMode.OFF
         private set
 
-    fun setMode(mode: SoundMode): Boolean {
+    fun setVolume(volume: Float) {
+        userVolume = volume.coerceIn(0.15f, 1.0f)
+        val eff = 0.35f * gainScale * userVolume
+        runCatching { player?.setVolume(eff, eff) }
+    }
+
+    fun setMode(mode: SoundMode, volume: Float = userVolume): Boolean {
+        userVolume = volume.coerceIn(0.15f, 1.0f)
         if (mode == activeMode && (mode == SoundMode.OFF || player != null || track != null)) {
             return mode != SoundMode.OFF
         }
@@ -52,7 +68,8 @@ class AmbientAudio(private val context: Context) {
                                 .build()
                         )
                         isLooping = true
-                        setVolume(0.35f * gainScale, 0.35f * gainScale)
+                        val eff = 0.35f * gainScale * userVolume
+                        setVolume(eff, eff)
                         start()
                     }
                 }.getOrNull()
@@ -65,13 +82,20 @@ class AmbientAudio(private val context: Context) {
                     false
                 }
             }
-            SoundMode.FOREST_WIND, SoundMode.BROWN_NOISE -> startSynthesizedLoop(mode)
+            SoundMode.FOREST_WIND,
+            SoundMode.OCEAN_WAVES,
+            SoundMode.FLOWING_RIVER,
+            SoundMode.BROWN_NOISE,
+            SoundMode.WHITE_NOISE,
+            SoundMode.FIREPLACE,
+            SoundMode.GENTLE_AMBIENCE -> startSynthesizedLoop(mode)
         }
     }
 
     fun setDucked(ducked: Boolean) {
         gainScale = if (ducked) 0.28f else 1f
-        runCatching { player?.setVolume(0.35f * gainScale, 0.35f * gainScale) }
+        val eff = 0.35f * gainScale * userVolume
+        runCatching { player?.setVolume(eff, eff) }
     }
 
     private fun startSynthesizedLoop(mode: SoundMode): Boolean {
@@ -116,22 +140,66 @@ class AmbientAudio(private val context: Context) {
             val buf = ShortArray(minBuf / 2)
             val rng = Random(System.currentTimeMillis())
             var brown = 0.0
+            var lowPass = 0.0
+            var midPass = 0.0
+            var prevRaw = 0.0
+            var popEnv = 0.0
             var lfoPhase = 0.0
+            var chimePhase = 0.0
             val lfoStep = (2.0 * PI * 0.12) / sampleRate
+            val oceanStep = (2.0 * PI * 0.11) / sampleRate
+            val riverStep = (2.0 * PI * 0.90) / sampleRate
+            val droneStep = (2.0 * PI) / sampleRate
             try {
                 while (isActive) {
-                    val scale = gainScale
+                    val scale = gainScale * userVolume
                     for (i in buf.indices) {
                         val white = rng.nextDouble(-1.0, 1.0)
                         brown = (brown + 0.02 * white) / 1.02
-                        val gain = if (mode == SoundMode.FOREST_WIND) {
-                            lfoPhase += lfoStep
-                            if (lfoPhase > 2.0 * PI) lfoPhase -= 2.0 * PI
-                            0.45 + 0.35 * sin(lfoPhase)
-                        } else {
-                            0.65
+                        lowPass = lowPass * 0.65 + white * 0.35
+                        midPass = midPass * 0.80 + (white - prevRaw) * 0.20
+                        prevRaw = white
+
+                        val rawSignal = when (mode) {
+                            SoundMode.FOREST_WIND -> {
+                                lfoPhase = (lfoPhase + lfoStep) % (2.0 * PI)
+                                brown * 3.0 * (0.45 + 0.35 * sin(lfoPhase))
+                            }
+                            SoundMode.OCEAN_WAVES -> {
+                                lfoPhase = (lfoPhase + oceanStep) % (2.0 * PI)
+                                val swell = ((1.0 + sin(lfoPhase)) * 0.5).pow(1.6)
+                                (brown * 2.4 + lowPass * 0.32) * (0.20 + 0.72 * swell)
+                            }
+                            SoundMode.FLOWING_RIVER -> {
+                                lfoPhase = (lfoPhase + riverStep) % (2.0 * PI)
+                                val ripple = 0.72 + 0.24 * sin(lfoPhase)
+                                (brown * 1.45 + lowPass * 0.42 + midPass * 0.12) * ripple
+                            }
+                            SoundMode.BROWN_NOISE -> brown * 2.15
+                            SoundMode.WHITE_NOISE -> lowPass * 0.62
+                            SoundMode.FIREPLACE -> {
+                                if (popEnv < 0.02 && rng.nextDouble() < 0.00045) {
+                                    popEnv = rng.nextDouble(0.28, 0.72)
+                                }
+                                popEnv *= 0.88
+                                val crackle = white * popEnv * 0.55
+                                brown * 2.4 + crackle
+                            }
+                            SoundMode.GENTLE_AMBIENCE -> {
+                                chimePhase = (chimePhase + droneStep) % 1.0.let { 2.0 * PI }
+                                lfoPhase = (lfoPhase + lfoStep * 0.65) % (2.0 * PI)
+                                val breath = 0.65 + 0.35 * sin(lfoPhase)
+                                // Calm harmonic triad (A3 + C#4 + E4) over gentle breath bed
+                                val pad = (
+                                    sin(chimePhase * 220.0) * 0.24 +
+                                        sin(chimePhase * 277.18) * 0.16 +
+                                        sin(chimePhase * 329.63) * 0.14
+                                ) * breath + brown * 0.9
+                                pad * 0.85
+                            }
+                            else -> 0.0
                         }
-                        val sample = (brown * 3.2 * gain * scale * 16000.0).toInt().coerceIn(-32000, 32000)
+                        val sample = (rawSignal * scale * 16000.0).toInt().coerceIn(-32000, 32000)
                         buf[i] = sample.toShort()
                     }
                     val written = runCatching { audioTrack.write(buf, 0, buf.size) }.getOrDefault(-1)

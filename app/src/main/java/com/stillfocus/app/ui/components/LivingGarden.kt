@@ -81,7 +81,7 @@ fun plantStageLabel(stageIndex: Int): String = when (stageIndex) {
 }
 
 /**
- * Distinct live-growing botanical artwork across 8 plant species.
+ * Distinct live-growing botanical artwork across 10 plant species.
  * Driven strictly by persisted growth fraction (0f..1f) rather than fake animation loops.
  */
 @Composable
@@ -248,9 +248,10 @@ private fun DrawScope.drawSpeciesSpecimen(
     dark: Boolean
 ) {
     val stemColor = when (species) {
-        PlantSpecies.BONSAI -> if (dark) Color(0xFF9C7B63) else Color(0xFF5C4232)
+        PlantSpecies.BONSAI, PlantSpecies.SMALL_OAK -> if (dark) Color(0xFF9C7B63) else Color(0xFF5C4232)
         PlantSpecies.LAVENDER -> if (dark) Color(0xFF79AE92) else Color(0xFF4F755F)
         PlantSpecies.SUCCULENT -> if (dark) Color(0xFF74B89B) else Color(0xFF3E7B62)
+        PlantSpecies.PEACE_LILY -> if (dark) Color(0xFF74B88F) else Color(0xFF2B6244)
         else -> if (dark) Color(0xFF7EC297) else Color(0xFF285942)
     }
     val leafColor = when (species) {
@@ -258,6 +259,8 @@ private fun DrawScope.drawSpeciesSpecimen(
         PlantSpecies.SUCCULENT -> if (dark) Color(0xFF76BEA0) else Color(0xFF4E8C72)
         PlantSpecies.BONSAI -> if (dark) Color(0xFF6EB487) else Color(0xFF2D6044)
         PlantSpecies.CHERRY_BLOSSOM -> if (dark) Color(0xFF83B995) else Color(0xFF477256)
+        PlantSpecies.SMALL_OAK -> if (dark) Color(0xFF67AC78) else Color(0xFF2B5B3B)
+        PlantSpecies.PEACE_LILY -> if (dark) Color(0xFF4FA275) else Color(0xFF1E5238)
         else -> if (dark) Color(0xFF77B98E) else Color(0xFF3B6F52)
     }
 
@@ -339,6 +342,17 @@ private fun DrawScope.drawSpeciesSpecimen(
             quadraticTo(cx + spreadW * 0.16f, groundY - stemHeight * 0.62f, cx + spreadW * 0.26f, groundY - stemHeight * 0.68f)
         }
         drawPath(branchPath, color = stemColor, style = Stroke(width = stemStroke * 0.72f, cap = StrokeCap.Round))
+    } else if (species == PlantSpecies.SMALL_OAK && leafT > 0.18f) {
+        val leftLimb = Path().apply {
+            moveTo(cx, groundY - stemHeight * 0.50f)
+            quadraticTo(cx - spreadW * 0.14f, groundY - stemHeight * 0.66f, cx - spreadW * 0.24f, groundY - stemHeight * 0.72f)
+        }
+        val rightLimb = Path().apply {
+            moveTo(cx, groundY - stemHeight * 0.44f)
+            quadraticTo(cx + spreadW * 0.15f, groundY - stemHeight * 0.60f, cx + spreadW * 0.25f, groundY - stemHeight * 0.68f)
+        }
+        drawPath(leftLimb, color = stemColor, style = Stroke(width = stemStroke * 0.68f, cap = StrokeCap.Round))
+        drawPath(rightLimb, color = stemColor, style = Stroke(width = stemStroke * 0.68f, cap = StrokeCap.Round))
     }
 
     // Cotyledon early sprout leaves
@@ -366,6 +380,22 @@ private fun DrawScope.drawSpeciesSpecimen(
             PlantSpecies.BONSAI -> {
                 drawOval(color = leafColor, topLeft = Offset(cx - spreadW * 0.44f, topY + stemHeight * 0.14f), size = Size(spreadW * 0.44f * leafT, maxHeight * 0.16f))
                 drawOval(color = leafColor.copy(alpha = 0.9f), topLeft = Offset(cx + spreadW * 0.04f, topY + stemHeight * 0.24f), size = Size(spreadW * 0.42f * leafT, maxHeight * 0.15f))
+            }
+            PlantSpecies.SMALL_OAK -> {
+                val r = spreadW * 0.26f * leafT
+                drawCircle(color = leafColor.copy(alpha = 0.92f), radius = r, center = Offset(cx - spreadW * 0.24f, groundY - stemHeight * 0.74f))
+                drawCircle(color = leafColor.copy(alpha = 0.92f), radius = r * 0.95f, center = Offset(cx + spreadW * 0.24f, groundY - stemHeight * 0.70f))
+            }
+            PlantSpecies.PEACE_LILY -> {
+                for (dir in listOf(-1f, 1f)) {
+                    val broad = Path().apply {
+                        moveTo(cx, groundY - maxHeight * 0.05f)
+                        quadraticTo(cx + dir * leafSpan * 1.1f, groundY - stemHeight * 0.50f, cx + dir * leafSpan * 0.92f, groundY - stemHeight * 0.68f)
+                        quadraticTo(cx + dir * leafSpan * 0.35f, groundY - stemHeight * 0.25f, cx, groundY - maxHeight * 0.05f)
+                        close()
+                    }
+                    drawPath(broad, color = leafColor)
+                }
             }
             else -> {
                 val leftLeaf = Path().apply {
@@ -493,6 +523,42 @@ private fun DrawScope.drawSpeciesSpecimen(
                     }
                     drawCircle(Color(0xFFF3D27A), radius = r * 0.14f, center = c)
                 }
+            }
+            PlantSpecies.SMALL_OAK -> {
+                val r = spreadW * 0.28f * bloomT
+                val canopyDeep = if (dark) Color(0xFF47885C) else Color(0xFF234D32)
+                val canopyLight = if (dark) Color(0xFF83C696) else Color(0xFF487E59)
+                drawCircle(color = canopyDeep, radius = r * 1.05f, center = Offset(cx, topY + r * 0.12f))
+                drawCircle(color = leafColor, radius = r * 0.9f, center = Offset(cx - r * 0.62f, topY + r * 0.26f))
+                drawCircle(color = canopyLight, radius = r * 0.85f, center = Offset(cx + r * 0.56f, topY + r * 0.18f))
+                drawOval(
+                    color = if (dark) Color(0xFFE0B46C) else Color(0xFFB57C35),
+                    topLeft = Offset(cx + r * 0.22f, topY + r * 0.22f),
+                    size = Size(r * 0.28f, r * 0.36f)
+                )
+            }
+            PlantSpecies.PEACE_LILY -> {
+                val sw = spreadW * 0.25f * bloomT
+                val sh = maxHeight * 0.24f * bloomT
+                val spatheColor = if (dark) Color(0xFFF3F4EE) else Color(0xFFFFFFFF)
+                val shadeColor = if (dark) Color(0xFFDCE5DB) else Color(0xFFE4ECE2)
+                val spathe = Path().apply {
+                    moveTo(cx, topY + sh * 0.45f)
+                    cubicTo(cx - sw * 1.15f, topY + sh * 0.12f, cx - sw * 0.95f, topY - sh * 0.62f, cx + sw * 0.12f, topY - sh * 0.92f)
+                    cubicTo(cx + sw * 1.05f, topY - sh * 0.38f, cx + sw * 0.92f, topY + sh * 0.28f, cx, topY + sh * 0.45f)
+                    close()
+                }
+                drawPath(spathe, color = spatheColor)
+                drawOval(
+                    color = shadeColor,
+                    topLeft = Offset(cx - sw * 0.22f, topY - sh * 0.30f),
+                    size = Size(sw * 0.44f, sh * 0.62f)
+                )
+                drawOval(
+                    color = if (dark) Color(0xFFF2D27A) else Color(0xFFE0B143),
+                    topLeft = Offset(cx - sw * 0.13f, topY - sh * 0.42f),
+                    size = Size(sw * 0.26f, sh * 0.58f)
+                )
             }
             PlantSpecies.SUCCULENT -> Unit
         }

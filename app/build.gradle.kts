@@ -54,10 +54,20 @@ android {
                     .start()
                     .inputStream.bufferedReader().readText().trim()
             }.getOrDefault("").ifBlank { "unknown" }
+            buildConfigField("boolean", "IS_QA_BUILD", "false")
             buildConfigField("String", "BUILD_COMMIT", quoted(gitCommit))
             buildConfigField("String", "BUILD_TIME_UTC", quoted(Instant.now().toString()))
         }
+        create("qa") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".qa"
+            versionNameSuffix = "-qa"
+            matchingFallbacks += listOf("debug")
+            resValue("string", "app_name", "MindWillow QA")
+            buildConfigField("boolean", "IS_QA_BUILD", "true")
+        }
         release {
+            buildConfigField("boolean", "IS_QA_BUILD", "false")
             buildConfigField("String", "BUILD_COMMIT", quoted("release"))
             buildConfigField("String", "BUILD_TIME_UTC", quoted(""))
             isMinifyEnabled = true

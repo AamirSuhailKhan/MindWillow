@@ -39,8 +39,8 @@ class RecoveryRegressionTest {
     }
 
     @Test
-    fun allEightPlantSpeciesExposeEnglishAndHindiNamesAndRoundtripTags() {
-        assertEquals(8, PlantSpecies.entries.size)
+    fun allTenPlantSpeciesExposeEnglishAndHindiNamesAndRoundtripTags() {
+        assertEquals(10, PlantSpecies.entries.size)
         PlantSpecies.entries.forEach { species ->
             assertTrue(species.displayNameEn.isNotBlank())
             assertTrue(species.displayNameHi.isNotBlank())
@@ -226,5 +226,28 @@ class RecoveryRegressionTest {
 
         val enStrings = resolveAppFile("src/main/res/values/strings.xml").readText(Charsets.UTF_8)
         assertTrue(!enStrings.contains("Proposed ₹15/month"))
+    }
+
+    @Test
+    fun soundscapesQaIsolationNotificationPrivacyAndBuilderContractsHold() {
+        assertFalse(BuildConfig.IS_QA_BUILD)
+        assertEquals(9, SoundMode.entries.size)
+        assertTrue(SoundMode.entries.map { it.id }.containsAll(listOf("off", "rain", "wind", "ocean", "river", "brown", "white", "fireplace", "ambience")))
+
+        val defaultSnap = StoreSnapshot()
+        assertFalse(defaultSnap.easyViewEnabled)
+        assertFalse(defaultSnap.notifFilterEnabled)
+
+        val notifKt = resolveAppFile("src/main/java/com/stillfocus/app/FocusNotificationService.kt").readText(Charsets.UTF_8)
+        assertFalse(notifKt.contains("EXTRA_TEXT"))
+        assertFalse(notifKt.contains("EXTRA_TITLE"))
+        assertTrue(notifKt.contains("NotificationFilterPolicy.shouldDismiss"))
+
+        val moreKt = resolveAppFile("src/main/java/com/stillfocus/app/ui/screens/MoreScreen.kt").readText(Charsets.UTF_8)
+        assertTrue(moreKt.contains("MindWillow Diagnostics (Sanitized)"))
+        assertTrue(moreKt.contains("pref_easy_view"))
+
+        val modesKt = resolveAppFile("src/main/java/com/stillfocus/app/ui/screens/ModesScreen.kt").readText(Charsets.UTF_8)
+        assertTrue(modesKt.contains("modes_builder_step_fmt"))
     }
 }

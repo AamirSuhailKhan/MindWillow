@@ -60,7 +60,8 @@ class AppLogicTest {
 
     @Test
     fun soundModesAndLocaleTagsStayUnique() {
-        assertEquals(4, SoundMode.entries.map { it.id }.toSet().size)
+        assertEquals(SoundMode.entries.size, SoundMode.entries.map { it.id }.toSet().size)
+        assertEquals(9, SoundMode.entries.size)
         assertEquals(setOf("system", "en", "hi"), setOf(LocaleHelper.LANG_SYSTEM, LocaleHelper.LANG_EN, LocaleHelper.LANG_HI))
     }
 

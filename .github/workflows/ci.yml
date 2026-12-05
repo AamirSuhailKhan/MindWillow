@@ -1,10 +1,22 @@
-name: Android and backend checks
-on: [push, pull_request]
+name: MindWillow Android and Backend CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
 jobs:
   android:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Verify zero committed secrets or keystores
+        run: |
+          if git ls-files | grep -E '\.(jks|keystore|p12|pem)$|^backend/wrangler\.toml$|^local\.properties$'; then
+            echo "Forbidden keystore or environment file tracked in git!"
+            exit 1
+          fi
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -15,17 +27,32 @@ jobs:
           yes | "$SDK_MANAGER" --licenses >/dev/null 2>&1 || true
           "$SDK_MANAGER" "platforms;android-36" "build-tools;36.0.0"
       - uses: gradle/actions/setup-gradle@v4
-      - name: Build adfree debug APK and run tests
-        run: chmod +x ./gradlew && ./gradlew :core:test :app:testAdfreeDebugUnitTest :app:assembleAdfreeDebug
-      - name: Upload APK
+      - name: Run core + adfree + monetized unit tests and Lint
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :core:test :app:testAdfreeDebugUnitTest :app:testMonetizedDebugUnitTest :app:lintAdfreeDebug :app:lintMonetizedDebug --max-workers=2 --console=plain
+      - name: Build adfree debug/release APK/AAB, adfreeQa, and monetized debug APK
+        run: |
+          ./gradlew :app:assembleAdfreeDebug :app:assembleAdfreeQa :app:assembleAdfreeRelease :app:bundleAdfreeRelease :app:assembleMonetizedDebug --max-workers=2 --console=plain
+      - name: Verify fail-closed monetizedRelease config guard
+        run: |
+          if ./gradlew :app:assembleMonetizedRelease --console=plain; then
+            echo "ERROR: monetizedRelease built without production config!"
+            exit 1
+          fi
+      - name: Record artifact SHA-256 checksums
+        run: |
+          sha256sum app/build/outputs/apk/adfree/debug/*.apk app/build/outputs/apk/adfree/release/*.apk app/build/outputs/bundle/adfreeRelease/*.aab app/build/outputs/apk/monetized/debug/*.apk
+      - name: Upload adfree debug APK and release AAB
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: stillfocus-adfree-debug-apk
-          path: app/build/outputs/apk/adfree/debug/*.apk
+          name: mindwillow-adfree-artifacts
+          path: |
+            app/build/outputs/apk/adfree/debug/*.apk
+            app/build/outputs/bundle/adfreeRelease/*.aab
           if-no-files-found: error
-      - name: Lint
-        run: ./gradlew :app:lintAdfreeDebug
+
   backend:
     runs-on: ubuntu-latest
     steps:

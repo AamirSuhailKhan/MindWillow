@@ -74,7 +74,9 @@ fun GardenQuickBlockSection(
     apps: List<InstalledAppInfo>,
     resumeTick: Int,
     onNotice: (String) -> Unit,
-    protectionAvailable: Boolean = false
+    protectionAvailable: Boolean = false,
+    onOpenSchedules: (() -> Unit)? = null,
+    onOpenLimits: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -121,7 +123,8 @@ fun GardenQuickBlockSection(
                 1 -> app.appCategory == AppPickCategory.GAMES
                 2 -> app.appCategory == AppPickCategory.SOCIAL
                 3 -> app.appCategory == AppPickCategory.VIDEO
-                4 -> app.appCategory == AppPickCategory.STUDY_READ
+                4 -> app.appCategory == AppPickCategory.SHOPPING
+                5 -> app.appCategory == AppPickCategory.STUDY_READ
                 else -> true
             }
             matchQuery && matchCat
@@ -199,6 +202,28 @@ fun GardenQuickBlockSection(
                     Text(stringResource(R.string.block_stop_timed_btn), color = extras.peachInk)
                 }
             }
+        } else if (selectedPkgs.isEmpty()) {
+            BotanicalCard(containerColor = extras.matchaSoft) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    com.stillfocus.app.ui.components.ShieldSanctuaryHeroArt(active = protectionAvailable)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = stringResource(R.string.block_empty_active_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = stringResource(R.string.block_empty_active_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
         }
 
         // 3-Step Quick Block Apps Builder
@@ -208,6 +233,7 @@ fun GardenQuickBlockSection(
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface
             )
+            Text(stringResource(R.string.block_step1_label), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             Text(stringResource(R.string.recovery_draft_explanation), style = MaterialTheme.typography.bodyMedium)
             Text(pluralStringResource(R.plurals.recovery_selected_count, selectedPkgs.size, selectedPkgs.size),
                 style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
@@ -224,10 +250,15 @@ fun GardenQuickBlockSection(
             if (!protectionAvailable) Text(stringResource(R.string.recovery_enable_protection), color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodyMedium)
             Text(
+                text = stringResource(R.string.block_step2_label),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+            Text(
                 text = stringResource(R.string.recovery_duration_label),
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(top = 4.dp)
+                color = MaterialTheme.colorScheme.onSurface
             )
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -263,11 +294,49 @@ fun GardenQuickBlockSection(
                 )
             }
 
+            if (onOpenSchedules != null || onOpenLimits != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (onOpenSchedules != null) {
+                        OutlinedButton(
+                            onClick = onOpenSchedules,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 44.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.block_step2_schedule_cta),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    if (onOpenLimits != null) {
+                        OutlinedButton(
+                            onClick = onOpenLimits,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 44.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.block_step2_limits_cta),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+            Text(
+                text = stringResource(R.string.block_step3_label),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(top = 4.dp)
+            )
             Text(
                 text = stringResource(R.string.recovery_apply_label),
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(top = 4.dp)
+                color = MaterialTheme.colorScheme.onSurface
             )
             if (activeTimed != null) Text(stringResource(R.string.recovery_replaces_timed_rule), style = MaterialTheme.typography.bodySmall)
             val durLabel = chosenDurationMin?.let { localizedCompactMinutes(it) }
@@ -338,7 +407,8 @@ fun GardenQuickBlockSection(
                         1 to stringResource(R.string.block_cat_games),
                         2 to stringResource(R.string.block_cat_social),
                         3 to stringResource(R.string.block_cat_video),
-                        4 to stringResource(R.string.block_cat_study)
+                        4 to stringResource(R.string.block_cat_shopping),
+                        5 to stringResource(R.string.block_cat_study)
                     )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),

@@ -299,6 +299,7 @@ enum class AppPickCategory {
     SOCIAL,
     VIDEO,
     GAMES,
+    SHOPPING,
     STUDY_READ,
     PRODUCTIVITY,
     OTHER
@@ -357,6 +358,22 @@ object ModeCatalog {
         "us.zoom.videomeetings"
     )
 
+    val DEFAULT_SHOPPING_PACKAGES = setOf(
+        "com.amazon.mShop.android.shopping",
+        "in.amazon.mShop.android.shopping",
+        "com.flipkart.android",
+        "com.meesho.supply",
+        "com.myntra.android",
+        "com.snapdeal.main",
+        "com.ajio.retail",
+        "com.nykaa.app",
+        "in.swiggy.android",
+        "com.application.zomato",
+        "com.grofers.customerapp",
+        "com.zeptonow.app",
+        "com.ebay.mobile"
+    )
+
     val DEFAULT_STUDY_SAFE_DOMAINS = setOf(
         "wikipedia.org",
         "khanacademy.org",
@@ -373,6 +390,7 @@ object ModeCatalog {
             pkg in DEFAULT_VIDEO_PACKAGES || pkg == YOUTUBE_KIDS_PKG || lower.contains("vlc") || lower.contains("mxtech") -> AppPickCategory.VIDEO
             pkg in DEFAULT_GAMING_PACKAGES || androidCategory == 0 || lower.contains("game") -> AppPickCategory.GAMES
             pkg in DEFAULT_READING_STUDY_PACKAGES || lower.contains("khanacademy") || lower.contains("duolingo") || lower.contains("coursera") || lower.contains("udemy") -> AppPickCategory.STUDY_READ
+            pkg in DEFAULT_SHOPPING_PACKAGES || lower.contains("amazon") || lower.contains("flipkart") || lower.contains("meesho") || lower.contains("myntra") || lower.contains("shopping") -> AppPickCategory.SHOPPING
             pkg in DEFAULT_WORK_COMMUNICATION_PACKAGES || androidCategory == 7 || lower.contains("notion") || lower.contains("evernote") || lower.contains("drive") -> AppPickCategory.PRODUCTIVITY
             androidCategory == 4 -> AppPickCategory.SOCIAL
             androidCategory == 2 -> AppPickCategory.VIDEO

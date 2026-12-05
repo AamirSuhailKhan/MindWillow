@@ -129,6 +129,7 @@ fun BlockScreen(
     var showDisclosure by remember { mutableStateOf(false) }
     var showManageShield by remember { mutableStateOf(false) }
     var showSchedulesDialog by remember { mutableStateOf(false) }
+    var showNotifDisclosure by remember { mutableStateOf(false) }
     var shieldPauseTrigger by remember { mutableIntStateOf(0) }
     var subTab by rememberSaveable(initialSubTab) { mutableIntStateOf(initialSubTab) }
     var search by remember { mutableStateOf("") }
@@ -742,8 +743,64 @@ fun BlockScreen(
                     apps = apps,
                     resumeTick = resumeTick,
                     onNotice = onNotice,
-                    protectionAvailable = health.accessibilitySettingEnabled && health.serviceBound && !health.serviceInterrupted
+                    protectionAvailable = health.accessibilitySettingEnabled && health.serviceBound && !health.serviceInterrupted,
+                    onOpenSchedules = { showSchedulesDialog = true },
+                    onOpenLimits = { appFilter = 2 }
                 )
+            }
+
+            item {
+                val notifPermGranted = remember(resumeTick) {
+                    com.stillfocus.app.FocusNotificationService.hasNotificationListenerAccess(context)
+                }
+                val notifBound by AppRuntimeState.isNotificationListenerBoundFlow.collectAsState()
+                BotanicalCard(containerColor = if (notifPermGranted && snap.notifFilterEnabled) extras.matchaSoft else MaterialTheme.colorScheme.surface) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(stringResource(R.string.notif_filter_title), style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                text = stringResource(
+                                    when {
+                                        !notifPermGranted -> R.string.notif_filter_off_perm
+                                        snap.notifFilterEnabled && notifBound -> R.string.notif_filter_active
+                                        snap.notifFilterEnabled -> R.string.notif_filter_ready
+                                        else -> R.string.notif_filter_paused
+                                    }
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = snap.notifFilterEnabled && notifPermGranted,
+                            onCheckedChange = { want ->
+                                if (want && !notifPermGranted) {
+                                    showNotifDisclosure = true
+                                } else {
+                                    store.setPrefBooleanAsync("notif_filter", want)
+                                }
+                            }
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.notif_filter_scope_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (!notifPermGranted) {
+                        OutlinedButton(
+                            onClick = { showNotifDisclosure = true },
+                            shape = RoundedCornerShape(20.dp),
+                            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 46.dp)
+                        ) {
+                            Text(stringResource(R.string.notif_filter_enable_cta))
+                        }
+                    }
+                }
             }
 
             // Saved Always-On Focus Rules & Limits Overview
@@ -1003,6 +1060,28 @@ fun BlockScreen(
             dismissButton = {
                 TextButton(onClick = { showSchedulesDialog = false }) {
                     Text(stringResource(R.string.ok))
+                }
+            }
+        )
+    }
+
+    if (showNotifDisclosure) {
+        AlertDialog(
+            onDismissRequest = { showNotifDisclosure = false },
+            title = { Text(stringResource(R.string.notif_disclosure_title)) },
+            text = { Text(stringResource(R.string.notif_disclosure_body), style = MaterialTheme.typography.bodySmall) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showNotifDisclosure = false
+                        store.setPrefBooleanAsync("notif_filter", true)
+                        com.stillfocus.app.FocusNotificationService.openNotificationListenerSettings(context)
+                    }
+                ) { Text(stringResource(R.string.notif_disclosure_accept)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showNotifDisclosure = false }) {
+                    Text(stringResource(R.string.cancel))
                 }
             }
         )

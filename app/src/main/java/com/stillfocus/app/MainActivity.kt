@@ -131,6 +131,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = Store.get(this)
+        AmbientAudioBus.setVolume(this, store.prefs.getFloat("sound_volume", 0.7f))
         money = Monetization(this, store)
         externalTabRequest = intent?.getIntExtra("open_tab", -1) ?: -1
         setContent { StillFocusAppRoot() }
@@ -363,6 +364,7 @@ class MainActivity : ComponentActivity() {
                     widthDp = maxWidth.value.toInt(),
                     fontScale = density.fontScale
                 )
+                val useAdaptiveNav = layoutSpec.useAdaptiveNavMenu || snap.easyViewEnabled
                 val isWideScreen = layoutSpec.useNavigationRail
                 Scaffold(
                 containerColor = MaterialTheme.colorScheme.background,
@@ -383,7 +385,7 @@ class MainActivity : ComponentActivity() {
                                         unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                         unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                    if (layoutSpec.useAdaptiveNavMenu) {
+                                    if (useAdaptiveNav) {
                                         for (idx in 0..2) {
                                             val (label, icon) = navItems[idx]
                                             NavigationBarItem(
@@ -446,7 +448,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }
-                            if (layoutSpec.useAdaptiveNavMenu) {
+                            if (useAdaptiveNav) {
                                 Box(
                                     modifier = Modifier
                                         .align(Alignment.TopEnd)

@@ -625,8 +625,8 @@ fun ModesScreen(
             }
         }
 
-        // Deterministic Local Mode Recommendation + Gentle Bedtime Cue
-        item {
+        // Deterministic Local Mode Recommendation + Gentle Bedtime Cue (hidden in Simple View)
+        if (!snap.easyViewEnabled) item {
             val nowLocal = remember(nowTickMs / 60_000L) { LocalDateTime.now() }
             val urgentExam = remember(snap.exams, today) {
                 snap.exams.any { ex ->
@@ -690,7 +690,7 @@ fun ModesScreen(
         }
 
         // Reusable Focus Session Templates
-        if (snap.sessionTemplates.isNotEmpty()) {
+        if (!snap.easyViewEnabled && snap.sessionTemplates.isNotEmpty()) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SanctuarySectionHeader(title = stringResource(R.string.modes_templates_title))
@@ -1028,7 +1028,7 @@ fun ModesScreen(
         CreateCustomModeDialog(
             apps = apps,
             onDismiss = { showCreateCustom = false },
-            onCreate = { name, iconKey, colorHex, durationMin, selectedApps, allowlist, strict ->
+            onCreate = { name, category, iconKey, colorHex, durationMin, selectedApps, allowlist, strict, schedEnabled, schedStartMin, schedEndMin, schedDays ->
                 store.createCustomModeAsync(
                     name = name,
                     iconKey = iconKey,
@@ -1036,7 +1036,12 @@ fun ModesScreen(
                     durationMin = durationMin,
                     apps = selectedApps,
                     allowlist = allowlist,
-                    strict = strict
+                    strict = strict,
+                    category = category,
+                    scheduleEnabled = schedEnabled,
+                    scheduleStartMin = schedStartMin,
+                    scheduleEndMin = schedEndMin,
+                    scheduleDays = schedDays
                 )
                 showCreateCustom = false
                 onNotice(context.getString(R.string.modes_notice_created))
@@ -1796,25 +1801,57 @@ private fun ModeCustomizeDialog(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun CreateCustomModeDialog(
     apps: List<InstalledAppInfo>,
     onDismiss: () -> Unit,
-    onCreate: (name: String, iconKey: String, colorHex: String, durationMin: Int, apps: Set<String>, allowlist: Boolean, strict: Boolean) -> Unit
+    onCreate: (
+        name: String,
+        category: ModeCategory,
+        iconKey: String,
+        colorHex: String,
+        durationMin: Int,
+        apps: Set<String>,
+        allowlist: Boolean,
+        strict: Boolean,
+        scheduleEnabled: Boolean,
+        scheduleStartMin: Int,
+        scheduleEndMin: Int,
+        scheduleDays: Set<DayOfWeek>
+    ) -> Unit
 ) {
+    var step by remember { mutableIntStateOf(1) }
     var name by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf(ModeCategory.CUSTOM) }
     var iconKey by remember { mutableStateOf("tune") }
-    var colorHex by remember { mutableStateOf("#204A39") }
+    var colorHex by remember { mutableStateOf("#234C3A") }
     var duration by remember { mutableIntStateOf(30) }
     var allowlist by remember { mutableStateOf(false) }
     var strict by remember { mutableStateOf(false) }
     var selectedApps by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var scheduleEnabled by remember { mutableStateOf(false) }
+    var scheduleStartMin by remember { mutableIntStateOf(9 * 60) }
+    var scheduleEndMin by remember { mutableIntStateOf(17 * 60) }
+    var scheduleDays by remember { mutableStateOf(DayOfWeek.entries.toSet()) }
+    var pickingStart by remember { mutableStateOf(false) }
+    var pickingEnd by remember { mutableStateOf(false) }
     var showAppPicker by remember { mutableStateOf(false) }
     val invalidAllowlist = allowlist && selectedApps.isEmpty()
+    val invalidSchedule = scheduleEnabled && (scheduleStartMin == scheduleEndMin || scheduleDays.isEmpty())
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.modes_new_custom)) },
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(stringResource(R.string.modes_new_custom))
+                Text(
+                    text = stringResource(R.string.modes_builder_step_fmt, step, 4),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        },
         text = {
             Column(
                 modifier = Modifier
@@ -1824,74 +1861,185 @@ private fun CreateCustomModeDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text(stringResource(R.string.modes_customize_name_hint)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Text(stringResource(R.string.modes_customize_color), style = MaterialTheme.typography.labelLarge)
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    maxItemsInEachRow = 4,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    MODE_COLOR_PALETTE.forEach { hex ->
-                        val swatchColor = remember(hex) { runCatching { Color(hex.toColorInt()) }.getOrDefault(Color(0xFF204A39)) }
-                        val selected = colorHex.equals(hex, ignoreCase = true)
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .clickable { colorHex = hex },
-                            contentAlignment = Alignment.Center
+                when (step) {
+                    1 -> {
+                        Text(stringResource(R.string.modes_builder_step1_title), style = MaterialTheme.typography.titleSmall)
+                        OutlinedTextField(
+                            value = name,
+                            onValueChange = { name = it },
+                            label = { Text(stringResource(R.string.modes_customize_name_hint)) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Text(stringResource(R.string.modes_builder_purpose_label), style = MaterialTheme.typography.labelLarge)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .background(swatchColor),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (selected) {
-                                    Icon(Icons.Default.Check, contentDescription = hex, tint = Color.White, modifier = Modifier.size(18.dp))
-                                }
+                            listOf(
+                                ModeCategory.STUDY,
+                                ModeCategory.DETOX,
+                                ModeCategory.WELLBEING,
+                                ModeCategory.PRODUCTIVITY,
+                                ModeCategory.CUSTOM
+                            ).forEach { cat ->
+                                FilterChip(
+                                    selected = category == cat,
+                                    onClick = { category = cat },
+                                    label = { Text(localizedCategoryName(cat)) }
+                                )
                             }
                         }
                     }
-                }
-                Text(stringResource(R.string.modes_customize_duration_fmt, duration), style = MaterialTheme.typography.bodyMedium)
-                SanctuaryDurationSlider(
-                    value = duration.toFloat(),
-                    onValueChange = { duration = ((it / 5f).roundToInt() * 5).coerceIn(5, 720) },
-                    valueRange = 5f..720f
-                )
-                AccessibleSwitchRow(stringResource(R.string.modes_customize_allowlist), allowlist) { allowlist = it }
-                if (invalidAllowlist) {
-                    Text(
-                        text = stringResource(R.string.modes_customize_empty_allowlist_warn),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
-                AccessibleSwitchRow(stringResource(R.string.modes_customize_strict), strict) { strict = it }
-                OutlinedButton(onClick = { showAppPicker = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.modes_customize_choose_apps_fmt, selectedApps.size))
+                    2 -> {
+                        Text(stringResource(R.string.modes_builder_step2_title), style = MaterialTheme.typography.titleSmall)
+                        AccessibleSwitchRow(stringResource(R.string.modes_customize_allowlist), allowlist) { allowlist = it }
+                        if (invalidAllowlist) {
+                            Text(
+                                text = stringResource(R.string.modes_customize_empty_allowlist_warn),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                        OutlinedButton(onClick = { showAppPicker = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.modes_customize_choose_apps_fmt, selectedApps.size))
+                        }
+                    }
+                    3 -> {
+                        Text(stringResource(R.string.modes_builder_step3_title), style = MaterialTheme.typography.titleSmall)
+                        Text(stringResource(R.string.modes_customize_duration_fmt, duration), style = MaterialTheme.typography.bodyMedium)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            listOf(15, 25, 45, 60, 120).forEach { mins ->
+                                FilterChip(
+                                    selected = duration == mins,
+                                    onClick = { duration = mins },
+                                    label = { Text(stringResource(R.string.focus_min_short_fmt, mins)) }
+                                )
+                            }
+                        }
+                        SanctuaryDurationSlider(
+                            value = duration.toFloat(),
+                            onValueChange = { duration = ((it / 5f).roundToInt() * 5).coerceIn(5, 720) },
+                            valueRange = 5f..720f
+                        )
+                        AccessibleSwitchRow(stringResource(R.string.modes_customize_schedule_enable), scheduleEnabled) { scheduleEnabled = it }
+                        if (scheduleEnabled) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = { pickingStart = true }, modifier = Modifier.weight(1f)) {
+                                    Text(stringResource(R.string.time_start_prefix, "%02d:%02d".format(scheduleStartMin / 60, scheduleStartMin % 60)))
+                                }
+                                OutlinedButton(onClick = { pickingEnd = true }, modifier = Modifier.weight(1f)) {
+                                    Text(stringResource(R.string.time_end_prefix, "%02d:%02d".format(scheduleEndMin / 60, scheduleEndMin % 60)))
+                                }
+                            }
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                DayOfWeek.entries.forEach { dow ->
+                                    FilterChip(
+                                        selected = dow in scheduleDays,
+                                        onClick = { scheduleDays = if (dow in scheduleDays) scheduleDays - dow else scheduleDays + dow },
+                                        label = { Text(dow.getDisplayName(TextStyle.SHORT, Locale.getDefault())) }
+                                    )
+                                }
+                            }
+                            if (invalidSchedule) {
+                                Text(stringResource(R.string.time_equal_error), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+                    else -> {
+                        Text(stringResource(R.string.modes_builder_step4_title), style = MaterialTheme.typography.titleSmall)
+                        Text(stringResource(R.string.modes_customize_color), style = MaterialTheme.typography.labelLarge)
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            maxItemsInEachRow = 4,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            MODE_COLOR_PALETTE.forEach { hex ->
+                                val swatchColor = remember(hex) { runCatching { Color(hex.toColorInt()) }.getOrDefault(Color(0xFF234C3A)) }
+                                val selected = colorHex.equals(hex, ignoreCase = true)
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(CircleShape)
+                                        .clickable { colorHex = hex },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .clip(CircleShape)
+                                            .background(swatchColor),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (selected) {
+                                            Icon(Icons.Default.Check, contentDescription = hex, tint = Color.White, modifier = Modifier.size(18.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Text(stringResource(R.string.modes_customize_icon), style = MaterialTheme.typography.labelLarge)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            items(MODE_ICON_CHOICES, key = { it }) { key ->
+                                val selected = iconKey == key
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(CircleShape)
+                                        .clickable { iconKey = key },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                                        modifier = Modifier.size(40.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(modeIconFor(key), contentDescription = key, modifier = Modifier.size(20.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        AccessibleSwitchRow(stringResource(R.string.modes_customize_strict), strict) { strict = it }
+                        Text(
+                            text = pluralStringResource(R.plurals.modes_builder_review_fmt, selectedApps.size, name.trim().ifBlank { "Custom" }, localizedCategoryName(category), duration, selectedApps.size),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
             }
         },
         confirmButton = {
-            Button(
-                onClick = { onCreate(name, iconKey, colorHex, duration, selectedApps, allowlist, strict) },
-                enabled = name.isNotBlank() && !invalidAllowlist
-            ) {
-                Text(stringResource(R.string.ok))
+            if (step < 4) {
+                val canAdvance = when (step) {
+                    1 -> name.isNotBlank()
+                    2 -> !invalidAllowlist
+                    3 -> !invalidSchedule
+                    else -> true
+                }
+                Button(onClick = { step++ }, enabled = canAdvance) {
+                    Text(stringResource(R.string.modes_builder_next))
+                }
+            } else {
+                Button(
+                    onClick = {
+                        onCreate(name, category, iconKey, colorHex, duration, selectedApps, allowlist, strict, scheduleEnabled, scheduleStartMin, scheduleEndMin, scheduleDays)
+                    },
+                    enabled = name.isNotBlank() && !invalidAllowlist && !invalidSchedule
+                ) {
+                    Text(stringResource(R.string.modes_builder_save))
+                }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+            if (step > 1) {
+                TextButton(onClick = { step-- }) { Text(stringResource(R.string.modes_builder_back)) }
+            } else {
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+            }
         }
     )
 
@@ -1905,6 +2053,30 @@ private fun CreateCustomModeDialog(
             },
             onClearAll = { selectedApps = emptySet() },
             onDismiss = { showAppPicker = false }
+        )
+    }
+    if (pickingStart) {
+        val state = rememberTimePickerState(scheduleStartMin / 60, scheduleStartMin % 60, is24Hour = true)
+        AlertDialog(
+            onDismissRequest = { pickingStart = false },
+            title = { Text(stringResource(R.string.time_start_prefix, "")) },
+            text = { TimePicker(state = state) },
+            confirmButton = {
+                Button(onClick = { scheduleStartMin = state.hour * 60 + state.minute; pickingStart = false }) { Text(stringResource(R.string.ok)) }
+            },
+            dismissButton = { TextButton(onClick = { pickingStart = false }) { Text(stringResource(R.string.cancel)) } }
+        )
+    }
+    if (pickingEnd) {
+        val state = rememberTimePickerState(scheduleEndMin / 60, scheduleEndMin % 60, is24Hour = true)
+        AlertDialog(
+            onDismissRequest = { pickingEnd = false },
+            title = { Text(stringResource(R.string.time_end_prefix, "")) },
+            text = { TimePicker(state = state) },
+            confirmButton = {
+                Button(onClick = { scheduleEndMin = state.hour * 60 + state.minute; pickingEnd = false }) { Text(stringResource(R.string.ok)) }
+            },
+            dismissButton = { TextButton(onClick = { pickingEnd = false }) { Text(stringResource(R.string.cancel)) } }
         )
     }
 }

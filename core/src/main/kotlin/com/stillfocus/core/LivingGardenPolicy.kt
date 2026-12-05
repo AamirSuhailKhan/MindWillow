@@ -53,7 +53,9 @@ enum class PlantSpecies(
     FERN("fern", "Woodland Fern", "फर्न"),
     BONSAI("bonsai", "Mini Bonsai", "बोनसाई"),
     SUCCULENT("succulent", "Jade Succulent", "जेड पौधा"),
-    CHERRY_BLOSSOM("cherry_blossom", "Cherry Blossom", "चेरी ब्लॉसम");
+    CHERRY_BLOSSOM("cherry_blossom", "Cherry Blossom", "चेरी ब्लॉसम"),
+    SMALL_OAK("small_oak", "Small Oak", "छोटा ओक"),
+    PEACE_LILY("peace_lily", "Peace Lily", "पीस लिली");
 
     companion object {
         fun fromKey(raw: String?): PlantSpecies =
