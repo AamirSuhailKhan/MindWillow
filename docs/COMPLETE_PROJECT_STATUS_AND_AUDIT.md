@@ -65,35 +65,72 @@
 
 ---
 
-## 5. Historical Baseline Index (Superseded Context)
+## 5. Exact Infinix NOTE 50X 5G (`Infinix_X6857B`, `720×1600`, Android 16) Hardware Evidence (`2026-12-05`)
 
-- **V2.1 (`777a9a6`) Audit Blockers (`FU-001`..`FU-026`):** [PRODUCTION_BLOCKERS.md](file:///C:/Users/aamir/FocusUp/artifacts/full-device-audit/reports/PRODUCTION_BLOCKERS.md) — archived initial defect list (overlay self-destruct flicker, strict bypass, `adfree` vs `monetized` split, restricted settings onboarding, backend `1..720` contract). Resolved in subsequent V2.4/V3.0 & Dec 02 recovery stages.
-- **V3.0 (`2026-12-01`) Physical Device Baseline (`FU-301`..`FU-312`):** [14_MASTER_ISSUE_TRACKER.md](file:///C:/Users/aamir/FocusUp/docs/v30-audit/14_MASTER_ISSUE_TRACKER.md) & [V30_FULL_DEVICE_TESTING_AND_FIX_REPORT.md](file:///C:/Users/aamir/FocusUp/docs/V30_FULL_DEVICE_TESTING_AND_FIX_REPORT.md) — pre-v9 / pre-Dec02 Infinix hardware run (`20x` launches, `0.31%` jank, `YouTube 21.47.483`).
-- **Pre-Recovery Backup Archive:** Untracked `MindWillow-Latest-Broken-Baseline.zip` (`1,146,216` B, `SHA256=cc9418080999611b4d79ede4e80babda6058c9777aedff28559e6c05e8519038`) preserved at repo root.
-- **Per-Stage Performance Comparison (`777a9a6` vs `55b2955` vs `ec51501`):** [PERFORMANCE_REPORT.md](file:///C:/Users/aamir/FocusUp/docs/PERFORMANCE_REPORT.md) (`Cold Start 2,780 ms -> 1,014 ms`, `Hot Start 139 ms -> 91 ms` pre-Batch 1–3; re-benchmarking `80c15b7` pending).
+1. **Pre-Upgrade Diagnosis (`14:06 IST` on `2026-12-03` build):**
+   - `dumpsys accessibility` showed `FocusAccessibility` under `Crashed services`.
+   - `dumpsys activity exit-info com.stillfocus.app` confirmed Transsion/Infinix XOS background memory-reclaim kills (reason `13` subreasons `205` `reclaim_process_avail`, `202` `reclaim_process_start`, `209` `process_mem_abnormal`, and `10` `REMOVE TASK`) — **zero uncaught `AndroidRuntime` crashes**.
+2. **In-Place Install & State Preservation (`14:08:16 IST`, build `4499e0e` `E5E7A072...`):**
+   - `adb install -r` succeeded (`versionCode=4`, `versionName=2.3.0`, `22,251,473` B).
+   - `FocusUp blocking` bound cleanly (`Crashed services: {}`), `user,com.stillfocus.app,10133` battery optimization whitelist active, `stillfocus.db` (`196,608` B) and `stillfocus_vault.xml` (`958` B) intact.
+3. **Timed Block Reopen Stress Gate (`.\scripts\device-gate.ps1 -TargetPackage com.JindoBlu.FourPlayers -Reopens 12 -DelayMs 1500`):**
+   - **`12 / 12` `overlay=True`** ([device-gate.mp4](file:///c:/Users/aamir/FocusUp/artifacts/device-gate/20261205-141228/device-gate.mp4), `10,711,941` B). Frame-by-frame video review confirmed `1 2 3 4 Player Games is restricted` (`15 min -> 14 min remaining`) covered every launch without game-menu flash and immediately re-asserted after Infinix's `XBOOST AI` transient popup (`00:26 -> 00:28`). Timed block stopped cleanly afterwards.
+4. **YouTube Study Mode (`15m`, `14:15 IST`):**
+   - Launching YouTube displayed `ACCESSIBILITY_OVERLAY` immediately (`"YouTube Study Mode — YouTube is restricted — YouTube feed distraction paused"`) over `com.google.android.youtube/.app.honeycomb.Shell$HomeActivity` (`yt_study.png`, `yt_windows.txt`, `yt_dump.xml`). Ended mode cleanly afterwards.
+5. **`Block Reels & Shorts` (`14:17 IST`):**
+   - YouTube Home remained usable (`yt_home_open.png`) while launching `https://www.youtube.com/shorts` triggered `"YouTube is restricted — Short-video feed blocked"` immediately (`yt_shorts_block.png`, `yt_shorts_block.xml` matching `reel_watch_fragment_root` / `reel_recycler` / `reel_watch_player`), and FocusUp also enforced its overlay inside XOS's floating SmartPanel mini-window (`after_end.png`). Toggled `Block Reels & Shorts` back OFF cleanly.
+6. **UI, Dark/Light Sanctuary, Landscape & `StrictMode` (`artifacts/device-gate/verify-4499e0e/`):**
+   - Inspected Light Sanctuary (`home.png`, `focus.png`, `focus_scrolled.png`, `focus_running_light.png`, `block.png`, `block_shorts.png`, `block_yt.png`, `plan.png`, `progress.png`, `progress_recent.png`, `more.png`), Dark Canopy (`dark_home.png`, `dark_focus.png`, `dark_more.png`, `dark_more_bottom.png` showing collapsed `Developer info`), and Landscape `NavigationRail` (`focus_land.png`). Restored `System` theme and auto-rotation afterwards.
+   - Zero `StrictMode` violations and zero `AndroidRuntime` crash lines across startup/stress logs.
+   - One live `720×1600` polish defect caught (`"Start 5-minute Pomodo..."` ellipsis) and fixed in `726b4ff` (`DEVICE_UNVERIFIED` pending reconnect/re-install).
 
 ---
 
-## 6. Exact Windows Execution Commands for Next Gate
+## 6. Monetization, External Release Gates & Platform Boundaries (`₹0` Extra Spend)
+
+- **Strictly Free Offline Core (`adfree` Default Flavor):** Core app blocking, timed blocks, Study/Kids presets, YouTube Study Mode, Focus Garden, Planner, Insights, and local JSON backup remain 100% free and offline with zero telemetry or cloud accessibility uploads.
+- **Deferred External Release Blockers (`BLOCKED_EXTERNAL`, until hardware gate closes):**
+  - **Play Console & Store Setup:** Play Developer registration, Production Release Signing / Play App Signing keystore, Data Safety / Privacy Policy (`website/privacy.html` & `website/terms.html`), and Closed Testing track (`12` testers for `14` days).
+  - **Cloudflare Worker (`monetized` only):** Provision live Cloudflare D1 database/secrets (`wrangler.toml` stays untracked), enforce `1..720` contract & `claim_id UNIQUE` (`11/11` local Node tests pass).
+  - **AdMob / UMP / Billing (`monetized` only):** Live AdMob App ID & unit IDs, `app-ads.txt`, UMP GDPR/child gating, and Play Billing subscription SKU (`>= ₹15/mo` floor); keep `checkProductionConfig` fail-closed until live keys/legal URLs exist.
+- **Known Android / Infinix XOS Platform Boundaries (Documented Honestly, Never Bypassed):**
+  - `am force-stop` / XOS background kill unbinds Accessibility until user re-enables (caught by `ShieldHealth` recovery UI + `dumpsys activity exit-info` root-cause confirmation).
+  - `ACCESS_RESTRICTED_SETTINGS` sideload restriction on Android 13–16 and XOS transient `XBOOST AI` / SmartPanel mini-window overlays.
+
+---
+
+## 7. Historical Baseline Index (Superseded Context)
+
+- **V2.1 (`777a9a6`) Audit Blockers (`FU-001`..`FU-026`):** [PRODUCTION_BLOCKERS.md](file:///C:/Users/aamir/FocusUp/artifacts/full-device-audit/reports/PRODUCTION_BLOCKERS.md) — archived initial defect list.
+- **Stage E V2.3.0 (`ec51501`) Issue Matrix:** [FINAL_MASTER_ISSUE_RESOLUTION_MATRIX.md](file:///C:/Users/aamir/FocusUp/artifacts/stage-e-release-candidate/reports/FINAL_MASTER_ISSUE_RESOLUTION_MATRIX.md) — pre-Dec02 Stage E resolution matrix (`SD-01..SD-13`, `FU-EXT-01/02`, `FU-UNV-01a..01g`).
+- **V3.0 (`2026-12-01`) Physical Device Baseline (`FU-301`..`FU-312`):** [14_MASTER_ISSUE_TRACKER.md](file:///C:/Users/aamir/FocusUp/docs/v30-audit/14_MASTER_ISSUE_TRACKER.md) & [V30_FULL_DEVICE_TESTING_AND_FIX_REPORT.md](file:///C:/Users/aamir/FocusUp/docs/V30_FULL_DEVICE_TESTING_AND_FIX_REPORT.md) — pre-v9 / pre-Dec02 Infinix run (`20x` launches, `0.31%` jank, `YouTube 21.47.483`).
+- **Pre-Recovery Backup Archive:** Untracked `MindWillow-Latest-Broken-Baseline.zip` (`1,146,216` B, `SHA256=cc9418080999611b4d79ede4e80babda6058c9777aedff28559e6c05e8519038`) preserved at repo root.
+- **Per-Stage Performance Comparison (`777a9a6` vs `55b2955` vs `ec51501`):** [PERFORMANCE_REPORT.md](file:///C:/Users/aamir/FocusUp/docs/PERFORMANCE_REPORT.md) (`Cold Start 2,780 ms -> 1,014 ms`, `Hot Start 139 ms -> 91 ms`).
+
+---
+
+## 8. Exact Windows Execution Commands (Remaining `726b4ff` Check & Optional Push)
 
 ```powershell
-# A. Push local recovery commits (only when authorized)
-git push origin main
+# A. Run full local verification suite
+.\gradlew.bat :core:test :app:testAdfreeDebugUnitTest :app:lintAdfreeDebug :app:assembleAdfreeDebug --no-daemon --console=plain
+node --test backend\test\*.test.mjs
 
-# B. Pair & connect Infinix NOTE 50X 5G over Wireless ADB
-adb pair <PAIR_IP>:<PAIR_PORT> <6_DIGIT_CODE>
-adb start-server
-adb devices -l
-
-# C. (Optional) refresh BuildConfig.BUILD_COMMIT to match HEAD, then install WITHOUT clearing data
-.\gradlew.bat :app:assembleAdfreeDebug --no-daemon --console=plain
+# B. Connect Infinix NOTE 50X 5G over USB or Wireless ADB & install 726b4ff WITHOUT wiping data
+adb pair <PAIR_IP>:<PAIR_PORT> <6_DIGIT_CODE>   # only needed if Wireless debugging dropped pairing
+adb start-server; Start-Sleep -Seconds 5; adb devices -l
 adb install -r app\build\outputs\apk\adfree\debug\app-adfree-debug.apk
 
-# D. Verify Accessibility binding & run automated 30-launch stress + recording
+# C. Verify Accessibility service + run live reopen stress gate (when exactly 1 device is attached)
 adb shell settings get secure enabled_accessibility_services
-adb shell dumpsys accessibility | findstr /i "FocusUp FocusAccessibility bound"
+adb shell dumpsys accessibility | findstr /i "FocusUp FocusAccessibility Bound Crashed"
 powershell -ExecutionPolicy Bypass -File .\scripts\device-gate.ps1 -TargetPackage com.JindoBlu.FourPlayers
 
-# E. Capture StrictMode & FocusShield evidence
+# D. Capture StrictMode, FocusShield & crash evidence
 adb logcat -d -s FocusShield:* StrictMode:* AndroidRuntime:E > device-evidence.txt
+
+# E. Push local commits to GitHub ONLY when explicitly ready for remote CI
+git push origin main
 ```
+
+*Detailed companion tables live in [VERIFICATION.md](file:///C:/Users/aamir/FocusUp/docs/VERIFICATION.md), [FEATURE_STATUS.md](file:///C:/Users/aamir/FocusUp/docs/FEATURE_STATUS.md), and [TEST_PLAN.md](file:///C:/Users/aamir/FocusUp/docs/TEST_PLAN.md).*
