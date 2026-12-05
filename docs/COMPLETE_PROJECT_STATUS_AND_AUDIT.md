@@ -1,6 +1,6 @@
 # FocusUp (`com.stillfocus.app`) — Single Master Status, Architecture & Verification Document
 
-> **Honesty & Provenance Rule:** Every build number, checksum, test count, and hardware observation in this document comes from direct repository/tool inspection up to **`2026-12-05`**. Items implemented in commits `efe295c` and `80c15b7` (Consolidated Batch 1–3, APK `4AE16896DB...`) are **Source fixed — verification pending (`DEVICE_UNVERIFIED`)** until installed and executed on physical hardware. Historical `V2.1` (`777a9a6`) and `V3.0` (`2026-12-01`) reports are archived baselines, not proof for `80c15b7`.
+> **Honesty & Provenance Rule:** Every build number, checksum, test count, and hardware observation in this document comes from direct repository/tool inspection up to **`2026-12-05`**. Consolidated Batch 1–3 (`4499e0e`, APK `E5E7A072E2...`) passed live hardware gates on **Infinix NOTE 50X 5G** (`12/12` `com.JindoBlu.FourPlayers` reopen stress, YouTube Study Mode feed block, `Block Reels & Shorts`, Dark/Light/Landscape UI, `0` StrictMode/crash errors). Post-inspection UI fix **`726b4ff`** (APK `C02A9139...`, 2-line wrap on `FocusScreen` Pomodoro break `TextButton`s) passed local `:core:test` (`60/60`), `:app:testAdfreeDebugUnitTest` (`24/24`), `:app:lintAdfreeDebug` (`0` errors / `15` warnings), and `:app:assembleAdfreeDebug`, and awaits `adb install -r` (`DEVICE_UNVERIFIED`). Historical `V2.1` (`777a9a6`) and `V3.0` (`2026-12-01`) reports remain archived baselines.
 
 ---
 
@@ -19,18 +19,17 @@
 
 ---
 
-## 2. Exact Latest Local Verification (`80c15b7`, `2026-12-03`)
+## 2. Exact Latest Verification (`726b4ff` Local + `4499e0e` Infinix Hardware, `2026-12-05`)
 
 | Check | Exact Result | Scope / Notes |
 |---|---|---|
-| `:core:test` | **`60 / 60` PASSED** (`0` fail, `0` skip) | Includes `WindowEvidenceRegressionTest` (`3`), `RecoveryEnforcementTest` (`5`), `LivingGardenTest`, `ModeAndSafetyTest`, `V30ChallengeRegressionTest` |
-| `:app:testAdfreeDebugUnitTest` | **`24 / 24` PASSED** (`0` fail, `0` skip) | Includes `RecoveryRegressionTest`, `Milestone7AppTest` EN/HI parity, `StageEVerificationTest`, `AppLogicTest` |
-| `:app:testMonetizedDebugUnitTest` | **`24 / 24` PASSED** (`0` fail, `0` skip) | Full flavor unit parity |
-| `:app:lintAdfreeDebug` & `:app:lintMonetizedDebug` | **`0` Errors · `15` Warnings** | Checked via XML reports |
-| `node --test backend\test\*.test.mjs` | **`11 / 11` PASSED** (`625.1713 ms`) | Verified on `backend/` commit `71e4134` (unchanged by subsequent Android-only commits); includes concurrent atomic `checkRateLimit` burst + window reset test |
-| `app\build\outputs\apk\adfree\debug\app-adfree-debug.apk` | **`22,251,473` bytes** | `SHA256=4AE16896DB2BCC3D834734BE80BC2E4E3B25B2D0E237B750D47C93C55FBC274F` |
-
-*(Provenance note: Gradle built `app-adfree-debug.apk` `4AE16896DB...` right before creating commits `efe295c` and `80c15b7`, so its `BuildConfig.BUILD_COMMIT` string reads `4440527` even though it contains all Batch 1–3 code. Re-run `:app:assembleAdfreeDebug` before `adb install -r` if you want `80c15b7` printed on screen.)*
+| `:core:test` (`726b4ff`) | **`60 / 60` PASSED** (`0` fail, `0` skip) | `WindowEvidenceRegressionTest` (`3`), `RecoveryEnforcementTest` (`5`), `LivingGardenTest`, `ModeAndSafetyTest`, `V30ChallengeRegressionTest` |
+| `:app:testAdfreeDebugUnitTest` (`726b4ff`) | **`24 / 24` PASSED** (`0` fail, `0` skip) | `RecoveryRegressionTest`, `Milestone7AppTest` EN/HI parity, `StageEVerificationTest`, `AppLogicTest` |
+| `:app:lintAdfreeDebug` (`726b4ff`) | **`0` Errors · `15` Warnings** | Verified via `app/build/reports/lint-results-adfreeDebug.txt` |
+| `:app:assembleAdfreeDebug` (`726b4ff`) | **`BUILD SUCCESSFUL in 2m 40s`** (`22,251,473` B) | `SHA256=C02A91394864537016F41D3249DB085B2BF314D80441DE3BAE8B83DEB05EF06A` (`DEVICE_UNVERIFIED` pending reconnect) |
+| **Infinix NOTE 50X 5G (`4499e0e` APK `E5E7A072...`)** | **`12 / 12` `com.JindoBlu.FourPlayers` · YT Study & Shorts · UI Light/Dark/Land PASS** | `artifacts/device-gate/20261205-141228/device-gate.mp4` (`10,711,941` B), `artifacts/device-gate/verify-4499e0e/*`, `0` StrictMode/Crash lines, `stillfocus.db` (`196,608` B) & `stillfocus_vault.xml` (`958` B) preserved |
+| `:app:testMonetizedDebugUnitTest` & `:app:lintMonetizedDebug` (`2026-12-03` baseline) | `24 / 24` PASSED · `0` Errors / `15` Warnings | Verified prior to `726b4ff` 2-line wrap edit |
+| `node --test backend\test\*.test.mjs` | **`11 / 11` PASSED** (`625.1713 ms`) | Unchanged `backend/` since `71e4134`; includes concurrent atomic `checkRateLimit` burst + window reset |
 
 ---
 
@@ -40,13 +39,15 @@
 2. **`0b2320c`** — Integrated searchable modal block picker (`GardenQuickBlock.kt`, explicit draft vs active timed rule, atomic save), `260.dp` `LivingFocusLandscape`, and recovery docs.
 3. **`71e4134`** — Replaced two-step rate limiter read/write in [backend/src/index.mjs](file:///C:/Users/aamir/FocusUp/backend/src/index.mjs#L79-L90) with single atomic SQLite `INSERT ... ON CONFLICT ... RETURNING count` + burst test (`11/11`).
 4. **`58321f0`** — Fixed [.github/workflows/ci.yml](file:///C:/Users/aamir/FocusUp/.github/workflows/ci.yml) (removed broken `setup-android@v3`, switched to runner `$ANDROID_HOME/.../sdkmanager` for `platforms;android-36`/`build-tools;36.0.0`, pointed upload artifact to `app/build/outputs/apk/adfree/debug/*.apk`) and updated stale root [README.md](file:///C:/Users/aamir/FocusUp/README.md) from `v8` to `v9`.
-5. **`4f890f2`** — Added [scripts/device-gate.ps1](file:///C:/Users/aamir/FocusUp/scripts/device-gate.ps1) automating 30x `force-stop` -> launch cycles + `screenrecord` + `FocusShield` logcat capture.
+5. **`4f890f2`** — Added [scripts/device-gate.ps1](file:///C:/Users/aamir/FocusUp/scripts/device-gate.ps1) automating `force-stop` -> launch cycles + `screenrecord` + `FocusShield` logcat capture.
 6. **`df3017b`** — Fixed `Store.setFocusBlockSelectionAsync` to inspect actual `.commit()` boolean result and return it on `Dispatchers.Main`; audited all UI `Store` call sites (`Dispatchers.IO` / `ioScope` confirmed).
 7. **`fcfaceb`** — Added debug-only (`BuildConfig.DEBUG`) non-fatal `StrictMode` `penaltyLog()` in [StillFocusApp.kt](file:///C:/Users/aamir/FocusUp/app/src/main/java/com/stillfocus/app/StillFocusApp.kt#L11-L26) + regression coverage.
 8. **`b754115`** — Added `@Volatile` `bootCountCache` (`Store.kt`), eliminated UI-thread DB read via `canEditTimedBlocks(snap.parentConfig)`, and offloaded `hasBlocking` / `hasUsage` / `computeShieldHealth` onto `Dispatchers.IO` via `produceState`.
 9. **`4440527`** — Recorded in-place Infinix NOTE 50X 5G install (`20:06:30 IST`, build `b754115`, `FocusUp blocking` bound, `Crashed services: {}`, `stillfocus.db` `192,512` B preserved).
-10. **`efe295c`** *(Batch 1, `DEVICE_UNVERIFIED`)* — Added 800 ms `recentLaunch` timed-block reopen recovery guard (`!systemShadeExpanded`, `lastWindowStatePkg` in `timedAppBlock.packages`) and `ytAllowStreak` (`< 2` hold inside `com.google.android.youtube` on active `youtube_*` overlay).
-11. **`80c15b7`** *(Batch 2–3, `DEVICE_UNVERIFIED`)* — Rendered narrow running Focus timer edge-to-edge without outer `BotanicalCard`, enriched `LivingFocusLandscape`, grouped idle presets + 8 species chips into one `SanctuaryDividerListCard`, lowered Break buttons to `TextButton`, formatted `<1m` (`<1 मि`) on Recent Sessions, updated label to `"Lock session (10s to end)"`, tucked debug build info behind collapsed `"Developer info"`, and added shared `SanctuaryEmptyState` + `ShieldPermissionRecoveryCard` ([SanctuaryFeedback.kt](file:///C:/Users/aamir/FocusUp/app/src/main/java/com/stillfocus/app/ui/components/SanctuaryFeedback.kt)).
+10. **`efe295c`** — Added 800 ms `recentLaunch` timed-block reopen recovery guard (`!systemShadeExpanded`, `lastWindowStatePkg` in `timedAppBlock.packages`) and `ytAllowStreak` (`< 2` hold inside `com.google.android.youtube` on active `youtube_*` overlay).
+11. **`80c15b7`** — Rendered narrow running Focus timer edge-to-edge without outer `BotanicalCard`, enriched `LivingFocusLandscape`, grouped idle presets + 8 species chips into one `SanctuaryDividerListCard`, lowered Break buttons to `TextButton`, formatted `<1m` (`<1 मि`) on Recent Sessions, updated label to `"Lock session (10s to end)"`, tucked debug build info behind collapsed `"Developer info"`, and added shared `SanctuaryEmptyState` + `ShieldPermissionRecoveryCard` ([SanctuaryFeedback.kt](file:///C:/Users/aamir/FocusUp/app/src/main/java/com/stillfocus/app/ui/components/SanctuaryFeedback.kt)).
+12. **`4499e0e`** — Added this consolidated status, architecture, and verification reference doc (`BUILD_COMMIT` `4499e0e` installed & tested on Infinix on `2026-12-05`).
+13. **`726b4ff`** — Wrapped Pomodoro break `TextButton` labels (`maxLines = 2`, `TextAlign.Center`) in [FocusScreen.kt](file:///C:/Users/aamir/FocusUp/app/src/main/java/com/stillfocus/app/ui/screens/FocusScreen.kt#L1002-L1026) after live `720×1600` inspection caught `"Start 5-minute Pomodo..."` ellipsis (`DEVICE_UNVERIFIED` pending reconnect).
 
 ---
 
@@ -54,13 +55,12 @@
 
 | Area | Latest Code State | Honest Verification State | Next Required Action |
 |---|---|---|---|
-| **Manual Timed Block (`FourPlayers`, `Amazon`) & Reopen Guard** | Batch 1 (`efe295c`) | **Unit Verified (`60/60`) · `DEVICE_UNVERIFIED`** | Install `4AE16896DB...` via `adb install -r` & run 10–30x reopen gate + `Home`/`Back`/Recents/Lock/Shade/Expiry recordings |
-| **Notification Shade (`WindowEvidencePolicy`)** | Merged (`10b0ddf`) | **Unit Verified · `DEVICE_UNVERIFIED`** | Verify Infinix XOS `NotificationShade` still suspends blocker cleanly alongside `FLAG_NOT_FOCUSABLE` |
-| **YouTube Study Mode (`YouTubeAccessibilityRegistry` + `ytAllowStreak`)** | Batch 1 (`efe295c`) | **Unit Verified · `DEVICE_UNVERIFIED`** | Verify Home feed, Shorts, approved `@khanacademy`/`@3blue1brown`, unapproved videos, comments, fullscreen, rapid switching |
-| **24 Modes Order (`v9`), Caregiver PIN Vault & Offline Backup (`schema = 6`)** | Preserved (`80c15b7`) | **Unit Verified · Prior Hardware Partial** | Verify mode edit order retention & completed garden sprouting on device (`80c15b7`) |
-| **Botanical Sanctuary UI, Immersive Timer, `<1m`, Empty/Recovery States** | Batch 2–3 (`80c15b7`) | **Compiled & Lint Verified (`0` errors) · `DEVICE_UNVERIFIED`** | Capture Light & Dark Canopy screenshots + owner visual approval on Infinix (`720x1600`) |
-| **Performance, ANR & `StrictMode` Diagnostics** | `bootCountCache` + IO `produceState` + Debug `StrictMode` | **Static/Build Verified · `DEVICE_UNVERIFIED`** | Inspect `StrictMode` + `FocusShield` `logcat`, `gfxinfo`, and ANR absence on live stress run |
-| **GitHub Actions CI ([ci.yml](file:///C:/Users/aamir/FocusUp/.github/workflows/ci.yml))** | Updated (`58321f0`) | **Local Commit Unpushed (`DEVICE/REMOTE_PENDING`)** | Run `git push origin main` when ready so GitHub Actions executes Run #12+ |
+| **Manual Timed Block (`FourPlayers`) & Reopen Guard** | Batch 1 (`efe295c`) | **Hardware PASS (`12/12` on `4499e0e`) + Unit (`60/60`)** | Re-check Notification Shade pull, lock/unlock, & natural countdown expiry on device |
+| **YouTube Study Mode & `Block Reels & Shorts`** | Batch 1 (`efe295c`) | **Hardware Partial PASS (`4499e0e`) + Unit** | Verified YouTube Study home block + Shorts block (`reel_watch_fragment_root`) + XOS mini-window block; approved `@khanacademy`/`@3blue1brown` vs unapproved video watch check pending |
+| **24 Modes Order (`v9`), Caregiver PIN Vault & Offline Backup (`schema = 6`)** | Preserved (`4499e0e`) | **Unit Verified · Upgrade DB Intact (`196,608` B)** | Verify EN↔HI switch, mode edit order retention, & completed garden sprouting |
+| **Botanical Sanctuary UI, Immersive Timer & Break Buttons** | Wrap fix (`726b4ff`) | **Hardware (`4499e0e` Light/Dark/Land) · `726b4ff` Pending** | Install `C02A9139...` via `adb install -r` & visually confirm unwrapped break buttons + `<1m` inside `Session history` |
+| **Performance, ANR & `StrictMode` Diagnostics** | `bootCountCache` + IO `produceState` + Debug `StrictMode` | **Hardware PASS (`0` StrictMode / Crash lines on `4499e0e`)** | Pre-existing `12-03` accessibility unbind confirmed as XOS memory-reclaim kill (`exit-info` reason `13`) |
+| **GitHub Actions CI ([ci.yml](file:///C:/Users/aamir/FocusUp/.github/workflows/ci.yml))** | Updated (`58321f0`) | **Local Commit Unpushed (`REMOTE_PENDING`)** | Run `git push origin main` when ready so GitHub Actions executes Run #12+ |
 | **Play Console, Live Cloudflare Deploy, Live AdMob, `ad-ads.txt`, Legal** | Fail-closed (`11/11` Node tests) | **`BLOCKED_EXTERNAL`** | External owner credentials/accounts after hardware gate passes (`₹0` extra spend) |
 
 ---
