@@ -243,9 +243,9 @@ export default {
         }
         await env.DB.prepare('DELETE FROM installs WHERE id=?').bind(id).run();
         await env.DB.prepare(
-          'DELETE FROM rate_limits WHERE k IN (?,?,?,?)'
+          'DELETE FROM rate_limits WHERE k IN (?,?,?,?,?)'
         )
-          .bind(`state:${id}`, `claim:${id}`, `spend_status:${id}`, `refund:${id}`)
+          .bind(`state:${id}`, `claim:${id}`, `spend:${id}`, `spend_status:${id}`, `refund:${id}`)
           .run();
         return json({ ok: true });
       }

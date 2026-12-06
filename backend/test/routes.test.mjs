@@ -564,11 +564,70 @@ test('/spend survives Play outage, rejects duration mismatch (409), and /delete 
   assert.equal(mismatch.status, 409);
 
   await post('/spend/status', { requestId: rid });
+  assert.ok(db.prepare('SELECT count(*) n FROM rate_limits WHERE k=?').get(`spend:${id}`).n === 1);
   assert.ok(db.prepare('SELECT count(*) n FROM rate_limits WHERE k=?').get(`spend_status:${id}`).n === 1);
 
   const delRes = await post('/delete', {});
   assert.equal(delRes.status, 200);
+  assert.equal(db.prepare('SELECT count(*) n FROM rate_limits WHERE k=?').get(`spend:${id}`).n, 0);
   assert.equal(db.prepare('SELECT count(*) n FROM rate_limits WHERE k=?').get(`spend_status:${id}`).n, 0);
+
+  db.close();
+});
+
+test('concurrent /spend bursts and concurrent /purchase restores enforce atomic bounds', async () => {
+  const db = makeDb();
+  const tokenA = '2'.repeat(64);
+  const tokenB = '3'.repeat(64);
+  const idA = hash(tokenA);
+  const idB = hash(tokenB);
+  const now = Date.now();
+  const futureIso = new Date(now + 10 * 86_400_000).toISOString();
+  const env = {
+    DB: d1(db),
+    PRODUCT_ID: 'stillfocus_monthly',
+    MOCK_GET_PURCHASE: async () => ({
+      subscriptionState: 'SUBSCRIPTION_STATE_ACTIVE',
+      acknowledgementState: 'ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED',
+      externalAccountIdentifiers: { obfuscatedExternalAccountId: idA },
+      lineItems: [{ productId: 'stillfocus_monthly', expiryTime: futureIso }]
+    })
+  };
+  db.prepare('INSERT INTO installs(id,created) VALUES(?,?)').run(idA, now - 10_000);
+  db.prepare('INSERT INTO claims(id,install_id,created) VALUES(?,?,?)').run('c'.repeat(48), idA, now);
+  db.prepare('INSERT INTO rewards(tx,claim_id,created) VALUES(?,?,?)').run('tx_race_1', 'c'.repeat(48), now);
+
+  const call = (tok, path, payload) =>
+    worker.fetch(
+      new Request('https://example.test' + path, {
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + tok, 'content-type': 'application/json', 'cf-connecting-ip': '5.5.5.5' },
+        body: JSON.stringify(payload)
+      }),
+      env
+    );
+
+  // Two concurrent 45m spends against a single 60m reward: only one can succeed, balance must remain 15.
+  const [s1, s2] = await Promise.all([
+    call(tokenA, '/spend', { minutes: 45, requestId: randomUUID() }),
+    call(tokenA, '/spend', { minutes: 45, requestId: randomUUID() })
+  ]);
+  const b1 = await s1.json();
+  const b2 = await s2.json();
+  assert.equal([b1.allowed, b2.allowed].filter(Boolean).length, 1);
+  assert.equal(db.prepare('SELECT credits FROM installs WHERE id=?').get(idA).credits, 15);
+
+  // Bind purchase on A then send 4 concurrent restore transfers to B; MAX_REBINDS_PER_WINDOW=2 caps transfers atomically.
+  assert.equal((await call(tokenA, '/purchase', { purchaseToken: 'tok_race_restore_1', restore: false })).status, 200);
+  const restores = await Promise.all([
+    call(tokenB, '/purchase', { purchaseToken: 'tok_race_restore_1', restore: true }),
+    call(tokenB, '/purchase', { purchaseToken: 'tok_race_restore_1', restore: true }),
+    call(tokenB, '/purchase', { purchaseToken: 'tok_race_restore_1', restore: true }),
+    call(tokenB, '/purchase', { purchaseToken: 'tok_race_restore_1', restore: true })
+  ]);
+  const statuses = restores.map((r) => r.status);
+  assert.ok(statuses.includes(200));
+  assert.equal(statuses.filter((s) => s !== 200 && s !== 429).length, 0);
 
   db.close();
 });

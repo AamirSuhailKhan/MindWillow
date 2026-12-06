@@ -377,4 +377,143 @@ class CompletionFeatureTest {
         assertEquals(15, blocks.sumOf { it.allocatedMinutes })
         assertTrue(blocks.all { it.allocatedMinutes >= 5 })
     }
+
+    @Test
+    fun strictProofReplayActionBootParentReauthAndBackupRoundtripHold() {
+        // StrictExitProof rejects replay nonces, mismatched actions, and bootCount changes
+        val active = ActiveSessionDescriptor(
+            sessionId = 42L,
+            modeId = "deep_focus",
+            strict = true,
+            kidsLocked = false
+        )
+        val validProof = StrictExitProof(
+            sessionId = 42L,
+            issuedAtWallMs = 1_000_000L,
+            unlockAtWallMs = 1_010_000L,
+            issuedAtElapsedMs = 5_000L,
+            unlockAtElapsedMs = 15_000L,
+            expectedAction = TransitionAction.FINISH_EARLY,
+            bootCount = 7,
+            nonce = "nonce-unique-1"
+        )
+        assertTrue(
+            SessionTransitionPolicy.evaluate(
+                TransitionRequest(
+                    action = TransitionAction.FINISH_EARLY,
+                    activeSession = active,
+                    strictExitProof = validProof,
+                    nowWallMs = 1_012_000L,
+                    nowElapsedMs = 16_000L,
+                    nowBootCount = 7,
+                    consumedProofNonces = emptySet()
+                )
+            ) == TransitionResult.Allowed
+        )
+        // Reused nonce rejected
+        assertTrue(
+            SessionTransitionPolicy.evaluate(
+                TransitionRequest(
+                    action = TransitionAction.FINISH_EARLY,
+                    activeSession = active,
+                    strictExitProof = validProof,
+                    nowWallMs = 1_012_000L,
+                    nowElapsedMs = 16_000L,
+                    nowBootCount = 7,
+                    consumedProofNonces = setOf("nonce-unique-1")
+                )
+            ) is TransitionResult.RequiresStrictDelay
+        )
+        // Action mismatch rejected (FINISH_EARLY proof cannot authorize SWITCH_MODE)
+        val targetMode = ModeCatalog.defaultModes().first { it.id == "study" }
+        assertTrue(
+            SessionTransitionPolicy.evaluate(
+                TransitionRequest(
+                    action = TransitionAction.SWITCH_MODE,
+                    targetMode = targetMode,
+                    activeSession = active,
+                    strictExitProof = validProof,
+                    replaceActiveConfirmed = true,
+                    nowWallMs = 1_012_000L,
+                    nowElapsedMs = 16_000L,
+                    nowBootCount = 7
+                )
+            ) is TransitionResult.RequiresStrictDelay
+        )
+        // Reboot invalidates proof
+        assertTrue(
+            SessionTransitionPolicy.evaluate(
+                TransitionRequest(
+                    action = TransitionAction.FINISH_EARLY,
+                    activeSession = active,
+                    strictExitProof = validProof,
+                    nowWallMs = 1_012_000L,
+                    nowElapsedMs = 16_000L,
+                    nowBootCount = 8
+                )
+            ) is TransitionResult.RequiresStrictDelay
+        )
+
+        // ParentSessionPolicy: Kids revocation & fresh-reauth boundaries
+        assertTrue(ParentSessionPolicy.hasValidUnlock(pinSet = true, unlockedAtElapsedMs = 10_000L, nowElapsedMs = 60_000L, kidsModeActive = false))
+        assertFalse(ParentSessionPolicy.hasValidUnlock(pinSet = true, unlockedAtElapsedMs = 10_000L, nowElapsedMs = 60_000L, kidsModeActive = true))
+        assertFalse(ParentSessionPolicy.hasValidUnlock(pinSet = true, unlockedAtElapsedMs = 10_000L, nowElapsedMs = 10_000L + ParentSessionPolicy.DEFAULT_WINDOW_MS + 1L, kidsModeActive = false))
+        assertTrue(ParentSessionPolicy.requiresFreshReauth(true, ParentSensitiveAction.CHANGE_PIN))
+        assertTrue(ParentSessionPolicy.requiresFreshReauth(true, ParentSensitiveAction.REMOVE_PIN))
+        assertTrue(ParentSessionPolicy.requiresFreshReauth(true, ParentSensitiveAction.DELETE_ALL_DATA))
+        assertFalse(ParentSessionPolicy.requiresFreshReauth(true, ParentSensitiveAction.VIEW_PARENT_AREA))
+
+        // LocalBackupCodec production roundtrip, secret detection, malformed/schema/oversized bounds, orphan FK resolution
+        val fullBackup = LocalBackupCodec.ParsedBackup(
+            schema = LocalBackupCodec.CURRENT_SCHEMA,
+            exportedAt = 1_765_000_000_000L,
+            subjects = listOf("General", "Physics"),
+            youtubeItems = listOf(LocalBackupCodec.BackupYouTubeRecord("CHANNEL", "@khanacademy", "Khan Academy", "Physics", true, 123L, "Core lectures")),
+            tasks = listOf(
+                LocalBackupCodec.BackupTaskRecord("Watch Optics", false, "Physics", 2, 10L, "CHANNEL", "@khanacademy"),
+                LocalBackupCodec.BackupTaskRecord("Orphan Task", true, "General", 1, 999L, "CHANNEL", "@deleted_missing")
+            ),
+            chapters = listOf(LocalBackupCodec.BackupChapterRecord("Physics", "Waves", true, 60)),
+            exams = listOf(LocalBackupCodec.BackupExamRecord("Midterm", "Physics", "2026-12-20")),
+            plans = listOf(LocalBackupCodec.BackupPlanRecord(480, 720, 31)),
+            rules = listOf(LocalBackupCodec.BackupRuleRecord("com.instagram.android", 20, true, false)),
+            browserCategories = listOf(DomainCategory.ADULT_UNSAFE),
+            modes = listOf(ModeCatalog.defaultModes().first { it.id == "study" }),
+            history = listOf(LocalBackupCodec.BackupSessionRecord(1_765_000_000_000L, 45 * MINUTE_MS, "Physics", true, "focus", 1_765_002_700_000L, 45 * MINUTE_MS, "[plant:lavender] Review")),
+            achievements = listOf("first_session"),
+            studyPreferences = StudyPreferences("Class 12", emptySet(), emptySet(), "en", "Board Prep", true),
+            sessionTemplates = StudyCatalog.defaultTemplates,
+            parentConfig = LocalBackupCodec.BackupParentConfigRecord(
+                approvedApps = setOf("com.google.android.apps.youtube.kids"),
+                appLimitsMin = mapOf("com.google.android.apps.youtube.kids" to 30),
+                schoolStartMin = 540, schoolEndMin = 900, schoolDaysMask = 31, schoolEnabled = false,
+                bedtimeStartMin = 1260, bedtimeEndMin = 420, bedtimeDaysMask = 127, bedtimeEnabled = true,
+                restrictBrowser = true, safeBrowsing = true, allowYouTubeKids = true, youtubeKidsGuidedDone = false
+            ),
+            preferences = LocalBackupCodec.BackupPreferencesRecord(
+                hasGoal = true, goal = 90, hasAppearanceMode = true, appearanceMode = "dark"
+            )
+        )
+        val encoded = LocalBackupCodec.encode(fullBackup)
+        assertFalse(LocalBackupCodec.containsForbiddenSecrets(encoded))
+        val preview = LocalBackupCodec.preview(encoded)!!
+        assertEquals(6, preview.schema)
+        assertEquals(2, preview.tasksCount)
+        assertTrue(preview.includesParentConfig)
+        val parsed = LocalBackupCodec.parse(encoded)!!
+        assertEquals(listOf("General", "Physics"), parsed.subjects)
+        assertEquals(90, parsed.preferences?.goal)
+        assertEquals("dark", parsed.preferences?.appearanceMode)
+        val ytMap = mapOf(("CHANNEL" to "@khanacademy") to 55L)
+        assertEquals(55L, LocalBackupCodec.resolveTaskRuleId(parsed.tasks[0], ytMap))
+        assertEquals(0L, LocalBackupCodec.resolveTaskRuleId(parsed.tasks[1], ytMap))
+
+        // Supported historical schema v1 passes; future schema 99 and secret-bearing payloads are rejected cleanly
+        assertTrue(LocalBackupCodec.parse("{\"schema\":1,\"subjects\":[\"Math\"]}")?.subjects == listOf("Math"))
+        assertEquals(null, LocalBackupCodec.parse("{\"schema\":99,\"subjects\":[\"Math\"]}"))
+        assertEquals(null, LocalBackupCodec.parse("{not json"))
+        assertTrue(LocalBackupCodec.containsForbiddenSecrets("{\"schema\":6,\"enc_parent_pin_hash_v1\":\"abc\"}"))
+        assertTrue(LocalBackupCodec.containsForbiddenSecrets("{\"schema\":6,\"fallback_token_v1\":\"abc\"}"))
+        assertEquals(null, LocalBackupCodec.parse("x".repeat(LocalBackupCodec.MAX_BACKUP_CHARS + 1)))
+    }
 }

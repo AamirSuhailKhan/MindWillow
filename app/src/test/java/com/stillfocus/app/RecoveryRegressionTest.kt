@@ -250,5 +250,30 @@ class RecoveryRegressionTest {
 
         val modesKt = resolveAppFile("src/main/java/com/stillfocus/app/ui/screens/ModesScreen.kt").readText(Charsets.UTF_8)
         assertTrue(modesKt.contains("modes_builder_step_fmt"))
+
+        val storeKt = resolveAppFile("src/main/java/com/stillfocus/app/Store.kt").readText(Charsets.UTF_8)
+        assertFalse(storeKt.contains("fallbackToDestructiveMigration"))
+        assertTrue(storeKt.contains("if (oldVersion < 10)"))
+        listOf(
+            "idx_sessions_finished_start",
+            "idx_block_events_ts",
+            "idx_yt_rules_kind_val",
+            "idx_tasks_subject",
+            "idx_tasks_source_rule",
+            "idx_chapters_subject",
+            "idx_exams_subject_date"
+        ).forEach { idxName ->
+            assertTrue("Missing index $idxName in Store.kt", storeKt.contains(idxName))
+        }
+        assertTrue(storeKt.contains("consumedStrictProofNonces.size >= 16"))
+        assertTrue(storeKt.contains(".takeLast(16)"))
+
+        val moreKt2 = resolveAppFile("src/main/java/com/stillfocus/app/ui/screens/MoreScreen.kt").readText(Charsets.UTF_8)
+        assertTrue(moreKt2.contains("(applyParentConfig || restoreMode == BackupImportMode.REPLACE) && snap.parentPinSet"))
+        assertTrue(moreKt2.contains("executeRestore(currentBackupJson, restoreMode, applyParentConfig)"))
+
+        val moneyKt = resolveAppFile("src/main/java/com/stillfocus/app/Monetization.kt").readText(Charsets.UTF_8)
+        assertTrue(moneyKt.contains("restoreInFlight"))
+        assertTrue(moneyKt.contains("connectInFlight"))
     }
 }

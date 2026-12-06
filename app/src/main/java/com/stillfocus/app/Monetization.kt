@@ -115,6 +115,10 @@ class Monetization(private val activity: MainActivity, private val store: Store)
     private var details: ProductDetails? = null
     private var offer: ProductDetails.SubscriptionOfferDetails? = null
     private var client: BillingClient? = null
+    @Volatile
+    private var connectInFlight = false
+    @Volatile
+    private var restoreInFlight = false
 
     /**
      * Constructs BillingClient strictly on demand for adult non-child profiles so underage
@@ -198,14 +202,18 @@ class Monetization(private val activity: MainActivity, private val store: Store)
             if (details == null) loadProducts()
             return
         }
+        if (connectInFlight) return
+        connectInFlight = true
         activeClient.startConnection(object : BillingClientStateListener {
             override fun onBillingServiceDisconnected() {
+                connectInFlight = false
                 activity.runOnUiThread {
                     message = lstr(R.string.billing_disconnected)
                 }
             }
 
             override fun onBillingSetupFinished(result: BillingResult) {
+                connectInFlight = false
                 if (result.responseCode == BillingClient.BillingResponseCode.OK) {
                     loadProducts()
                     if (silentRestore && !childSafeIsolated) restore(explicit = false)
@@ -297,16 +305,25 @@ class Monetization(private val activity: MainActivity, private val store: Store)
             connect(silentRestore = true)
             return
         }
+        if (restoreInFlight) return
+        restoreInFlight = true
         activeClient.queryPurchasesAsync(
             QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.SUBS).build()
         ) { result, purchases ->
             if (result.responseCode == BillingClient.BillingResponseCode.OK) {
                 activity.lifecycleScope.launch {
-                    verifyPurchasesNow(purchases, isExplicitRestore = explicit)
-                    refresh()
+                    try {
+                        verifyPurchasesNow(purchases, isExplicitRestore = explicit)
+                        refresh()
+                    } finally {
+                        restoreInFlight = false
+                    }
                 }
-            } else if (explicit) {
-                activity.runOnUiThread { message = result.debugMessage }
+            } else {
+                restoreInFlight = false
+                if (explicit) {
+                    activity.runOnUiThread { message = result.debugMessage }
+                }
             }
         }
     }

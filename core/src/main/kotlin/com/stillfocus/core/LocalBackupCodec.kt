@@ -13,7 +13,10 @@ object LocalBackupCodec {
 
     private val FORBIDDEN_SECRET_KEYS = setOf(
         "install_token", "installToken", "pin", "pinHash", "parentPinHash",
-        "recoveryCode", "recoveryHash", "enc_token_v1", "keystore", "secret"
+        "recoveryCode", "recoveryHash", "enc_token_v1", "fallback_token_v1",
+        "enc_parent_pin_hash_v1", "fallback_parent_pin_hash_v1",
+        "enc_parent_pin_rec_v1", "fallback_parent_pin_rec_v1",
+        "enc_sub_until_v1", "enc_pending_delete_v1", "keystore", "secret"
     )
 
     data class BackupPreviewData(

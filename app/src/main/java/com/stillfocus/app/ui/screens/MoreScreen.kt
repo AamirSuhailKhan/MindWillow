@@ -805,7 +805,7 @@ fun MoreScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        if (applyParentConfig && snap.parentPinSet) {
+                        if ((applyParentConfig || restoreMode == BackupImportMode.REPLACE) && snap.parentPinSet) {
                             showRestorePinPrompt = true
                         } else {
                             executeRestore(currentBackupJson, restoreMode, applyParentConfig)
@@ -829,7 +829,7 @@ fun MoreScreen(
             onDismiss = { showRestorePinPrompt = false },
             onAuthenticated = {
                 showRestorePinPrompt = false
-                executeRestore(currentBackupJson, restoreMode, true)
+                executeRestore(currentBackupJson, restoreMode, applyParentConfig)
             }
         )
     }

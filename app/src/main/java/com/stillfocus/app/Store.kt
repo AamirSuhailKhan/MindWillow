@@ -620,12 +620,12 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
     }
 
     private fun createV10Indexes(db: SQLiteDatabase) {
-        db.execSQL("CREATE INDEX IF NOT EXISTS idx_sessions_finished_start ON sessions(finished, start DESC)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_sessions_finished_start ON sessions(start DESC) WHERE finished IS NOT NULL")
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_block_events_ts ON block_events(ts DESC)")
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_yt_rules_kind_val ON youtube_study_rules(kind, value)")
-        db.execSQL("CREATE INDEX IF NOT EXISTS idx_tasks_subject ON tasks(subject)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_tasks_subject ON tasks(subject, title)")
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_tasks_source_rule ON tasks(source_rule_id)")
-        db.execSQL("CREATE INDEX IF NOT EXISTS idx_chapters_subject ON chapters(subject)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_chapters_subject ON chapters(subject, title)")
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_exams_subject_date ON exams(subject, exam_date)")
     }
 
@@ -951,7 +951,7 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
             pomodoroEnabled = pomodoroEnabled,
             lastHandledSessionId = lastHandled
         )
-        if (outcome.nextHandledSessionId != lastHandled) {
+        if (outcome.nextHandledSessionId != rawLastHandled) {
             prefs.edit { putLong("last_completed_session_id", outcome.nextHandledSessionId) }
         }
         val localized = LocaleHelper.wrapContext(appContext)
