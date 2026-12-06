@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.time.LocalDateTime
 
 class CompletionFeatureTest {
     @Test
@@ -515,5 +516,84 @@ class CompletionFeatureTest {
         assertTrue(LocalBackupCodec.containsForbiddenSecrets("{\"schema\":6,\"enc_parent_pin_hash_v1\":\"abc\"}"))
         assertTrue(LocalBackupCodec.containsForbiddenSecrets("{\"schema\":6,\"fallback_token_v1\":\"abc\"}"))
         assertEquals(null, LocalBackupCodec.parse("x".repeat(LocalBackupCodec.MAX_BACKUP_CHARS + 1)))
+    }
+
+    @Test
+    fun browserShortVideoUrlsAreClassifiedAndEnforcedAcrossChromeAndBrave() {
+        assertEquals(ShortVideoUrlKind.YOUTUBE_SHORTS, classifyShortVideoBrowserUrl("m.youtube.com/shorts/T61kLOW123"))
+        assertEquals(ShortVideoUrlKind.YOUTUBE_SHORTS, classifyShortVideoBrowserUrl("https://www.youtube.com/shorts/oQkSsHejCR4?feature=share"))
+        assertEquals(ShortVideoUrlKind.NONE, classifyShortVideoBrowserUrl("m.youtube.com/watch?v=aircAruvnKk"))
+        assertEquals(ShortVideoUrlKind.META_REELS, classifyShortVideoBrowserUrl("https://www.instagram.com/reel/Cx12345/"))
+        assertEquals(ShortVideoUrlKind.NONE, classifyShortVideoBrowserUrl("docs.google.com/document/d/shorts"))
+
+        val tracker = BrowserSessionTracker()
+        val ytShortsObs = tracker.evaluate(
+            pkg = "com.android.chrome",
+            samePkgWindows = listOf(
+                BrowserWindowSnapshot(
+                    pkg = "com.android.chrome",
+                    isFocused = true,
+                    visibleHost = "m.youtube.com",
+                    rawUrlText = "m.youtube.com/shorts/T61kLOW"
+                )
+            ),
+            nowElapsedMs = 1_000L
+        )
+        assertEquals(ShortVideoUrlKind.YOUTUBE_SHORTS, ytShortsObs.shortVideoUrlKind)
+
+        // Scroll-hidden toolbar preserves short-video classification within TTL, then clears on non-short page.
+        val cachedObs = tracker.evaluate(
+            pkg = "com.android.chrome",
+            samePkgWindows = listOf(BrowserWindowSnapshot(pkg = "com.android.chrome", isFocused = true)),
+            nowElapsedMs = 2_000L
+        )
+        assertEquals(ShortVideoUrlKind.YOUTUBE_SHORTS, cachedObs.shortVideoUrlKind)
+
+        val studyMode = ModeCatalog.defaultModes().first { it.id == "youtube_study" }
+        val chromeShortDecision = ModePolicyEngine.evaluate(
+            PolicyContext(
+                pkg = "com.android.chrome",
+                ownPkg = "com.stillfocus.app",
+                protectedPackages = emptySet(),
+                nowWallMs = 10_000L,
+                nowElapsedMs = 1_000L,
+                nowLocal = LocalDateTime.of(2026, 12, 6, 15, 0),
+                currentBoot = 1,
+                activeMode = studyMode,
+                activeClock = ActiveModeClock(0L, 0L, 2_700_000L, 1),
+                browserObservation = ytShortsObs,
+                detectedBrowserHost = ytShortsObs.resolvedHost
+            )
+        )
+        assertEquals(BlockAction.BLOCK_SHORTS, chromeShortDecision.action)
+
+        val watchObs = tracker.evaluate(
+            pkg = "com.brave.browser",
+            samePkgWindows = listOf(
+                BrowserWindowSnapshot(
+                    pkg = "com.brave.browser",
+                    isFocused = true,
+                    visibleHost = "m.youtube.com",
+                    rawUrlText = "m.youtube.com/watch?v=aircAruvnKk"
+                )
+            ),
+            nowElapsedMs = 3_000L
+        )
+        val braveWatchDecision = ModePolicyEngine.evaluate(
+            PolicyContext(
+                pkg = "com.brave.browser",
+                ownPkg = "com.stillfocus.app",
+                protectedPackages = emptySet(),
+                nowWallMs = 10_000L,
+                nowElapsedMs = 3_000L,
+                nowLocal = LocalDateTime.of(2026, 12, 6, 15, 0),
+                currentBoot = 1,
+                activeMode = studyMode,
+                activeClock = ActiveModeClock(0L, 0L, 2_700_000L, 1),
+                browserObservation = watchObs,
+                detectedBrowserHost = watchObs.resolvedHost
+            )
+        )
+        assertEquals(BlockAction.ALLOW, braveWatchDecision.action)
     }
 }

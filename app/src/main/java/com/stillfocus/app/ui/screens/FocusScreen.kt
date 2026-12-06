@@ -563,11 +563,8 @@ fun FocusScreen(
             title = { Text(stringResource(R.string.focus_sound_title)) },
             text = {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 360.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
                         text = stringResource(R.string.sound_volume_pct_fmt, (soundVol * 100f).roundToInt()),
@@ -582,39 +579,47 @@ fun FocusScreen(
                         },
                         valueRange = 0.15f..1.0f
                     )
-                    modes.forEach { (mode, label) ->
-                        val selected = activeSound == mode
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .clickable {
-                                    onSoundChange(mode)
-                                    showSoundDialog = false
-                                }
-                                .padding(horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(
-                                selected = selected,
-                                onClick = {
-                                    onSoundChange(mode)
-                                    showSoundDialog = false
-                                }
-                            )
-                            Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                            if (mode != SoundMode.OFF) {
-                                androidx.compose.material3.TextButton(
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        modes.forEach { (mode, label) ->
+                            val selected = activeSound == mode
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .clickable {
+                                        onSoundChange(mode)
+                                        showSoundDialog = false
+                                    }
+                                    .padding(horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(
+                                    selected = selected,
                                     onClick = {
-                                        if (selected) onSoundChange(SoundMode.OFF)
-                                        else onSoundChange(mode)
-                                    },
-                                    modifier = Modifier.defaultMinSize(minHeight = 44.dp)
-                                ) {
-                                    Text(
-                                        text = stringResource(if (selected) R.string.sound_preview_stop else R.string.sound_preview_play),
-                                        style = MaterialTheme.typography.labelMedium
-                                    )
+                                        onSoundChange(mode)
+                                        showSoundDialog = false
+                                    }
+                                )
+                                Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                                if (mode != SoundMode.OFF) {
+                                    androidx.compose.material3.TextButton(
+                                        onClick = {
+                                            if (selected) onSoundChange(SoundMode.OFF)
+                                            else onSoundChange(mode)
+                                        },
+                                        modifier = Modifier.defaultMinSize(minHeight = 44.dp)
+                                    ) {
+                                        Text(
+                                            text = stringResource(if (selected) R.string.sound_preview_stop else R.string.sound_preview_play),
+                                            style = MaterialTheme.typography.labelMedium
+                                        )
+                                    }
                                 }
                             }
                         }

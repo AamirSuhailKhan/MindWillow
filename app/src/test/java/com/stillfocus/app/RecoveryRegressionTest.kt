@@ -275,5 +275,15 @@ class RecoveryRegressionTest {
         val moneyKt = resolveAppFile("src/main/java/com/stillfocus/app/Monetization.kt").readText(Charsets.UTF_8)
         assertTrue(moneyKt.contains("restoreInFlight"))
         assertTrue(moneyKt.contains("connectInFlight"))
+
+        assertEquals(SoundMode.FOREST_WIND, SoundMode.fromId("wind"))
+        assertEquals(SoundMode.OFF, SoundMode.fromId("unknown_track"))
+        val audioSvcKt = resolveAppFile("src/main/java/com/stillfocus/app/AmbientAudioService.kt").readText(Charsets.UTF_8)
+        assertTrue(audioSvcKt.contains("fun restoreSavedSelection"))
+        assertTrue(audioSvcKt.contains("clearSavedSelection: Boolean = true"))
+        val hiStringsXml = resolveAppFile("src/main/res/values-hi/strings.xml").readText(Charsets.UTF_8)
+        assertTrue(hiStringsXml.contains("<string name=\"app_name\">MindWillow</string>"))
+        val qaHiStringsXml = resolveAppFile("src/qa/res/values-hi/strings.xml").readText(Charsets.UTF_8)
+        assertTrue(qaHiStringsXml.contains("MindWillow QA"))
     }
 }

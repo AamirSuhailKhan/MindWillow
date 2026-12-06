@@ -131,7 +131,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = Store.get(this)
-        AmbientAudioBus.setVolume(this, store.prefs.getFloat("sound_volume", 0.7f))
+        AmbientAudioBus.restoreSavedSelection(this)
         money = Monetization(this, store)
         externalTabRequest = intent?.getIntExtra("open_tab", -1) ?: -1
         setContent { StillFocusAppRoot() }
@@ -157,7 +157,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         if (!isChangingConfigurations && ::store.isInitialized && !store.snapshot.value.isSessionActive()) {
-            AmbientAudioBus.stop(this)
+            AmbientAudioBus.stop(this, clearSavedSelection = false)
         }
         if (::money.isInitialized) money.close()
         super.onDestroy()
@@ -814,7 +814,12 @@ class MainActivity : ComponentActivity() {
                                                 )
                                             }
                                             notice = when {
-                                                ok -> startedMsg
+                                                ok -> {
+                                                    if (AmbientAudioBus.selectedMode.value != SoundMode.OFF && !AmbientAudioBus.isPlaying.value) {
+                                                        AmbientAudioBus.setMode(this@MainActivity, AmbientAudioBus.selectedMode.value)
+                                                    }
+                                                    startedMsg
+                                                }
                                                 advancedMode -> money.message.ifBlank { creditsMsg }
                                                 else -> failedMsg
                                             }

@@ -17,6 +17,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -98,6 +99,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -558,20 +560,33 @@ private fun KidsInteractiveActivityPanel(
                     }
                 }
                 else -> {
-                    val palette = listOf(
-                        Color(0xFF204A39),
-                        Color(0xFFB27B29),
-                        Color(0xFF2F637A),
-                        Color(0xFF6B4C7A)
-                    )
-                    var selectedColorArgb by rememberSaveable { mutableIntStateOf(palette.first().toArgb()) }
+                    val isDarkTheme = LocalFocusExtras.current.isDark
+                    val palette = remember(isDarkTheme) {
+                        if (isDarkTheme) {
+                            listOf(
+                                Color(0xFF6ECF9A),
+                                Color(0xFFF0B347),
+                                Color(0xFF62B4E0),
+                                Color(0xFFB893E6)
+                            )
+                        } else {
+                            listOf(
+                                Color(0xFF204A39),
+                                Color(0xFFB27B29),
+                                Color(0xFF2F637A),
+                                Color(0xFF6B4C7A)
+                            )
+                        }
+                    }
+                    var selectedIdx by rememberSaveable { mutableIntStateOf(0) }
+                    val selectedColorArgb = palette[selectedIdx.coerceIn(0, palette.lastIndex)].toArgb()
                     val strokes = remember { mutableStateListOf<SketchStroke>() }
                     var activeStrokePoints by remember { mutableStateOf<List<Offset>>(emptyList()) }
                     Text(stringResource(R.string.kids_sketch_hint), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                     val sketchColorLabel = stringResource(R.string.modes_customize_color)
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                         palette.forEachIndexed { idx, swatch ->
-                            val isSelected = swatch.toArgb() == selectedColorArgb
+                            val isSelected = idx == selectedIdx
                             Box(
                                 modifier = Modifier
                                     .size(48.dp)
@@ -580,7 +595,7 @@ private fun KidsInteractiveActivityPanel(
                                         contentDescription = "$sketchColorLabel ${idx + 1}"
                                         selected = isSelected
                                     }
-                                    .clickable(role = Role.RadioButton) { selectedColorArgb = swatch.toArgb() },
+                                    .clickable(role = Role.RadioButton) { selectedIdx = idx },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Box(
@@ -588,6 +603,10 @@ private fun KidsInteractiveActivityPanel(
                                         .size(if (isSelected) 32.dp else 26.dp)
                                         .clip(RoundedCornerShape(999.dp))
                                         .background(swatch)
+                                        .then(
+                                            if (isSelected) Modifier.border(2.dp, cs.onSurface, RoundedCornerShape(999.dp))
+                                            else Modifier
+                                        )
                                 )
                             }
                         }
@@ -595,7 +614,7 @@ private fun KidsInteractiveActivityPanel(
                     Canvas(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(190.dp)
+                            .height(164.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(cs.surfaceVariant.copy(alpha = 0.45f))
                             .pointerInput(selectedColorArgb) {
@@ -1387,6 +1406,11 @@ fun ParentPinDialog(
                         value = recoveryCodeInput,
                         onValueChange = { recoveryCodeInput = it },
                         label = { Text(stringResource(R.string.parent_recovery_code_hint)) },
+                        keyboardOptions = KeyboardOptions(
+                            autoCorrectEnabled = false,
+                            capitalization = KeyboardCapitalization.Characters,
+                            keyboardType = KeyboardType.Ascii
+                        ),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -1421,6 +1445,7 @@ fun ParentPinDialog(
                                 when (res) {
                                     PinVerifyResult.Success, PinVerifyResult.NotConfigured -> onAuthenticated()
                                     is PinVerifyResult.Wrong -> {
+                                        pinInput = ""
                                         lockoutSecs = withContext(Dispatchers.Default) { store.vault.currentPinLockoutRemainingSeconds() }
                                         errorMsg = resources.getQuantityString(
                                             R.plurals.parent_pin_wrong_fmt,
@@ -1429,6 +1454,7 @@ fun ParentPinDialog(
                                         )
                                     }
                                     is PinVerifyResult.LockedOut -> {
+                                        pinInput = ""
                                         lockoutSecs = res.remainingSeconds
                                         errorMsg = context.getString(R.string.parent_pin_locked_fmt, res.remainingSeconds)
                                     }
@@ -1565,6 +1591,11 @@ private fun RecoveryBackupDialog(
                     value = lastFourInput,
                     onValueChange = { lastFourInput = RecoveryBackupPolicy.normalizeCode(it).take(4) },
                     label = { Text(stringResource(R.string.parent_recovery_last4_hint)) },
+                    keyboardOptions = KeyboardOptions(
+                        autoCorrectEnabled = false,
+                        capitalization = KeyboardCapitalization.Characters,
+                        keyboardType = KeyboardType.Ascii
+                    ),
                     singleLine = true,
                     isError = last4Mismatch,
                     supportingText = if (last4Mismatch) {

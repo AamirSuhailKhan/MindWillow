@@ -218,15 +218,18 @@ fun KidsGardenMeadowArt(modifier: Modifier = Modifier) {
         val w = size.width
         val h = size.height
 
+        val sunColor = if (extras.isDark) extras.honeyInk else extras.honeyTint
+        val cloudColor = if (extras.isDark) extras.skyInk.copy(alpha = 0.72f) else extras.skyTint
+
         drawCircle(
-            color = extras.honeyTint,
+            color = sunColor,
             radius = 22.dp.toPx(),
             center = Offset(w * 0.82f, h * 0.30f)
         )
         // Soft cloud
-        drawCircle(color = extras.skyTint, radius = 14.dp.toPx(), center = Offset(w * 0.20f, h * 0.28f))
-        drawCircle(color = extras.skyTint, radius = 17.dp.toPx(), center = Offset(w * 0.27f, h * 0.24f))
-        drawCircle(color = extras.skyTint, radius = 13.dp.toPx(), center = Offset(w * 0.33f, h * 0.29f))
+        drawCircle(color = cloudColor, radius = 14.dp.toPx(), center = Offset(w * 0.20f, h * 0.28f))
+        drawCircle(color = cloudColor, radius = 17.dp.toPx(), center = Offset(w * 0.27f, h * 0.24f))
+        drawCircle(color = cloudColor, radius = 13.dp.toPx(), center = Offset(w * 0.33f, h * 0.29f))
 
         // Gentle rolling hills
         val backHill = Path().apply {

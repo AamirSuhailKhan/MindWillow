@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,6 +30,25 @@ object AmbientAudioBus {
     private val _volume = MutableStateFlow(0.7f)
     val volume: StateFlow<Float> = _volume.asStateFlow()
 
+    private const val PREF_FILE = "settings"
+    private const val KEY_SOUND_MODE = "sound_mode"
+    private const val KEY_SOUND_VOL = "sound_volume"
+
+    private fun saveModePref(context: Context, mode: SoundMode) {
+        context.applicationContext.getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE)
+            .edit { putString(KEY_SOUND_MODE, mode.id) }
+    }
+
+    fun restoreSavedSelection(context: Context) {
+        val prefs = context.applicationContext.getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE)
+        val savedVol = prefs.getFloat(KEY_SOUND_VOL, 0.7f).coerceIn(0.15f, 1.0f)
+        _volume.value = savedVol
+        val savedMode = SoundMode.fromId(prefs.getString(KEY_SOUND_MODE, SoundMode.OFF.id))
+        if (!_isPlaying.value) {
+            _selectedMode.value = savedMode
+        }
+    }
+
     internal fun publish(mode: SoundMode, playing: Boolean) {
         _selectedMode.value = mode
         _isPlaying.value = playing
@@ -37,6 +57,8 @@ object AmbientAudioBus {
     fun setVolume(context: Context, volume: Float) {
         val clamped = volume.coerceIn(0.15f, 1.0f)
         _volume.value = clamped
+        context.applicationContext.getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE)
+            .edit { putFloat(KEY_SOUND_VOL, clamped) }
         if (_selectedMode.value == SoundMode.OFF) return
         val appCtx = context.applicationContext
         runCatching {
@@ -49,13 +71,15 @@ object AmbientAudioBus {
         }
     }
 
-    fun setMode(context: Context, mode: SoundMode) {
+    fun setMode(context: Context, mode: SoundMode, playNow: Boolean = true) {
         val appCtx = context.applicationContext
+        saveModePref(appCtx, mode)
         if (mode == SoundMode.OFF) {
-            stop(appCtx)
+            stop(appCtx, clearSavedSelection = true)
             return
         }
         _selectedMode.value = mode
+        if (!playNow) return
         val intent = Intent(appCtx, AmbientAudioService::class.java).apply {
             action = AmbientAudioService.ACTION_PLAY
             putExtra(AmbientAudioService.EXTRA_MODE, mode.id)
@@ -86,9 +110,12 @@ object AmbientAudioBus {
         }
     }
 
-    fun stop(context: Context) {
+    fun stop(context: Context, clearSavedSelection: Boolean = true) {
         val appCtx = context.applicationContext
-        _selectedMode.value = SoundMode.OFF
+        if (clearSavedSelection) {
+            saveModePref(appCtx, SoundMode.OFF)
+            _selectedMode.value = SoundMode.OFF
+        }
         _isPlaying.value = false
         runCatching { appCtx.stopService(Intent(appCtx, AmbientAudioService::class.java)) }
     }

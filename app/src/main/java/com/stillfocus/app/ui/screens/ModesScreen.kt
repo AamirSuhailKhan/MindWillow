@@ -682,12 +682,16 @@ fun ModesScreen(
                             text = stringResource(R.string.modes_recommended_title),
                             containerColor = fg.copy(alpha = 0.14f),
                             contentColor = fg,
-                            leadingIcon = modeIconFor(targetMode.iconKey)
+                            leadingIcon = modeIconFor(targetMode.iconKey),
+                            modifier = Modifier.weight(1f, fill = false)
                         )
+                        Spacer(Modifier.width(8.dp))
                         Text(
                             text = localizedCompactMinutes(targetMode.durationMin),
                             style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                            color = fg
+                            color = fg,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                     Text(localizedModeName(targetMode), style = MaterialTheme.typography.titleLarge, color = fg)
@@ -899,13 +903,17 @@ fun ModesScreen(
                                 Text(
                                     text = localizedModeName(future),
                                     style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.Medium
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.weight(1f)
                                 )
+                                Spacer(Modifier.width(8.dp))
                                 Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
                                     Text(
                                         text = stringResource(R.string.modes_tag_future),
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                        style = MaterialTheme.typography.labelSmall
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 }
                             }

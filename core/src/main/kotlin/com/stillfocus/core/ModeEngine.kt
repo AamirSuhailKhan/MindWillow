@@ -998,6 +998,27 @@ object ModePolicyEngine {
                     strict = strict
                 )
             }
+        } else if (isSupportedBrowser(pkg) || isLikelyBrowserPackage(pkg)) {
+            val shortKind = ctx.browserObservation?.shortVideoUrlKind ?: ShortVideoUrlKind.NONE
+            if (shortsRequested && shortKind == ShortVideoUrlKind.YOUTUBE_SHORTS) {
+                return PolicyDecision(
+                    action = BlockAction.BLOCK_SHORTS,
+                    reasonCode = "shorts_blocked",
+                    modeName = activeModes.firstOrNull { it.blockShorts || it.youtubeStudyOnly }?.name,
+                    remainingMs = activeRemainingMs,
+                    strict = strict,
+                    enforceWithoutEmergency = strict || youtubeStudyMode != null
+                )
+            }
+            if (reelsRequested && shortKind == ShortVideoUrlKind.META_REELS) {
+                return PolicyDecision(
+                    action = BlockAction.BLOCK_REELS,
+                    reasonCode = "reels_blocked",
+                    modeName = activeModes.firstOrNull { it.blockReels }?.name,
+                    remainingMs = activeRemainingMs,
+                    strict = strict
+                )
+            }
         }
 
         // Browser Study + Safe Browsing

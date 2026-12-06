@@ -817,23 +817,30 @@ class FocusAccessibility : AccessibilityService() {
             is OverlayActionDirective.KeepOrUpdateRemaining -> {
                 val existing = overlayHandles
                 if (existing != null) {
-                    if (lastOverlayPaneBounds != selectedPaneBounds) {
-                        updatePrimaryOverlayPaneBoundsLocked(selectedPaneBounds)
-                    }
-                    if (directive.remainingText != overlayController.lastRemainingLabel) {
-                        if (newKey.action != BlockAction.MINDFUL_PAUSE && newKey.action != BlockAction.KIDS_YOUTUBE_REDIRECT) {
-                            existing.remainingView.text = directive.remainingText.orEmpty()
-                            existing.remainingView.visibility =
-                                if (directive.remainingText.isNullOrBlank()) View.GONE else View.VISIBLE
+                    val tierChanged = overlaySizeTierForBounds(lastOverlayPaneBounds) != overlaySizeTierForBounds(selectedPaneBounds)
+                    if (tierChanged) {
+                        // Layout structure differs between MICRO / COMPACT_SPLIT / FULL; rebuild inside host without leaving tiny PiP UI in full screen.
+                        attachOverlayForDirective(uiCtx, pkg, decision, newKey, directive.remainingText ?: remainingLabel, nowElapsed, isDarkOverlay, selectedPaneBounds)
+                    } else {
+                        if (lastOverlayPaneBounds != selectedPaneBounds) {
+                            updatePrimaryOverlayPaneBoundsLocked(selectedPaneBounds)
                         }
-                        overlayController.onOverlayAttached(newKey, directive.remainingText)
+                        if (directive.remainingText != overlayController.lastRemainingLabel) {
+                            if (newKey.action != BlockAction.MINDFUL_PAUSE && newKey.action != BlockAction.KIDS_YOUTUBE_REDIRECT) {
+                                existing.remainingView.text = directive.remainingText.orEmpty()
+                                existing.remainingView.visibility =
+                                    if (directive.remainingText.isNullOrBlank()) View.GONE else View.VISIBLE
+                            }
+                            overlayController.onOverlayAttached(newKey, directive.remainingText)
+                        }
                     }
                 }
                 recordDiagnostic(nowElapsed, pkg, decision, "KeepOrUpdateRemaining", timedBlock, snap)
             }
             is OverlayActionDirective.UpdateContentInPlace -> {
                 val existing = overlayHandles
-                if (existing != null && overlayController.attachedKey?.langTag == newKey.langTag) {
+                val tierChanged = overlaySizeTierForBounds(lastOverlayPaneBounds) != overlaySizeTierForBounds(selectedPaneBounds)
+                if (existing != null && overlayController.attachedKey?.langTag == newKey.langTag && !tierChanged) {
                     if (lastOverlayPaneBounds != selectedPaneBounds) {
                         updatePrimaryOverlayPaneBoundsLocked(selectedPaneBounds)
                     }
@@ -1944,6 +1951,18 @@ class FocusAccessibility : AccessibilityService() {
                 overlayController.onOverlayDetached()
                 android.util.Log.w("FocusShield", "Overlay attachment failed")
             }
+    }
+
+    private fun overlaySizeTierForBounds(bounds: Rect?): Int {
+        val dm = resources.displayMetrics
+        val density = dm.density.coerceAtLeast(1f)
+        val w = if (bounds != null && bounds.width() > 0) bounds.width() else dm.widthPixels
+        val h = if (bounds != null && bounds.height() > 0) bounds.height() else dm.heightPixels
+        return when {
+            w < (240f * density) || h < (240f * density) -> 2 // MICRO
+            h < (540f * density) -> 1 // COMPACT_SPLIT
+            else -> 0 // FULL
+        }
     }
 
     private fun updatePrimaryOverlayPaneBoundsLocked(nextBounds: Rect?) {

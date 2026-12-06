@@ -872,11 +872,11 @@
     <string name="study_fav_toggle">पसंदीदा बदलें</string>
     <string name="study_opened_label">हाल ही में खोला गया</string>
 
-    <string name="kids_activities_title">ऑफ़लाइन निर्देशित गतिविधि टाइमर</string>
+    <string name="kids_activities_title">ऑफ़लाइन निर्देशित गतिविधियाँ</string>
     <string name="kids_activity_breathing">शांत साँस अभ्यास (निर्देशित)</string>
-    <string name="kids_activity_reading">शांत पठन टाइमर</string>
-    <string name="kids_activity_math">संख्या अभ्यास टाइमर</string>
-    <string name="kids_activity_creative">चित्र व रचना टाइमर</string>
+    <string name="kids_activity_reading">शांत पठन</string>
+    <string name="kids_activity_math">संख्या अभ्यास</string>
+    <string name="kids_activity_creative">चित्र व रचना</string>
     <string name="kids_breathing_in">धीरे साँस अंदर लें…</string>
     <string name="kids_breathing_hold">आराम से रोकें…</string>
     <string name="kids_breathing_out">धीरे साँस बाहर छोड़ें…</string>

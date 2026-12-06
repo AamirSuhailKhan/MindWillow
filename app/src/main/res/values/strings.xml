@@ -877,11 +877,11 @@
     <string name="study_fav_toggle">Toggle favorite</string>
     <string name="study_opened_label">Opened recently</string>
 
-    <string name="kids_activities_title">Offline guided activity timers</string>
+    <string name="kids_activities_title">Offline guided activities</string>
     <string name="kids_activity_breathing">Calm Breathing (Guided)</string>
-    <string name="kids_activity_reading">Quiet Reading Timer</string>
-    <string name="kids_activity_math">Number Practice Timer</string>
-    <string name="kids_activity_creative">Sketch &amp; Create Timer</string>
+    <string name="kids_activity_reading">Quiet Reading</string>
+    <string name="kids_activity_math">Number Practice</string>
+    <string name="kids_activity_creative">Sketch &amp; Create</string>
     <string name="kids_breathing_in">Breathe in slowly…</string>
     <string name="kids_breathing_hold">Hold gently…</string>
     <string name="kids_breathing_out">Breathe out softly…</string>

@@ -24,7 +24,11 @@ enum class SoundMode(val id: String) {
     BROWN_NOISE("brown"),
     WHITE_NOISE("white"),
     FIREPLACE("fireplace"),
-    GENTLE_AMBIENCE("ambience")
+    GENTLE_AMBIENCE("ambience");
+
+    companion object {
+        fun fromId(id: String?): SoundMode = entries.firstOrNull { it.id == id } ?: OFF
+    }
 }
 
 class AmbientAudio(private val context: Context) {

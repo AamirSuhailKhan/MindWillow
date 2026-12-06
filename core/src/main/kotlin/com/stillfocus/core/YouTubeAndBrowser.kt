@@ -646,12 +646,40 @@ data class BrowserWindowSnapshot(
     val pageTitle: String = ""
 )
 
+enum class ShortVideoUrlKind {
+    NONE,
+    YOUTUBE_SHORTS,
+    META_REELS
+}
+
+fun classifyShortVideoBrowserUrl(rawUrl: String): ShortVideoUrlKind {
+    val clean = rawUrl.trim()
+    if (clean.isBlank()) return ShortVideoUrlKind.NONE
+    val host = extractBrowserHost(clean) ?: return ShortVideoUrlKind.NONE
+    val lower = clean.lowercase()
+    val hostPos = lower.indexOf(host)
+    val afterHost = if (hostPos >= 0) lower.substring(hostPos + host.length) else lower
+    val path = afterHost.substringBefore('#').substringBefore('?')
+    if (host == "youtube.com" || host == "m.youtube.com" || host == "www.youtube.com" || host == "youtu.be") {
+        if (path == "/shorts" || path.startsWith("/shorts/")) return ShortVideoUrlKind.YOUTUBE_SHORTS
+    }
+    if (host == "instagram.com" || host == "www.instagram.com" || host == "m.instagram.com" ||
+        host == "facebook.com" || host == "www.facebook.com" || host == "m.facebook.com"
+    ) {
+        if (path == "/reel" || path.startsWith("/reel/") || path == "/reels" || path.startsWith("/reels/")) {
+            return ShortVideoUrlKind.META_REELS
+        }
+    }
+    return ShortVideoUrlKind.NONE
+}
+
 data class BrowserObservationResult(
     val resolvedHost: String?,
     val surfaceState: BrowserSurfaceState,
     val effectiveTitle: String,
     val mergedViewIds: Set<String>,
-    val addressEntryPending: Boolean = false
+    val addressEntryPending: Boolean = false,
+    val shortVideoUrlKind: ShortVideoUrlKind = ShortVideoUrlKind.NONE
 )
 
 data class BrowserAccessEvaluation(
@@ -691,6 +719,7 @@ class BrowserSessionTracker(
     private var lastBrowserPkg: String = ""
     private var cachedHost: String? = null
     private var cachedAtElapsedMs: Long = 0L
+    private var cachedShortUrlKind: ShortVideoUrlKind = ShortVideoUrlKind.NONE
     private var lastTitle: String = ""
     private var addressEntryStartedAtMs: Long = 0L
 
@@ -698,6 +727,7 @@ class BrowserSessionTracker(
         lastBrowserPkg = ""
         cachedHost = null
         cachedAtElapsedMs = 0L
+        cachedShortUrlKind = ShortVideoUrlKind.NONE
         lastTitle = ""
         addressEntryStartedAtMs = 0L
     }
@@ -752,6 +782,7 @@ class BrowserSessionTracker(
         if (inTabSwitcher) {
             cachedHost = null
             cachedAtElapsedMs = 0L
+            cachedShortUrlKind = ShortVideoUrlKind.NONE
             addressEntryStartedAtMs = 0L
             if (effectiveTitle.isNotBlank()) lastTitle = effectiveTitle
             return BrowserObservationResult(
@@ -765,6 +796,7 @@ class BrowserSessionTracker(
         if (urlBarFocused) {
             cachedHost = null
             cachedAtElapsedMs = 0L
+            cachedShortUrlKind = ShortVideoUrlKind.NONE
             if (addressEntryStartedAtMs == 0L) {
                 addressEntryStartedAtMs = nowElapsedMs
             }
@@ -793,8 +825,10 @@ class BrowserSessionTracker(
 
         val directHost = urlWindow?.visibleHost
         if (directHost != null) {
+            val shortKind = classifyShortVideoBrowserUrl(urlWindow?.rawUrlText.orEmpty())
             cachedHost = directHost
             cachedAtElapsedMs = nowElapsedMs
+            cachedShortUrlKind = shortKind
             if (effectiveTitle.isNotBlank()) lastTitle = effectiveTitle
             return BrowserObservationResult(
                 resolvedHost = directHost,
@@ -804,13 +838,15 @@ class BrowserSessionTracker(
                     BrowserSurfaceState.MAIN_URL_VISIBLE
                 },
                 effectiveTitle = effectiveTitle,
-                mergedViewIds = mergedIds
+                mergedViewIds = mergedIds,
+                shortVideoUrlKind = shortKind
             )
         }
 
         if (isNewTab) {
             cachedHost = null
             cachedAtElapsedMs = 0L
+            cachedShortUrlKind = ShortVideoUrlKind.NONE
             if (effectiveTitle.isNotBlank()) lastTitle = effectiveTitle
             return BrowserObservationResult(
                 resolvedHost = null,
@@ -826,6 +862,7 @@ class BrowserSessionTracker(
         if (titleChanged) {
             cachedHost = null
             cachedAtElapsedMs = 0L
+            cachedShortUrlKind = ShortVideoUrlKind.NONE
             lastTitle = effectiveTitle
             return BrowserObservationResult(
                 resolvedHost = null,
@@ -843,12 +880,14 @@ class BrowserSessionTracker(
                 resolvedHost = cachedHost,
                 surfaceState = BrowserSurfaceState.HIDDEN_TOOLBAR_CACHED,
                 effectiveTitle = effectiveTitle,
-                mergedViewIds = mergedIds
+                mergedViewIds = mergedIds,
+                shortVideoUrlKind = cachedShortUrlKind
             )
         }
 
         cachedHost = null
         cachedAtElapsedMs = 0L
+        cachedShortUrlKind = ShortVideoUrlKind.NONE
         return BrowserObservationResult(
             resolvedHost = null,
             surfaceState = BrowserSurfaceState.UNVERIFIED_CONTENT,
