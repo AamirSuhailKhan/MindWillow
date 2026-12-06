@@ -115,8 +115,8 @@ async function currentExpiry(env, id, now = Date.now(), allowExternalPlayRefresh
     const recentlyChecked = row.checked_at > 0 && now - row.checked_at < PLAY_LOOKUP_MIN_INTERVAL_MS;
     const cacheValid =
       row.checked_at > 0 &&
-      now - row.checked_at < VERIFY_CACHE_MS &&
-      (row.expiry === 0 || row.expiry - now > NEAR_EXPIRY_MS);
+      ((row.expiry === 0 && now - row.checked_at < HOUR) ||
+        (row.expiry - now > NEAR_EXPIRY_MS && now - row.checked_at < VERIFY_CACHE_MS));
 
     let exp = row.expiry || 0;
     let status = row.status || 'UNKNOWN';
@@ -242,6 +242,11 @@ export default {
           return json({ error: 'Too many requests' }, 429);
         }
         await env.DB.prepare('DELETE FROM installs WHERE id=?').bind(id).run();
+        await env.DB.prepare(
+          'DELETE FROM rate_limits WHERE k IN (?,?,?,?)'
+        )
+          .bind(`state:${id}`, `claim:${id}`, `spend_status:${id}`, `refund:${id}`)
+          .run();
         return json({ ok: true });
       }
 
@@ -280,7 +285,12 @@ export default {
           return json({ error: 'Invalid duration or request ID' }, 400);
         }
         await env.DB.prepare('INSERT OR IGNORE INTO installs(id,created) VALUES(?,?)').bind(id, now).run();
-        const sub = await currentExpiry(env, id, now);
+        let sub = { expiry: 0, status: 'NONE' };
+        try {
+          sub = await currentExpiry(env, id, now);
+        } catch {
+          // Do not let transient Google Play lookup outages block spending rewarded credits.
+        }
         if (sub.expiry > now) {
           return json({ allowed: true, ...(await state(env, id, sub.expiry, sub.status)) });
         }
@@ -292,6 +302,9 @@ export default {
         const receipt = await env.DB.prepare('SELECT minutes FROM spends WHERE id=? AND install_id=?')
           .bind(requestId, id)
           .first();
+        if (receipt && receipt.minutes !== minutes) {
+          return json({ error: 'Request ID already used with different duration' }, 409);
+        }
         return json({
           allowed: receipt?.minutes === minutes,
           ...(await state(env, id, 0, sub.status))
@@ -376,19 +389,38 @@ export default {
             .bind(purchaseToken, id, exp, now, status)
             .run();
         } else if (restore === true) {
-          // Secure ownership transfer for reinstall/new-device recovery via Google Play account
-          const prevCount = existing?.rebind_count || 0;
-          const prevAt = existing?.last_rebind_at || 0;
-          const inWindow = now - prevAt < REBIND_WINDOW_MS;
-          const nextCount = inWindow ? prevCount + 1 : 1;
-          if (inWindow && prevCount >= MAX_REBINDS_PER_WINDOW) {
+          // Atomic ownership transfer for reinstall/new-device recovery enforcing REBIND_WINDOW_MS in SQL.
+          const upRes = await env.DB.prepare(
+            `INSERT INTO purchases(token,install_id,expiry,checked_at,status,rebind_count,last_rebind_at) VALUES(?,?,?,?,?,1,?)
+             ON CONFLICT(token) DO UPDATE SET
+               install_id = excluded.install_id,
+               expiry = excluded.expiry,
+               checked_at = excluded.checked_at,
+               status = excluded.status,
+               rebind_count = CASE WHEN ? - purchases.last_rebind_at >= ? THEN 1 ELSE purchases.rebind_count + 1 END,
+               last_rebind_at = ?
+             WHERE purchases.install_id = excluded.install_id
+                OR ? - purchases.last_rebind_at >= ?
+                OR purchases.rebind_count < ?`
+          )
+            .bind(
+              purchaseToken,
+              id,
+              exp,
+              now,
+              status,
+              now,
+              now,
+              REBIND_WINDOW_MS,
+              now,
+              now,
+              REBIND_WINDOW_MS,
+              MAX_REBINDS_PER_WINDOW
+            )
+            .run();
+          if ((upRes?.meta?.changes || 0) === 0) {
             return json({ error: 'Restore transfer limit reached; contact support' }, 429);
           }
-          await env.DB.prepare(
-            'INSERT INTO purchases(token,install_id,expiry,checked_at,status,rebind_count,last_rebind_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(token) DO UPDATE SET install_id=excluded.install_id, expiry=excluded.expiry, checked_at=excluded.checked_at, status=excluded.status, rebind_count=?, last_rebind_at=?'
-          )
-            .bind(purchaseToken, id, exp, now, status, nextCount, now, nextCount, now)
-            .run();
         } else {
           return json({ error: 'Purchase not linked to this installation; use Restore purchases' }, 403);
         }

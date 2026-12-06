@@ -28,7 +28,7 @@
     <h2>Option 1: In-App Deletion (Immediate &amp; Complete)</h2>
     <p>MindWillow does not require usernames, passwords, or email accounts. In the default <code>adfree</code> build, all study data lives solely on your device.</p>
     <ol>
-      <li>Open MindWillow and go to the <strong>Settings / More</strong> tab.</li>
+      <li>Open MindWillow and open the <strong>More / Settings</strong> screen via the gear icon.</li>
       <li>Scroll to <strong>Delete local and remote data</strong>.</li>
       <li>Confirm deletion (if Kids Mode, School/Bedtime, or Strict lock is active, finish the session or enter your Parent PIN first).</li>
       <li>All local SQLite tables (sessions, focus garden, modes, rules, planner tasks, usage logs) and Keystore keys erase immediately offline. If the optional monetized backend is reachable, associated install, claim, spend, and purchase-link records are deleted from Cloudflare D1 immediately (or queued safely locally until next internet connection).</li>
@@ -38,7 +38,7 @@
     <p>Uninstalling MindWillow deletes the on-device SQLite database (<code>stillfocus.db</code>) and Keystore preferences permanently (<code>android:allowBackup="false"</code> prevents Android Drive backup retention).</p>
 
     <h2>Option 3: Email Deletion Request (Optional Backend Records)</h2>
-    <p>If you lost access to a device that used the optional adult rewarded/subscription backend, contact <code>[SUPPORT_EMAIL]</code> with your SHA-256 install token or 64-character MindWillow Access Code (or Google Play Order ID for purchase unlinking).</p>
+    <p>If you lost access to a device that used the optional adult subscription backend, contact <code>[SUPPORT_EMAIL]</code> with your Google Play Order ID (do <strong>not</strong> email raw secret access codes) for purchase unlinking.</p>
 
     <p><strong>Note on Subscriptions:</strong> Deleting app or backend data does not automatically cancel recurring Google Play billing. Cancel active subscriptions in Google Play &gt; Payments &amp; subscriptions.</p>
   </main>
