@@ -169,9 +169,8 @@ class AppLogicTest {
         assertEquals("25:00", formatClockDuration(25 * 60L))
         assertEquals("3:00:00", formatClockDuration(180 * 60L))
         assertEquals("8:00:00", formatClockDuration(480 * 60L))
-        assertEquals(2, VaultHealthState.entries.size)
-        assertEquals(2, BackupImportMode.entries.size)
-        val err: PinVerifyResult = PinVerifyResult.VaultError
-        assertTrue(err is PinVerifyResult.VaultError)
+        assertEquals(30_000L, com.stillfocus.core.PinLockoutPolicy.durationForFailures(5))
+        assertEquals(120_000L, com.stillfocus.core.PinLockoutPolicy.durationForFailures(7))
+        assertEquals(600_000L, com.stillfocus.core.PinLockoutPolicy.durationForFailures(9))
     }
 }

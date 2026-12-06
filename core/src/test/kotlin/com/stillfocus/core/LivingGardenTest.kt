@@ -124,29 +124,50 @@ class LivingGardenTest {
         assertEquals(1.0f, LivingPlantGrowth.fraction(active = true, isBreak = false, stopwatch = false, displayMs = 0L, durationMs = dur), 0.001f)
         assertEquals(0f, LivingPlantGrowth.fraction(active = true, isBreak = true, stopwatch = false, displayMs = 0L, durationMs = dur))
         assertEquals(0.5f, LivingPlantGrowth.fraction(active = true, isBreak = false, stopwatch = true, displayMs = 30 * MINUTE_MS, durationMs = dur), 0.001f)
+        assertEquals(0, LivingPlantGrowth.stageIndex(-0.5f))
         assertEquals(0, LivingPlantGrowth.stageIndex(0f))
+        assertEquals(1, LivingPlantGrowth.stageIndex(0.10f))
+        assertEquals(2, LivingPlantGrowth.stageIndex(0.30f))
+        assertEquals(3, LivingPlantGrowth.stageIndex(0.50f))
+        assertEquals(4, LivingPlantGrowth.stageIndex(0.75f))
         assertEquals(5, LivingPlantGrowth.stageIndex(1f))
+        assertEquals(5, LivingPlantGrowth.stageIndex(1.5f))
+
+        // Countdown, Stopwatch (60m milestone), Break exclusion, and unfinished guards
+        assertTrue(LivingPlantGrowth.isEligibleCompletedSession("focus", 25 * MINUTE_MS, 25 * MINUTE_MS, 9999L))
+        assertFalse(LivingPlantGrowth.isEligibleCompletedSession("focus", 10 * MINUTE_MS, 25 * MINUTE_MS, 9999L))
+        assertFalse(LivingPlantGrowth.isEligibleCompletedSession("break", 5 * MINUTE_MS, 5 * MINUTE_MS, 9999L))
+        assertFalse(LivingPlantGrowth.isEligibleCompletedSession("focus", 25 * MINUTE_MS, 25 * MINUTE_MS, null))
+        assertTrue(LivingPlantGrowth.isEligibleCompletedSession("focus", 60 * MINUTE_MS, 720 * MINUTE_MS, 9999L))
+        assertFalse(LivingPlantGrowth.isEligibleCompletedSession("focus", 45 * MINUTE_MS, 720 * MINUTE_MS, 9999L))
 
         val tagged = LivingPlantGrowth.attachPlantTag("Revise Optics", PlantSpecies.CHERRY_BLOSSOM)
         assertEquals(PlantSpecies.CHERRY_BLOSSOM, LivingPlantGrowth.speciesForSession(1L, "Physics", tagged))
         assertEquals("Revise Optics", LivingPlantGrowth.stripPlantTag(tagged))
 
         BlockingDiagnosticLog.clear()
-        BlockingDiagnosticLog.record(
-            BlockingDiagnosticRecord(
-                timestampElapsedMs = 1234L,
-                foregroundPkg = "com.JindoBlu.FourPlayers",
-                ruleId = "timed_app_block",
-                ruleSource = "TimedAppBlock",
-                ruleExpiresAtWallMs = 999999L,
-                policyGeneration = 1L,
-                serviceBound = true,
-                bypassActive = false,
-                decisionAction = BlockAction.BLOCK_FULL,
-                overlayState = "ShowNew",
-                reasonCode = "timed_app_block"
-            )
+        fun rec(i: Int, overlay: String = "ShowNew") = BlockingDiagnosticRecord(
+            timestampElapsedMs = 1234L + i,
+            foregroundPkg = "com.JindoBlu.FourPlayers",
+            ruleId = "timed_app_block",
+            ruleSource = "TimedAppBlock",
+            ruleExpiresAtWallMs = 999999L,
+            policyGeneration = i.toLong(),
+            serviceBound = true,
+            bypassActive = false,
+            decisionAction = BlockAction.BLOCK_FULL,
+            overlayState = overlay,
+            reasonCode = "timed_app_block"
         )
+        BlockingDiagnosticLog.record(rec(1))
+        // Identical consecutive state must be deduplicated
+        BlockingDiagnosticLog.record(rec(1))
         assertEquals(1, BlockingDiagnosticLog.snapshot().size)
+        // Recording >50 distinct generations retains latest 50 FIFO
+        for (i in 2..60) BlockingDiagnosticLog.record(rec(i))
+        val snapLog = BlockingDiagnosticLog.snapshot()
+        assertEquals(50, snapLog.size)
+        assertEquals(11L, snapLog.first().policyGeneration)
+        assertEquals(60L, snapLog.last().policyGeneration)
     }
 }

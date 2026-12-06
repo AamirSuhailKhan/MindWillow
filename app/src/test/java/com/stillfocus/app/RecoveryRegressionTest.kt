@@ -53,8 +53,9 @@ class RecoveryRegressionTest {
     @Test
     fun storeSchemaV9OrdersModesNonDestructivelyAndFreesMonitorLock() {
         val storeKt = resolveAppFile("src/main/java/com/stillfocus/app/Store.kt").readText(Charsets.UTF_8)
-        assertTrue(storeKt.contains("\"stillfocus.db\", null, 9"))
+        assertTrue(storeKt.contains("\"stillfocus.db\", null, 10"))
         assertTrue(storeKt.contains("createV9Tables"))
+        assertTrue(storeKt.contains("createV10Indexes"))
         assertTrue(storeKt.contains("display_order"))
         assertTrue(storeKt.contains("session_label"))
         assertTrue(storeKt.contains("upsertModePreservingOrderLocked"))

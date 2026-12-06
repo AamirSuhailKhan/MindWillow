@@ -74,8 +74,10 @@
 | Account / Login PII (Email/Name/Phone) | **No** | **No** |
 | Accessibility content / browsing URLs | **Never collected or shared** (strictly ephemeral on-device memory) | **Never collected or shared** (strictly ephemeral on-device memory) |
 | App usage stats & study schedules | **Local on-device only** (`stillfocus.db`, `allowBackup="false"`) | **Local on-device only** |
-| App info / purchase token / install ID | **Not transmitted** (`BuildConfig.API_URL` empty; zero ad SDKs) | **Collected & encrypted in transit (HTTPS)** for Play purchase check, SSV rewards, & Google UMP/AdMob only (`Delete local and remote data` supported) |
+| App info / purchase token / install ID | **Not transmitted** (`BuildConfig.API_URL` empty; `BillingClient` never initialized; zero ad SDKs) | **Collected & encrypted in transit (HTTPS)** for Play purchase check, SSV rewards, & Google UMP/AdMob only (`Delete local and remote data` supported) |
 | Advertising / Device IDs (`AD_ID`) | **None (`0` manifest/DEX occurrences)** | **Collected by Google Mobile Ads SDK strictly after `ADULT_18_PLUS` + UMP consent** |
+
+> **Binary SDK Note (`adfree` vs `monetized`):** `adfree` physically excludes Google Mobile Ads, UMP, `AD_ID`, and `WorkManager` from its APK/AAB (`0` DEX/manifest occurrences). `com.android.billingclient:billing-ktx` is declared in shared dependencies and remains permanently disabled (`monetizationEnabled = false`) in `adfree` — it never starts `BillingClient` or performs network I/O.
 
 ### B. Target Audience & Content Policy Strategy (Critical!)
 - **If submitting `monetizedRelease`:** Select Target Audience **18 and over (`Adult`)** cleanly inside Play Console so AdMob / `AD_ID` / Play Billing policies match DPDP India & Play Families rules cleanly, while documenting in-app Kids Mode as a voluntary adult-operated family boundary with strict child ad-SDK isolation.

@@ -340,4 +340,41 @@ class CompletionFeatureTest {
             )
         )
     }
+
+    @Test
+    fun backupDepthDoSKidsZeroSessionIdAndSmallGoalTimetableBehaveSafely() {
+        // Kids Mode natural finish without open session passes id=0 and must never poison future sessions
+        val kidsOut = PomodoroCompletionPolicy.evaluate(
+            sessionId = 0L,
+            wasFocusWorkSession = false,
+            pomodoroEnabled = true,
+            lastHandledSessionId = 4L
+        )
+        assertEquals(4L, kidsOut.nextHandledSessionId)
+        assertFalse(kidsOut.shouldNotify)
+        val nextFocus = PomodoroCompletionPolicy.evaluate(
+            sessionId = 5L,
+            wasFocusWorkSession = true,
+            pomodoroEnabled = false,
+            lastHandledSessionId = kidsOut.nextHandledSessionId
+        )
+        assertTrue(nextFocus.shouldNotify)
+        assertEquals(5L, nextFocus.nextHandledSessionId)
+
+        // Deeply nested backup JSON exceeds MAX_JSON_DEPTH cleanly without StackOverflowError
+        val deep = "{\"schema\":6,\"a\":" + "[".repeat(45) + "1" + "]".repeat(45) + "}"
+        assertEquals(null, LocalBackupCodec.parse(deep))
+        assertFalse(LocalBackupCodec.containsForbiddenSecrets(deep))
+
+        // 15m goal with 4 subjects allocates >=5m blocks summing exactly to 15m
+        val today = java.time.LocalDate.of(2026, 12, 6)
+        val blocks = generateStudyTimetable(
+            subjects = listOf("A", "B", "C", "D").map { TimetableInputSubject(it, 1, 1, null, 30) },
+            dailyGoalMinutes = 15,
+            today = today
+        )
+        assertEquals(3, blocks.size)
+        assertEquals(15, blocks.sumOf { it.allocatedMinutes })
+        assertTrue(blocks.all { it.allocatedMinutes >= 5 })
+    }
 }

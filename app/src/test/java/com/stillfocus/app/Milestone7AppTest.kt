@@ -20,7 +20,7 @@ class Milestone7AppTest {
     }
 
     private fun extractFormatPlaceholders(text: String): List<String> =
-        Regex("%\\d+\\$[sdf]|%%").findAll(text).map { it.value }.toList().sorted()
+        Regex("%(?:\\d+\\$)?[dsf]|%%").findAll(text).map { it.value }.toList().sorted()
 
     @Test
     fun appIconCacheScalesOversizedIconsWithoutUpscalingSmallIcons() {
@@ -90,11 +90,22 @@ class Milestone7AppTest {
             assertTrue("HI plural missing 'one' for $key", "one" in hiForms)
             assertTrue("HI plural missing 'other' for $key", "other" in hiForms)
             assertEquals(
+                "Plural placeholder mismatch for $key (one)",
+                extractFormatPlaceholders(enForms["one"].orEmpty()),
+                extractFormatPlaceholders(hiForms["one"].orEmpty())
+            )
+            assertEquals(
                 "Plural placeholder mismatch for $key (other)",
                 extractFormatPlaceholders(enForms["other"].orEmpty()),
                 extractFormatPlaceholders(hiForms["other"].orEmpty())
             )
+            assertTrue(
+                "HI quantity='one' (used for 0 in Hindi CLDR) must format count dynamically for $key",
+                hiForms["one"].orEmpty().contains("%")
+            )
         }
+        val reviewHiOne = hiPlurals["modes_builder_review_fmt"]?.get("one").orEmpty()
+        assertEquals("Custom · Study · 30 मि · 0 ऐप", reviewHiOne.format(java.util.Locale.forLanguageTag("hi"), "Custom", "Study", 30, 0))
     }
 
     @Test

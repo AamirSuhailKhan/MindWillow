@@ -60,6 +60,7 @@ class StageEVerificationTest {
         listOf(
             ".MainActivity",
             ".FocusAccessibility",
+            ".FocusNotificationService",
             ".AmbientAudioService",
             ".FocusQuickTileService",
             ".FocusWidgetProvider",
@@ -182,8 +183,9 @@ class StageEVerificationTest {
                 )
             )
         )
-        assertTrue(update.isNotEmpty())
-        assertEquals(DayOfWeek.MONDAY.value, 1)
+        assertEquals(1, update.size)
+        assertEquals(studyMode.id, update.first().modeId)
+        assertEquals(studyMode.apps, update.first().addedApps)
 
         // V2.4 Study Library, deterministic recommendations, and keyless YouTube API boundary
         assertTrue(StudyCatalog.curatedChannels.isNotEmpty())

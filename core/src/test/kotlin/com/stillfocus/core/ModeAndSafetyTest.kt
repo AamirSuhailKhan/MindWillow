@@ -582,4 +582,120 @@ class ModeAndSafetyTest {
         assertEquals(BrowserSurfaceState.UNVERIFIED_CONTENT, backWithoutHost.surfaceState)
         assertNull(backWithoutHost.resolvedHost)
     }
+
+    @Test
+    fun all24BuiltinModesEnforceIndividualPoliciesCorrectly() {
+        val all = ModeCatalog.defaultModes()
+        val active = all.filter { !it.futureScoped }
+        assertEquals(24, active.size)
+        val groupStudy = all.first { it.id == "group_study" }
+        assertTrue(groupStudy.futureScoped)
+        assertFalse(groupStudy.enabled)
+
+        val nowWall = 100_000L
+        val nowElapsed = 100_000L
+        val installed = ModeCatalog.DEFAULT_READING_STUDY_PACKAGES + setOf(
+            YOUTUBE_KIDS_PKG,
+            "com.instagram.android",
+            "com.google.android.youtube",
+            "com.JindoBlu.FourPlayers",
+            "com.microsoft.teams",
+            "com.whatsapp",
+            "com.android.chrome"
+        )
+        fun evalFor(mode: ModeConfig, pkg: String, viewIds: Set<String> = emptySet(), host: String? = null, usageMs: Map<String, Long> = emptyMap(), launches: Map<String, Int> = emptyMap()): PolicyDecision =
+            ModePolicyEngine.evaluate(
+                PolicyContext(
+                    pkg = pkg,
+                    ownPkg = "com.stillfocus.app",
+                    protectedPackages = setOf("android", "com.android.settings", "com.android.dialer"),
+                    nowWallMs = nowWall,
+                    nowElapsedMs = nowElapsed,
+                    nowLocal = LocalDateTime.of(2026, 12, 6, 10, 0),
+                    currentBoot = 1,
+                    activeMode = mode,
+                    activeClock = ActiveModeClock(nowWall, nowElapsed, mode.durationMin * MINUTE_MS, 1),
+                    installedUserPackages = installed,
+                    detectedViewIds = viewIds,
+                    detectedBrowserHost = host,
+                    todayUsageMsByPkg = usageMs,
+                    todayLaunchesByPkg = launches,
+                    approvedYouTubeItems = listOf(YouTubeStudyItem(1L, YouTubeRuleKind.CHANNEL, "@khanacademy", "Khan"))
+                )
+            )
+
+        active.forEach { mode ->
+            val desc = ActiveSessionDescriptor(
+                sessionId = 1L,
+                modeId = mode.id,
+                strict = mode.strictMode,
+                kidsLocked = mode.requiresKidsPinToExit,
+                allowPauseResume = mode.allowPauseResume
+            )
+            val pauseCheck = SessionTransitionPolicy.evaluate(TransitionRequest(TransitionAction.PAUSE_RESUME, activeSession = desc))
+            assertEquals(mode.allowPauseResume, pauseCheck == TransitionResult.Allowed, "pause contract for ${mode.id}")
+            when (mode.id) {
+                "kids" -> {
+                    assertEquals(BlockAction.BLOCK_FULL, evalFor(mode, "com.instagram.android").action)
+                    assertEquals(BlockAction.ALLOW, evalFor(mode, YOUTUBE_KIDS_PKG).action)
+                }
+                "youtube_study" -> {
+                    assertEquals(BlockAction.BLOCK_YOUTUBE_NON_STUDY, evalFor(mode, YOUTUBE_PKG, viewIds = setOf("com.google.android.youtube:id/pivot_bar")).action)
+                }
+                "reels_free" -> {
+                    assertEquals(BlockAction.ALLOW, evalFor(mode, "com.instagram.android").action)
+                    assertEquals(BlockAction.BLOCK_REELS, evalFor(mode, "com.instagram.android", viewIds = setOf("com.instagram.android:id/clips_video_container")).action)
+                }
+                "shorts_free" -> {
+                    assertEquals(BlockAction.ALLOW, evalFor(mode, YOUTUBE_PKG).action)
+                    assertEquals(BlockAction.BLOCK_SHORTS, evalFor(mode, YOUTUBE_PKG, viewIds = setOf("com.google.android.youtube:id/reel_watch_fragment_root")).action)
+                }
+                "browser_study" -> {
+                    assertEquals(BlockAction.ALLOW, evalFor(mode, "com.android.chrome", host = "khanacademy.org").action)
+                    assertEquals(BlockAction.BLOCK_BROWSER_DOMAIN, evalFor(mode, "com.android.chrome", host = "reddit.com").action)
+                }
+                "safe_browsing" -> {
+                    assertEquals(BlockAction.BLOCK_BROWSER_UNSAFE, evalFor(mode, "com.android.chrome", host = "pornhub.com").action)
+                    assertEquals(BlockAction.ALLOW, evalFor(mode, "com.android.chrome", host = "wikipedia.org").action)
+                }
+                "reading" -> {
+                    assertEquals(BlockAction.ALLOW, evalFor(mode, "com.amazon.kindle").action)
+                    assertEquals(BlockAction.BLOCK_FULL, evalFor(mode, "com.instagram.android").action)
+                }
+                "mindful" -> {
+                    assertEquals(BlockAction.MINDFUL_PAUSE, evalFor(mode, "com.instagram.android").action)
+                    assertEquals(BlockAction.ALLOW, evalFor(mode, "com.whatsapp").action)
+                }
+                "screen_reduction" -> {
+                    assertEquals(BlockAction.ALLOW, evalFor(mode, "com.instagram.android", usageMs = mapOf("com.instagram.android" to 5 * MINUTE_MS)).action)
+                    assertEquals(BlockAction.BLOCK_FULL, evalFor(mode, "com.instagram.android", usageMs = mapOf("com.instagram.android" to 31 * MINUTE_MS)).action)
+                }
+                "social_detox" -> {
+                    assertEquals(BlockAction.BLOCK_FULL, evalFor(mode, "com.instagram.android").action)
+                }
+                "weekend" -> {
+                    assertEquals(BlockAction.BLOCK_FULL, evalFor(mode, "com.microsoft.teams").action)
+                }
+                "gaming_detox" -> {
+                    assertEquals(BlockAction.BLOCK_FULL, evalFor(mode, "com.JindoBlu.FourPlayers").action)
+                }
+                "custom" -> {
+                    val customWithApp = mode.copy(apps = setOf("com.instagram.android"))
+                    assertEquals(BlockAction.BLOCK_FULL, evalFor(customWithApp, "com.instagram.android").action)
+                    assertEquals(BlockAction.ALLOW, evalFor(customWithApp, "com.whatsapp").action)
+                }
+                else -> {
+                    // study, deep_focus, pomodoro, exam, sleep, work, morning_routine, family_time, digital_minimalist, meeting, meditation
+                    val targetBlocked = mode.apps.firstOrNull { it != "com.whatsapp" } ?: mode.apps.first()
+                    assertEquals(BlockAction.BLOCK_FULL, evalFor(mode, targetBlocked).action, "Expected ${mode.id} to block $targetBlocked")
+                    if (mode.id == "digital_minimalist") {
+                        assertEquals(BlockAction.MINDFUL_PAUSE, evalFor(mode, "org.telegram.messenger").action)
+                    }
+                    if (mode.strictMode) {
+                        assertTrue(evalFor(mode, targetBlocked).enforceWithoutEmergency)
+                    }
+                }
+            }
+        }
+    }
 }

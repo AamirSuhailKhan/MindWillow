@@ -519,3 +519,56 @@ test('request JSON validation returns 413/400 and /ssv enforces IP rate limit', 
 
   db.close();
 });
+
+test('/spend survives Play outage, rejects duration mismatch (409), and /delete purges rate_limits', async () => {
+  const db = makeDb();
+  const token = '9'.repeat(64);
+  const id = hash(token);
+  const now = Date.now();
+  const env = {
+    DB: d1(db),
+    PRODUCT_ID: 'stillfocus_monthly',
+    MOCK_GET_PURCHASE: async () => {
+      throw new Error('Play lookup unavailable');
+    }
+  };
+  db.prepare('INSERT INTO installs(id,created) VALUES(?,?)').run(id, now - 10_000);
+  db.prepare('INSERT INTO claims(id,install_id,created) VALUES(?,?,?)').run('a'.repeat(48), id, now);
+  db.prepare('INSERT INTO rewards(tx,claim_id,created) VALUES(?,?,?)').run('tx_outage_1', 'a'.repeat(48), now);
+  db.prepare('INSERT INTO purchases(token,install_id,expiry,checked_at,status) VALUES(?,?,?,?,?)').run(
+    'expired_sub_tok',
+    id,
+    now + 300_000,
+    now - 3_600_000,
+    'SUBSCRIPTION_STATE_ACTIVE'
+  );
+
+  const post = (path, payload) =>
+    worker.fetch(
+      new Request('https://example.test' + path, {
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json', 'cf-connecting-ip': '4.4.4.4' },
+        body: JSON.stringify(payload)
+      }),
+      env
+    );
+
+  const rid = randomUUID();
+  const spendOk = await post('/spend', { minutes: 30, requestId: rid });
+  assert.equal(spendOk.status, 200);
+  const spendBody = await spendOk.json();
+  assert.equal(spendBody.allowed, true);
+  assert.equal(spendBody.credits, 30);
+
+  const mismatch = await post('/spend', { minutes: 45, requestId: rid });
+  assert.equal(mismatch.status, 409);
+
+  await post('/spend/status', { requestId: rid });
+  assert.ok(db.prepare('SELECT count(*) n FROM rate_limits WHERE k=?').get(`spend_status:${id}`).n === 1);
+
+  const delRes = await post('/delete', {});
+  assert.equal(delRes.status, 200);
+  assert.equal(db.prepare('SELECT count(*) n FROM rate_limits WHERE k=?').get(`spend_status:${id}`).n, 0);
+
+  db.close();
+});
