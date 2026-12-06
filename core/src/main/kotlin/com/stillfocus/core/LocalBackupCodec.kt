@@ -8,6 +8,7 @@ package com.stillfocus.core
  */
 object LocalBackupCodec {
     const val MAX_BACKUP_CHARS = 2_000_000
+    const val MAX_JSON_DEPTH = 32
     const val CURRENT_SCHEMA = 6
 
     private val FORBIDDEN_SECRET_KEYS = setOf(
@@ -437,12 +438,15 @@ object LocalBackupCodec {
 
     fun containsForbiddenSecrets(jsonStr: String): Boolean {
         val obj = runCatching { JsonParser(jsonStr).parseObjectOrNull() }.getOrNull() ?: return false
-        fun scan(v: Any?): Boolean = when (v) {
-            is Map<*, *> -> v.any { (k, inner) ->
-                (k is String && k in FORBIDDEN_SECRET_KEYS) || scan(inner)
+        fun scan(v: Any?, depth: Int = 0): Boolean {
+            if (depth > MAX_JSON_DEPTH) return false
+            return when (v) {
+                is Map<*, *> -> v.any { (k, inner) ->
+                    (k is String && k in FORBIDDEN_SECRET_KEYS) || scan(inner, depth + 1)
+                }
+                is List<*> -> v.any { scan(it, depth + 1) }
+                else -> false
             }
-            is List<*> -> v.any { scan(it) }
-            else -> false
         }
         return scan(obj)
     }
@@ -655,17 +659,18 @@ object LocalBackupCodec {
         fun parseObjectOrNull(): Map<String, Any?>? {
             skipWs()
             if (pos >= src.length || src[pos] != '{') return null
-            val obj = parseObject()
+            val obj = parseObject(0)
             skipWs()
             return if (pos == src.length) obj else null
         }
 
-        private fun parseValue(): Any? {
+        private fun parseValue(depth: Int): Any? {
+            if (depth > MAX_JSON_DEPTH) throw IllegalArgumentException("JSON nesting exceeds maximum depth")
             skipWs()
             if (pos >= src.length) throw IllegalArgumentException("Unexpected EOF")
             return when (val c = src[pos]) {
-                '{' -> parseObject()
-                '[' -> parseArray()
+                '{' -> parseObject(depth + 1)
+                '[' -> parseArray(depth + 1)
                 '"' -> parseString()
                 't' -> parseLiteral("true", true)
                 'f' -> parseLiteral("false", false)
@@ -675,7 +680,8 @@ object LocalBackupCodec {
             }
         }
 
-        private fun parseObject(): Map<String, Any?> {
+        private fun parseObject(depth: Int): Map<String, Any?> {
+            if (depth > MAX_JSON_DEPTH) throw IllegalArgumentException("JSON nesting exceeds maximum depth")
             pos++ // '{'
             skipWs()
             val out = LinkedHashMap<String, Any?>()
@@ -690,7 +696,7 @@ object LocalBackupCodec {
                 skipWs()
                 if (pos >= src.length || src[pos] != ':') throw IllegalArgumentException("Expected :")
                 pos++
-                out[key] = parseValue()
+                out[key] = parseValue(depth)
                 skipWs()
                 if (pos >= src.length) throw IllegalArgumentException("Unterminated object")
                 when (src[pos]) {
@@ -701,7 +707,8 @@ object LocalBackupCodec {
             }
         }
 
-        private fun parseArray(): List<Any?> {
+        private fun parseArray(depth: Int): List<Any?> {
+            if (depth > MAX_JSON_DEPTH) throw IllegalArgumentException("JSON nesting exceeds maximum depth")
             pos++ // '['
             skipWs()
             val out = ArrayList<Any?>()
@@ -710,7 +717,7 @@ object LocalBackupCodec {
                 return out
             }
             while (true) {
-                out.add(parseValue())
+                out.add(parseValue(depth))
                 skipWs()
                 if (pos >= src.length) throw IllegalArgumentException("Unterminated array")
                 when (src[pos]) {

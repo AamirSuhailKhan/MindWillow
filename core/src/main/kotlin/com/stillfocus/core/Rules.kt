@@ -147,7 +147,9 @@ fun extractBrowserHost(rawText: String): String? {
 private val YOUTUBE_SHORT_IDS = setOf(
     "reel_watch_player",
     "reel_player_page_container",
+    "reel_watch_fragment_root",
     "shorts_player",
+    "shorts_player_view_pager",
     "reel_recycler",
     "shorts_video_container"
 )

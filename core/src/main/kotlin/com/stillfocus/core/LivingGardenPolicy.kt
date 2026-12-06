@@ -69,6 +69,22 @@ enum class PlantSpecies(
  */
 object LivingPlantGrowth {
     const val STOPWATCH_MILESTONE_MS: Long = 60L * MINUTE_MS
+    const val STOPWATCH_TARGET_SENTINEL_MS: Long = 720L * MINUTE_MS
+
+    /**
+     * Authoritative completion eligibility shared across Living Garden plant rewards,
+     * Insights completion stats, and strict achievement evaluations.
+     */
+    fun isEligibleCompletedSession(
+        kind: String,
+        actualMs: Long,
+        targetDurationMs: Long,
+        finishedAt: Long?
+    ): Boolean {
+        if (kind != "focus" || finishedAt == null || targetDurationMs <= 0L) return false
+        val requiredMs = if (targetDurationMs >= STOPWATCH_TARGET_SENTINEL_MS) STOPWATCH_MILESTONE_MS else targetDurationMs
+        return actualMs >= requiredMs
+    }
 
     fun fraction(
         active: Boolean,

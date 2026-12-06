@@ -1156,15 +1156,26 @@ fun generateStudyTimetable(
     }.sortedWith(compareByDescending<Triple<TimetableInputSubject, Int, Int>> { it.second }.thenBy { it.first.name })
 
     val selected = scored.take(6)
-    val weightSum = selected.sumOf { it.second }.coerceAtLeast(1)
+    val minBlock = if (cleanGoal >= selected.size * 10) 10 else 5
+    val maxFittingSubjects = (cleanGoal / minBlock).coerceAtLeast(1)
+    val cappedSelected = selected.take(maxFittingSubjects)
+    val weightSum = cappedSelected.sumOf { it.second }.coerceAtLeast(1)
     var remaining = cleanGoal
-    return selected.mapIndexed { index, (subj, weight, examBoost) ->
-        val rawMin = if (index == selected.lastIndex) {
+    return cappedSelected.mapIndexed { index, (subj, weight, examBoost) ->
+        val rawMin = if (index == cappedSelected.lastIndex) {
             remaining
         } else {
-            ((cleanGoal * weight.toDouble()) / weightSum).toInt().coerceAtLeast(10).coerceAtMost(remaining)
+            val slotsLeftAfter = cappedSelected.size - 1 - index
+            val maxAlloc = (remaining - slotsLeftAfter * minBlock).coerceAtLeast(minBlock)
+            ((cleanGoal * weight.toDouble()) / weightSum).toInt().coerceIn(minBlock, maxAlloc)
         }
-        val rounded = if (index == selected.lastIndex) remaining else ((rawMin / 5) * 5).coerceAtLeast(10).coerceAtMost(remaining)
+        val rounded = if (index == cappedSelected.lastIndex) {
+            remaining
+        } else {
+            val slotsLeftAfter = cappedSelected.size - 1 - index
+            val maxAlloc = (remaining - slotsLeftAfter * minBlock).coerceAtLeast(minBlock)
+            ((rawMin / 5) * 5).coerceIn(minBlock, maxAlloc)
+        }
         remaining = (remaining - rounded).coerceAtLeast(0)
         val (reasonType, reasonCount, reason) = when {
             examBoost >= 6 -> Triple(TimetableReasonType.URGENT_EXAM, 0, "Urgent exam prep")
