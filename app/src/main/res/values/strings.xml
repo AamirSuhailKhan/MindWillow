@@ -970,7 +970,7 @@
     <string name="block_cat_video">Video</string>
     <string name="block_cat_study">Study</string>
     <string name="more_build_info_title">Developer Build Info (Debug)</string>
-    <string name="more_build_info_desc_fmt">Package: %1$s · v%2$s (%3$d) · Schema v9\nCommit: %4$s · Built: %5$s</string>
+    <string name="more_build_info_desc_fmt">Package: %1$s · v%2$s (%3$d) · Schema v10\nCommit: %4$s · Built: %5$s</string>
     <string name="more_build_diag_events_fmt">Buffered blocking transitions in RAM: %1$d</string>
     <string name="garden_living_title">My Living Garden</string>
     <string name="garden_living_empty">Complete a focus session to sprout your first living plant in the garden.</string>
@@ -1063,7 +1063,7 @@
     <string name="modes_builder_step4_title">Appearance &amp; commitment</string>
     <string name="modes_builder_purpose_label">Mode category</string>
     <plurals name="modes_builder_review_fmt">
-        <item quantity="one">%1$s · %2$s · %3$d min · 1 app</item>
+        <item quantity="one">%1$s · %2$s · %3$d min · %4$d app</item>
         <item quantity="other">%1$s · %2$s · %3$d min · %4$d apps</item>
     </plurals>
     <string name="modes_builder_next">Next</string>

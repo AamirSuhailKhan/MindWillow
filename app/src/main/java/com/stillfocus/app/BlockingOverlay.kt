@@ -422,15 +422,14 @@ object BlockingOverlay {
 
         val appReasonView = createLabel(
             context, ::px,
-            if (isMicro) context.getString(R.string.overlay_compact_blocked) else reasonText,
+            if (isMicro) "" else reasonText,
             if (isMicro) 11f else if (isCompact) 13f else 15f,
             brandInk,
             topMarginDp = if (isMicro) 2 else if (isCompact) 4 else 8,
             bold = !isMicro
         ).apply {
             if (isMicro) {
-                maxLines = 2
-                ellipsize = android.text.TextUtils.TruncateAt.END
+                visibility = View.GONE
             }
         }
         card.addView(appReasonView)
@@ -597,12 +596,15 @@ object BlockingOverlay {
         }
         if (isMicro) {
             handles.headlineView?.text = appName.ifBlank { context.getString(R.string.overlay_compact_blocked) }
-            handles.appReasonView?.text = context.getString(R.string.overlay_compact_blocked)
+            handles.appReasonView?.visibility = View.GONE
         } else {
-            if (appName.isNotBlank()) {
-                handles.headlineView?.text = context.getString(R.string.overlay_app_restricted_fmt, appName)
+            handles.headlineView?.text = if (appName.isNotBlank()) {
+                context.getString(R.string.overlay_app_restricted_fmt, appName)
+            } else {
+                context.getString(R.string.overlay_headline)
             }
             handles.appReasonView?.text = reasonText
+            handles.appReasonView?.visibility = View.VISIBLE
         }
         handles.guidanceView?.apply {
             text = style.guidanceText
@@ -683,11 +685,11 @@ object BlockingOverlay {
             cornerDp = if (isCompact) 20 else 28
         )
 
-        val (halo, haloAnimator) = if (!isMicro) {
+        val (halo, haloAnimator) = if (isCompact) {
             createBreathingHalo(
                 context = context,
                 px = ::px,
-                sizeDp = if (isCompact) 44 else 68,
+                sizeDp = 44,
                 durationMs = 2600L,
                 reduceMotion = reduceMotion,
                 fillHex = haloFill,
@@ -705,7 +707,7 @@ object BlockingOverlay {
                 }
             )
         }
-        halo?.let { if (isCompact) card.addView(it) else haloAnimator?.cancel() }
+        halo?.let { card.addView(it) }
 
         card.addView(createLabel(context, ::px, context.getString(R.string.overlay_brand), 11f, skyInk, bold = true))
         card.addView(createLabel(context, ::px, context.getString(R.string.kids_yt_redirect_title), if (isCompact) 17f else 24f, skyInk, topMarginDp = if (isCompact) 4 else 8, bold = true))
@@ -1065,6 +1067,7 @@ object BlockingOverlay {
         val icon = android.widget.ImageView(context).apply {
             setImageResource(R.drawable.ic_tile_focus)
             setColorFilter(iconTintHex.toColorInt())
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             layoutParams = android.widget.FrameLayout.LayoutParams(px(28), px(28)).apply {
                 gravity = Gravity.CENTER
             }

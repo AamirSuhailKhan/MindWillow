@@ -373,7 +373,7 @@ fun StatsScreen(
                                 else -> date.dayOfWeek.getDisplayName(
                                     if (compactLabels) TextStyle.NARROW else TextStyle.SHORT,
                                     Locale.getDefault()
-                                ).let { if (compactLabels) it else it.take(3) }
+                                ).let { raw -> if (!compactLabels && raw.all { it.code < 128 }) raw.take(3) else raw }
                             }
                             val highlighted = selectedBarIndex == idx
                             Column(
@@ -610,7 +610,9 @@ fun StatsScreen(
         if (snap.parentConfig.ageContext == UserAgeContext.ADULT_18_PLUS && !snap.parentConfig.kidsModeActive) {
             item {
                 val topOpened = todayUsage.maxByOrNull { it.launches }
-                val totalCompleted = rangeSessions.count { it.actual >= it.duration }
+                val totalCompleted = rangeSessions.count {
+                    com.stillfocus.core.LivingPlantGrowth.isEligibleCompletedSession(it.kind, it.actual, it.duration, it.finished)
+                }
                 val completionRate = if (rangeSessions.isEmpty()) 0 else (totalCompleted * 100) / rangeSessions.size
                 BotanicalCard(containerColor = extras.lavenderTint.copy(alpha = 0.55f)) {
                     Text(stringResource(R.string.insights_completion_title), style = MaterialTheme.typography.titleMedium)

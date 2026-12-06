@@ -4,6 +4,7 @@
 -keep class com.stillfocus.app.StillFocusApp { *; }
 -keep class com.stillfocus.app.MainActivity { *; }
 -keep class com.stillfocus.app.FocusAccessibility { *; }
+-keep class com.stillfocus.app.FocusNotificationService { *; }
 -keep class com.stillfocus.app.FocusWidgetProvider { *; }
 -keep class com.stillfocus.app.FocusQuickTileService { *; }
 -keep class com.stillfocus.app.FocusAlarmReceiver { *; }

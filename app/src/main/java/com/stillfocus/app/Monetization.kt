@@ -134,7 +134,9 @@ class Monetization(private val activity: MainActivity, private val store: Store)
                 if (result.responseCode == BillingClient.BillingResponseCode.OK) {
                     verifyPurchases(purchases.orEmpty(), isExplicitRestore = false)
                 } else if (result.responseCode != BillingClient.BillingResponseCode.USER_CANCELED) {
-                    message = result.debugMessage.ifBlank { lstr(R.string.billing_purchase_not_completed) }
+                    activity.runOnUiThread {
+                        message = result.debugMessage.ifBlank { lstr(R.string.billing_purchase_not_completed) }
+                    }
                 }
             }
             .build()
@@ -198,7 +200,9 @@ class Monetization(private val activity: MainActivity, private val store: Store)
         }
         activeClient.startConnection(object : BillingClientStateListener {
             override fun onBillingServiceDisconnected() {
-                message = lstr(R.string.billing_disconnected)
+                activity.runOnUiThread {
+                    message = lstr(R.string.billing_disconnected)
+                }
             }
 
             override fun onBillingSetupFinished(result: BillingResult) {
@@ -206,7 +210,9 @@ class Monetization(private val activity: MainActivity, private val store: Store)
                     loadProducts()
                     if (silentRestore && !childSafeIsolated) restore(explicit = false)
                 } else {
-                    price = lstr(R.string.billing_unavailable)
+                    activity.runOnUiThread {
+                        price = lstr(R.string.billing_unavailable)
+                    }
                 }
             }
         })
@@ -295,8 +301,10 @@ class Monetization(private val activity: MainActivity, private val store: Store)
             QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.SUBS).build()
         ) { result, purchases ->
             if (result.responseCode == BillingClient.BillingResponseCode.OK) {
-                verifyPurchases(purchases, isExplicitRestore = explicit)
-                refresh()
+                activity.lifecycleScope.launch {
+                    verifyPurchasesNow(purchases, isExplicitRestore = explicit)
+                    refresh()
+                }
             } else if (explicit) {
                 activity.runOnUiThread { message = result.debugMessage }
             }
@@ -306,6 +314,11 @@ class Monetization(private val activity: MainActivity, private val store: Store)
     private fun verifyPurchases(purchases: List<Purchase>, isExplicitRestore: Boolean) {
         if (BuildConfig.API_URL.isBlank()) return
         activity.lifecycleScope.launch {
+            verifyPurchasesNow(purchases, isExplicitRestore)
+        }
+    }
+
+    private suspend fun verifyPurchasesNow(purchases: List<Purchase>, isExplicitRestore: Boolean) {
             for (p in purchases) {
                 if (p.purchaseState == Purchase.PurchaseState.PENDING) {
                     subscriptionStatus = "PENDING"
@@ -330,7 +343,6 @@ class Monetization(private val activity: MainActivity, private val store: Store)
                 }
             }
         }
-    }
 
     fun refresh() {
         activity.lifecycleScope.launch {
@@ -476,8 +488,21 @@ class Monetization(private val activity: MainActivity, private val store: Store)
         }
 
         message = lstr(R.string.notice_session_failed)
-        // Local session failed to start after server debit -> attempt immediate refund
-        refundSpend(requestId)
+        // Local session failed to start after server debit -> attempt immediate refund; surface recovery if offline
+        if (!refundSpend(requestId)) {
+            val nowMs = System.currentTimeMillis()
+            pendingRecovery = PendingSpend(
+                requestId = requestId,
+                minutes = minutes,
+                subject = subject,
+                strict = strict,
+                kind = "focus",
+                state = PendingSpend.STATE_DEBITED,
+                createdAt = nowMs,
+                updatedAt = nowMs,
+                errorMsg = null
+            )
+        }
         return false
     }
 
@@ -767,18 +792,28 @@ class Monetization(private val activity: MainActivity, private val store: Store)
             hasPendingRemoteDelete = false
             return DeleteAccountResult.COMPLETED
         }
-        val remoteDeleted = runCatching {
-            api("/delete", JSONObject(), overrideToken = oldToken)
-            true
-        }.getOrDefault(false)
+        val remoteDeleted = if (oldToken.isBlank()) {
+            false
+        } else {
+            runCatching {
+                api("/delete", JSONObject(), overrideToken = oldToken)
+                true
+            }.getOrDefault(false)
+        }
         return if (remoteDeleted) {
             withContext(Dispatchers.IO) { vault.clearPendingRemoteDeleteToken() }
             hasPendingRemoteDelete = false
             DeleteAccountResult.COMPLETED
         } else {
-            withContext(Dispatchers.IO) { vault.savePendingRemoteDeleteToken(oldToken) }
-            hasPendingRemoteDelete = true
-            message = lstr(R.string.account_delete_local_done_remote_pending)
+            val savedPending = if (oldToken.isNotBlank()) {
+                withContext(Dispatchers.IO) { vault.savePendingRemoteDeleteToken(oldToken) }
+            } else {
+                false
+            }
+            hasPendingRemoteDelete = savedPending
+            if (savedPending) {
+                message = lstr(R.string.account_delete_local_done_remote_pending)
+            }
             DeleteAccountResult.LOCAL_CLEARED_REMOTE_PENDING
         }
     }

@@ -93,6 +93,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -379,7 +383,7 @@ fun ModesScreen(
                     } else {
                         activeState.clock.remaining(System.currentTimeMillis(), android.os.SystemClock.elapsedRealtime(), boot)
                     }
-                    (ms / 1000L).coerceAtLeast(0L)
+                    ((ms + if (activeState.clock.stopwatchMode) 0L else 999L) / 1000L).coerceAtLeast(0L)
                 }
                 val resolvedLabel = LocaleHelper.resolveActiveLabel(context, activeState, activeModeObj)
                 val bannerTitle = when {
@@ -420,12 +424,19 @@ fun ModesScreen(
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     }
+                    val pinLockedNotice = stringResource(R.string.modes_kids_locked_notice)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (allowPause) {
                             OutlinedButton(
                                 onClick = {
-                                    if (activeState.clock.paused) store.resumeActiveModeAsync()
-                                    else store.pauseActiveModeAsync()
+                                    val onTransition = { res: com.stillfocus.core.TransitionResult ->
+                                        if (res == com.stillfocus.core.TransitionResult.RequiresCaregiverPin) {
+                                            onNotice(pinLockedNotice)
+                                            onOpenKidsParent()
+                                        }
+                                    }
+                                    if (activeState.clock.paused) store.resumeActiveModeAsync(onResult = onTransition)
+                                    else store.pauseActiveModeAsync(onResult = onTransition)
                                 },
                                 shape = RoundedCornerShape(24.dp),
                                 modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
@@ -442,7 +453,12 @@ fun ModesScreen(
                         Button(
                             onClick = {
                                 if (!snap.isStrictActive()) {
-                                    store.finishActiveModeAsync(complete = false)
+                                    store.finishActiveModeAsync(complete = false) { res ->
+                                        if (res == com.stillfocus.core.TransitionResult.RequiresCaregiverPin) {
+                                            onNotice(pinLockedNotice)
+                                            onOpenKidsParent()
+                                        }
+                                    }
                                 } else {
                                     val now = System.currentTimeMillis()
                                     val nowEl = android.os.SystemClock.elapsedRealtime()
@@ -1076,7 +1092,13 @@ fun ModesScreen(
                             nonce = java.util.UUID.randomUUID().toString()
                         )
                         confirmStop = false
-                        store.finishActiveModeAsync(complete = false, strictExitProof = proof)
+                        val pinLockedNotice = context.getString(R.string.modes_kids_locked_notice)
+                        store.finishActiveModeAsync(complete = false, strictExitProof = proof) { res ->
+                            if (res == com.stillfocus.core.TransitionResult.RequiresCaregiverPin) {
+                                onNotice(pinLockedNotice)
+                                onOpenKidsParent()
+                            }
+                        }
                     }
                 ) { Text(stringResource(R.string.focus_end_confirm)) }
             },
@@ -1446,14 +1468,19 @@ private fun ModeCustomizeDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    MODE_COLOR_PALETTE.forEach { hex ->
+                    val colorTitle = stringResource(R.string.modes_customize_color)
+                    MODE_COLOR_PALETTE.forEachIndexed { idx, hex ->
                         val swatchColor = remember(hex) { runCatching { Color(hex.toColorInt()) }.getOrDefault(Color(0xFF204A39)) }
-                        val selected = colorHex.equals(hex, ignoreCase = true)
+                        val isSwatchSelected = colorHex.equals(hex, ignoreCase = true)
                         Box(
                             modifier = Modifier
                                 .size(48.dp)
                                 .clip(CircleShape)
-                                .clickable { colorHex = hex },
+                                .semantics {
+                                    contentDescription = "$colorTitle ${idx + 1}"
+                                    selected = isSwatchSelected
+                                }
+                                .clickable(role = Role.RadioButton) { colorHex = hex },
                             contentAlignment = Alignment.Center
                         ) {
                             Box(
@@ -1463,32 +1490,38 @@ private fun ModeCustomizeDialog(
                                     .background(swatchColor),
                                 contentAlignment = Alignment.Center
                             ) {
-                                if (selected) {
-                                    Icon(Icons.Default.Check, contentDescription = hex, tint = Color.White, modifier = Modifier.size(18.dp))
+                                if (isSwatchSelected) {
+                                    Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                                 }
                             }
                         }
                     }
                 }
                 Text(stringResource(R.string.modes_customize_icon), style = MaterialTheme.typography.labelLarge)
+                val iconTitle = stringResource(R.string.modes_customize_icon)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     items(MODE_ICON_CHOICES, key = { it }) { key ->
-                        val selected = iconKey == key
+                        val isIconSelected = iconKey == key
+                        val iconReadable = key.replace('_', ' ')
                         Box(
                             modifier = Modifier
                                 .size(48.dp)
                                 .clip(CircleShape)
-                                .clickable { iconKey = key },
+                                .semantics {
+                                    contentDescription = "$iconTitle: $iconReadable"
+                                    selected = isIconSelected
+                                }
+                                .clickable(role = Role.RadioButton) { iconKey = key },
                             contentAlignment = Alignment.Center
                         ) {
                             Surface(
                                 shape = CircleShape,
-                                color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                                border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
+                                color = if (isIconSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                                border = if (isIconSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
                                 modifier = Modifier.size(40.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Icon(modeIconFor(key), contentDescription = key, modifier = Modifier.size(20.dp))
+                                    Icon(modeIconFor(key), contentDescription = null, modifier = Modifier.size(20.dp))
                                 }
                             }
                         }
@@ -1955,14 +1988,19 @@ private fun CreateCustomModeDialog(
                             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            MODE_COLOR_PALETTE.forEach { hex ->
+                            val builderColorTitle = stringResource(R.string.modes_customize_color)
+                            MODE_COLOR_PALETTE.forEachIndexed { idx, hex ->
                                 val swatchColor = remember(hex) { runCatching { Color(hex.toColorInt()) }.getOrDefault(Color(0xFF234C3A)) }
-                                val selected = colorHex.equals(hex, ignoreCase = true)
+                                val isSwatchSelected = colorHex.equals(hex, ignoreCase = true)
                                 Box(
                                     modifier = Modifier
                                         .size(48.dp)
                                         .clip(CircleShape)
-                                        .clickable { colorHex = hex },
+                                        .semantics {
+                                            contentDescription = "$builderColorTitle ${idx + 1}"
+                                            selected = isSwatchSelected
+                                        }
+                                        .clickable(role = Role.RadioButton) { colorHex = hex },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Box(
@@ -1972,31 +2010,37 @@ private fun CreateCustomModeDialog(
                                             .background(swatchColor),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        if (selected) {
-                                            Icon(Icons.Default.Check, contentDescription = hex, tint = Color.White, modifier = Modifier.size(18.dp))
+                                        if (isSwatchSelected) {
+                                            Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                                         }
                                     }
                                 }
                             }
                         }
                         Text(stringResource(R.string.modes_customize_icon), style = MaterialTheme.typography.labelLarge)
+                        val builderIconTitle = stringResource(R.string.modes_customize_icon)
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             items(MODE_ICON_CHOICES, key = { it }) { key ->
-                                val selected = iconKey == key
+                                val isIconSelected = iconKey == key
+                                val iconReadable = key.replace('_', ' ')
                                 Box(
                                     modifier = Modifier
                                         .size(48.dp)
                                         .clip(CircleShape)
-                                        .clickable { iconKey = key },
+                                        .semantics {
+                                            contentDescription = "$builderIconTitle: $iconReadable"
+                                            selected = isIconSelected
+                                        }
+                                        .clickable(role = Role.RadioButton) { iconKey = key },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Surface(
                                         shape = CircleShape,
-                                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                                        color = if (isIconSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                                         modifier = Modifier.size(40.dp)
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
-                                            Icon(modeIconFor(key), contentDescription = key, modifier = Modifier.size(20.dp))
+                                            Icon(modeIconFor(key), contentDescription = null, modifier = Modifier.size(20.dp))
                                         }
                                     }
                                 }

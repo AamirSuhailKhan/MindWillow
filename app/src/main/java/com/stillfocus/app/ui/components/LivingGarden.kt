@@ -579,7 +579,7 @@ fun LivingGardenSanctuaryCard(
     val extras = LocalFocusExtras.current
     val dark = extras.isDark
     val completedPlants = remember(sessions) {
-        sessions.filter { it.kind == "focus" && it.finished != null && it.duration > 0L && it.actual >= it.duration }
+        sessions.filter { LivingPlantGrowth.isEligibleCompletedSession(it.kind, it.actual, it.duration, it.finished) }
             .distinctBy { it.id }
             .sortedByDescending { it.start }
             .map { s ->

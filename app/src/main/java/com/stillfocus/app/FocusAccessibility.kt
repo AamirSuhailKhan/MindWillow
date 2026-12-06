@@ -1199,8 +1199,8 @@ class FocusAccessibility : AccessibilityService() {
         }
     }
 
-    private fun formatPillDuration(ms: Long): String {
-        val totalSec = (ms / 1000L).coerceAtLeast(0L)
+    private fun formatPillDuration(ms: Long, isStopwatch: Boolean = false): String {
+        val totalSec = ((ms + if (isStopwatch) 0L else 999L) / 1000L).coerceAtLeast(0L)
         val hours = totalSec / 3600L
         val mins = (totalSec % 3600L) / 60L
         val secs = totalSec % 60L
@@ -1261,7 +1261,7 @@ class FocusAccessibility : AccessibilityService() {
                     else -> activeState.subject.ifBlank { uiCtx.getString(R.string.focus_session_label_default) }.take(12)
                 }
                 val prefix = if (activeState.clock.paused) "\u23F8 " else ""
-                "$prefix$label ${formatPillDuration(ms)}"
+                "$prefix$label ${formatPillDuration(ms, isStopwatch = activeState.clock.stopwatchMode)}"
             }
             legacy != null && legacy.kind == "focus" -> {
                 val ms = legacy.remaining(this)

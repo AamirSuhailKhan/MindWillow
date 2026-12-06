@@ -231,17 +231,25 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(externalTabRequest) {
             when (externalTabRequest) {
                 5 -> {
+                    showSettings = false
                     tab = 2
                     shieldSubTab = 2
                     externalTabRequest = -1
                 }
                 4 -> {
+                    showSettings = false
                     tab = 2
                     shieldSubTab = 3
                     externalTabRequest = -1
                 }
                 1 -> {
+                    showSettings = false
                     tab = 1
+                    externalTabRequest = -1
+                }
+                0 -> {
+                    showSettings = false
+                    tab = 0
                     externalTabRequest = -1
                 }
             }
@@ -258,6 +266,11 @@ class MainActivity : ComponentActivity() {
         }
 
         val snap by store.snapshot.collectAsState()
+        LaunchedEffect(snap.revision) {
+            appearanceMode = store.appearanceMode()
+            reduceMotion = store.prefs.getBoolean("reduce_motion", false)
+            goalMinutes = store.prefs.getInt("goal", 120)
+        }
         val apps by store.installedApps.collectAsState()
         val usageList by store.todayUsage.collectAsState()
         val session = snap.active
@@ -793,11 +806,11 @@ class MainActivity : ComponentActivity() {
                                                     ) == TransitionResult.Allowed
                                                 }
                                                 else -> money.authorizeAndStart(
-                                                    minutes = if (stopwatchMode) 180 else selectedMinutes,
+                                                    minutes = selectedMinutes,
                                                     subject = selectedSubject,
                                                     strict = strictMode,
                                                     intention = focusIntention,
-                                                    stopwatchMode = stopwatchMode
+                                                    stopwatchMode = stopwatchMode && money.premium
                                                 )
                                             }
                                             notice = when {
@@ -851,11 +864,24 @@ class MainActivity : ComponentActivity() {
                                         notice = getString(R.string.focus_template_saved)
                                     },
                                     onPauseResume = {
-                                        if (snap.isPaused()) store.resumeActiveModeAsync()
-                                        else store.pauseActiveModeAsync()
+                                        val handleTransition = { res: TransitionResult ->
+                                            if (res == TransitionResult.RequiresCaregiverPin) {
+                                                notice = getString(R.string.modes_kids_locked_notice)
+                                                shieldSubTab = 3
+                                                tab = 2
+                                            }
+                                        }
+                                        if (snap.isPaused()) store.resumeActiveModeAsync(onResult = handleTransition)
+                                        else store.pauseActiveModeAsync(onResult = handleTransition)
                                     },
                                     onEndSession = { proof ->
-                                        store.finishActiveModeAsync(complete = false, strictExitProof = proof)
+                                        store.finishActiveModeAsync(complete = false, strictExitProof = proof) { res ->
+                                            if (res == TransitionResult.RequiresCaregiverPin) {
+                                                notice = getString(R.string.modes_kids_locked_notice)
+                                                shieldSubTab = 3
+                                                tab = 2
+                                            }
+                                        }
                                     },
                                     onSoundChange = { mode ->
                                         AmbientAudioBus.setMode(this@MainActivity, mode)

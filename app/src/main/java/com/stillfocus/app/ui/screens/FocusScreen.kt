@@ -185,8 +185,8 @@ fun FocusScreen(
         else -> stringResource(R.string.focus_headline_running)
     }
     val headerSub = when {
-        !isRunningSession -> stringResource(R.string.focus_session_sub)
-        else -> stringResource(R.string.focus_subtitle_idle)
+        !isRunningSession -> stringResource(R.string.focus_subtitle_idle)
+        else -> stringResource(R.string.focus_session_sub)
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -557,7 +557,7 @@ fun FocusScreen(
             SoundMode.FIREPLACE to stringResource(R.string.sound_fireplace),
             SoundMode.GENTLE_AMBIENCE to stringResource(R.string.sound_ambience)
         )
-        val soundPrefs = remember { context.getSharedPreferences("stillfocus_prefs", android.content.Context.MODE_PRIVATE) }
+        val soundPrefs = remember { context.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE) }
         AlertDialog(
             onDismissRequest = { showSoundDialog = false },
             title = { Text(stringResource(R.string.focus_sound_title)) },
@@ -714,7 +714,10 @@ private fun TimerRingBlock(
                 style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.semantics { contentDescription = formatted }
+                modifier = Modifier.semantics {
+                    contentDescription = formatted
+                    if (isRunning) liveRegion = LiveRegionMode.Polite
+                }
             )
             Text(kindLabel, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             Text(subjectLabel, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)

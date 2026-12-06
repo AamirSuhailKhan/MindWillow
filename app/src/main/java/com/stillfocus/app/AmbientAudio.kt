@@ -145,11 +145,15 @@ class AmbientAudio(private val context: Context) {
             var prevRaw = 0.0
             var popEnv = 0.0
             var lfoPhase = 0.0
-            var chimePhase = 0.0
+            var padPhaseA = 0.0
+            var padPhaseC = 0.0
+            var padPhaseE = 0.0
             val lfoStep = (2.0 * PI * 0.12) / sampleRate
             val oceanStep = (2.0 * PI * 0.11) / sampleRate
             val riverStep = (2.0 * PI * 0.90) / sampleRate
-            val droneStep = (2.0 * PI) / sampleRate
+            val padStepA = (2.0 * PI * 220.0) / sampleRate
+            val padStepC = (2.0 * PI * 277.18) / sampleRate
+            val padStepE = (2.0 * PI * 329.63) / sampleRate
             try {
                 while (isActive) {
                     val scale = gainScale * userVolume
@@ -186,14 +190,16 @@ class AmbientAudio(private val context: Context) {
                                 brown * 2.4 + crackle
                             }
                             SoundMode.GENTLE_AMBIENCE -> {
-                                chimePhase = (chimePhase + droneStep) % 1.0.let { 2.0 * PI }
+                                padPhaseA = (padPhaseA + padStepA) % (2.0 * PI)
+                                padPhaseC = (padPhaseC + padStepC) % (2.0 * PI)
+                                padPhaseE = (padPhaseE + padStepE) % (2.0 * PI)
                                 lfoPhase = (lfoPhase + lfoStep * 0.65) % (2.0 * PI)
                                 val breath = 0.65 + 0.35 * sin(lfoPhase)
-                                // Calm harmonic triad (A3 + C#4 + E4) over gentle breath bed
+                                // Calm harmonic triad (A3 + C#4 + E4) with independent phase accumulators
                                 val pad = (
-                                    sin(chimePhase * 220.0) * 0.24 +
-                                        sin(chimePhase * 277.18) * 0.16 +
-                                        sin(chimePhase * 329.63) * 0.14
+                                    sin(padPhaseA) * 0.24 +
+                                        sin(padPhaseC) * 0.16 +
+                                        sin(padPhaseE) * 0.14
                                 ) * breath + brown * 0.9
                                 pad * 0.85
                             }

@@ -73,7 +73,7 @@ class FocusNotificationService : NotificationListenerService() {
             ownPkg = appCtx.packageName,
             category = sbn.notification?.category,
             isOngoing = sbn.isOngoing || ((sbn.notification?.flags ?: 0) and android.app.Notification.FLAG_FOREGROUND_SERVICE) != 0,
-            protectedPackages = ModeCatalog.DEFAULT_READING_STUDY_PACKAGES,
+            protectedPackages = protectedPackages(appCtx) + ModeCatalog.DEFAULT_READING_STUDY_PACKAGES,
             listenerEnabled = true,
             userOptedIn = snap.notifFilterEnabled,
             restrictedPackagesNow = restricted

@@ -112,7 +112,7 @@ fun PlanScreen(
     var showAddTaskDialog by remember { mutableStateOf(false) }
     var planSection by remember { mutableIntStateOf(0) } // 0=Today, 1=Subjects & Schedules, 2=Chapters & Timetable
 
-    var pendingAddedSubject by remember { mutableStateOf<String?>(null) }
+    var pendingAddedSubject by rememberSaveable { mutableStateOf<String?>(null) }
     var taskInput by remember { mutableStateOf("") }
     var taskSubject by rememberSaveable { mutableStateOf(snap.subjects.firstOrNull() ?: "General") }
     var taskPriority by remember { mutableIntStateOf(1) }
@@ -234,7 +234,7 @@ fun PlanScreen(
                                     text = d.dayOfWeek.getDisplayName(
                                         if (layoutSpec.compactDayLabels) TextStyle.NARROW else TextStyle.SHORT,
                                         Locale.getDefault()
-                                    ).let { if (layoutSpec.compactDayLabels) it else it.take(3) },
+                                    ).let { raw -> if (!layoutSpec.compactDayLabels && raw.all { it.code < 128 }) raw.take(3) else raw },
                                     style = MaterialTheme.typography.labelSmall,
                                     maxLines = 1,
                                     color = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
@@ -512,7 +512,7 @@ fun PlanScreen(
                                     onDone = {
                                         val clean = subjectInput.trim().take(60)
                                         if (clean.isNotBlank()) {
-                                            pendingAddedSubject = clean
+                                            pendingAddedSubject = if (clean in snap.subjects) null else clean
                                             taskSubject = clean
                                             chapterSubject = clean
                                             examSubject = clean
@@ -530,7 +530,7 @@ fun PlanScreen(
                                 onClick = {
                                     val clean = subjectInput.trim().take(60)
                                     if (clean.isNotBlank()) {
-                                        pendingAddedSubject = clean
+                                        pendingAddedSubject = if (clean in snap.subjects) null else clean
                                         taskSubject = clean
                                         chapterSubject = clean
                                         examSubject = clean
@@ -777,7 +777,11 @@ fun PlanScreen(
                     onClick = {
                         val today = LocalDate.now()
                         val goal = snap.dailyGoalMin
-                        val inputs = snap.subjects.map { subj ->
+                        val activeSubjects = (snap.subjects +
+                            snap.tasks.filter { !it.done }.map { it.subject } +
+                            snap.chapters.filter { !it.completed }.map { it.subject } +
+                            snap.exams.map { it.subject }).distinct()
+                        val inputs = activeSubjects.map { subj ->
                             val nearest = snap.exams
                                 .filter { it.subject == subj }
                                 .mapNotNull { runCatching { LocalDate.parse(it.examDate) }.getOrNull() }

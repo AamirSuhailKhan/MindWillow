@@ -1144,7 +1144,7 @@ private fun AppRuleRowCard(
             ) {
                 Icon(
                     imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                    contentDescription = stringResource(R.string.block_daily_limit)
+                    contentDescription = "${app.label} · ${stringResource(R.string.block_daily_limit)}"
                 )
             }
         }

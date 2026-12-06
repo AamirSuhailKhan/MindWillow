@@ -165,7 +165,19 @@ fun MoreScreen(
             scope.launch {
                 val loaded = withContext(Dispatchers.IO) {
                     runCatching {
-                        val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                        val maxChars = com.stillfocus.core.LocalBackupCodec.MAX_BACKUP_CHARS
+                        val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { reader ->
+                            val sb = StringBuilder()
+                            val buf = CharArray(8192)
+                            while (sb.length <= maxChars) {
+                                val read = reader.read(buf)
+                                if (read < 0) break
+                                val take = minOf(read, maxChars + 1 - sb.length)
+                                sb.append(buf, 0, take)
+                            }
+                            if (sb.length > maxChars) return@runCatching null
+                            sb.toString()
+                        }.orEmpty()
                         val preview = store.previewLocalBackupJson(text)
                         if (preview != null) text to preview else null
                     }.getOrNull()

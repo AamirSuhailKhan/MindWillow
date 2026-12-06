@@ -93,6 +93,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -564,16 +568,28 @@ private fun KidsInteractiveActivityPanel(
                     val strokes = remember { mutableStateListOf<SketchStroke>() }
                     var activeStrokePoints by remember { mutableStateOf<List<Offset>>(emptyList()) }
                     Text(stringResource(R.string.kids_sketch_hint), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        palette.forEach { swatch ->
-                            val selected = swatch.toArgb() == selectedColorArgb
+                    val sketchColorLabel = stringResource(R.string.modes_customize_color)
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        palette.forEachIndexed { idx, swatch ->
+                            val isSelected = swatch.toArgb() == selectedColorArgb
                             Box(
                                 modifier = Modifier
-                                    .size(if (selected) 32.dp else 26.dp)
+                                    .size(48.dp)
                                     .clip(RoundedCornerShape(999.dp))
-                                    .background(swatch)
-                                    .clickable { selectedColorArgb = swatch.toArgb() }
-                            )
+                                    .semantics {
+                                        contentDescription = "$sketchColorLabel ${idx + 1}"
+                                        selected = isSelected
+                                    }
+                                    .clickable(role = Role.RadioButton) { selectedColorArgb = swatch.toArgb() },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(if (isSelected) 32.dp else 26.dp)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(swatch)
+                                )
+                            }
                         }
                     }
                     Canvas(

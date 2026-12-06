@@ -965,7 +965,7 @@
     <string name="block_cat_video">वीडियो</string>
     <string name="block_cat_study">अध्ययन</string>
     <string name="more_build_info_title">डेवलपर बिल्ड जानकारी (डीबग)</string>
-    <string name="more_build_info_desc_fmt">पैकेज: %1$s · v%2$s (%3$d) · स्कीमा v9\nकमिट: %4$s · समय: %5$s</string>
+    <string name="more_build_info_desc_fmt">पैकेज: %1$s · v%2$s (%3$d) · स्कीमा v10\nकमिट: %4$s · समय: %5$s</string>
     <string name="more_build_diag_events_fmt">RAM में दर्ज हालिया ट्रांज़िशन: %1$d</string>
     <string name="garden_living_title">मेरा जीवंत बगीचा</string>
     <string name="garden_living_empty">बगीचे में अपना पहला जीवित पौधा उगाने के लिए एक फ़ोकस सत्र पूरा करें।</string>
@@ -1058,7 +1058,7 @@
     <string name="modes_builder_step4_title">रंग और सख्त नियम</string>
     <string name="modes_builder_purpose_label">मोड श्रेणी</string>
     <plurals name="modes_builder_review_fmt">
-        <item quantity="one">%1$s · %2$s · %3$d मि · 1 ऐप</item>
+        <item quantity="one">%1$s · %2$s · %3$d मि · %4$d ऐप</item>
         <item quantity="other">%1$s · %2$s · %3$d मि · %4$d ऐप्स</item>
     </plurals>
     <string name="modes_builder_next">आगे बढ़ें</string>
