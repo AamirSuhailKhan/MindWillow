@@ -1,0 +1,91 @@
+Applications Graphics Acceleration Info:
+Uptime: 113229068 Realtime: 258474463
+
+** Graphics info for pid 18070 [com.stillfocus.app.qa] **
+
+Stats since: 113221806368517ns
+Total frames rendered: 534
+Janky frames: 2 (0.37%)
+Janky frames (legacy): 66 (12.36%)
+50th percentile: 9ms
+90th percentile: 28ms
+95th percentile: 40ms
+99th percentile: 250ms
+Number Missed Vsync: 0
+Number High input latency: 1064
+Number Slow UI thread: 2
+Number Slow bitmap uploads: 0
+Number Slow issue draw commands: 1
+Number Frame deadline missed: 2
+Number Frame deadline missed (legacy): 2
+HISTOGRAM: 5ms=0 6ms=4 7ms=16 8ms=104 9ms=156 10ms=72 11ms=28 12ms=32 13ms=16 14ms=26 15ms=8 16ms=4 17ms=2 18ms=0 19ms=0 20ms=0 21ms=2 22ms=0 23ms=2 24ms=0 25ms=2 26ms=4 27ms=2 28ms=6 29ms=4 30ms=2 31ms=0 32ms=4 34ms=0 36ms=2 38ms=4 40ms=6 42ms=2 44ms=0 46ms=0 48ms=0 53ms=4 57ms=4 61ms=0 65ms=0 69ms=0 73ms=0 77ms=4 81ms=0 85ms=0 89ms=0 93ms=0 97ms=0 101ms=0 105ms=0 109ms=0 113ms=0 117ms=0 121ms=0 125ms=0 129ms=0 133ms=0 150ms=2 200ms=4 250ms=2 300ms=0 350ms=2 400ms=2 450ms=0 500ms=0 550ms=0 600ms=0 650ms=0 700ms=0 750ms=0 800ms=0 850ms=0 900ms=0 950ms=0 1000ms=0 1050ms=0 1100ms=0 1150ms=0 1200ms=0 1250ms=0 1300ms=0 1350ms=0 1400ms=0 1450ms=0 1500ms=0 1550ms=0 1600ms=0 1650ms=0 1700ms=0 1750ms=0 1800ms=0 1850ms=0 1900ms=0 1950ms=0 2000ms=0 2050ms=0 2100ms=0 2150ms=0 2200ms=0 2250ms=0 2300ms=0 2350ms=0 2400ms=0 2450ms=0 2500ms=0 2550ms=0 2600ms=0 2650ms=0 2700ms=0 2750ms=0 2800ms=0 2850ms=0 2900ms=0 2950ms=0 3000ms=0 3050ms=0 3100ms=0 3150ms=0 3200ms=0 3250ms=0 3300ms=0 3350ms=0 3400ms=0 3450ms=0 3500ms=0 3550ms=0 3600ms=0 3650ms=0 3700ms=0 3750ms=0 3800ms=0 3850ms=0 3900ms=0 3950ms=0 4000ms=0 4050ms=0 4100ms=0 4150ms=0 4200ms=0 4250ms=0 4300ms=0 4350ms=0 4400ms=0 4450ms=0 4500ms=0 4550ms=0 4600ms=0 4650ms=0 4700ms=0 4750ms=0 4800ms=0 4850ms=0 4900ms=0 4950ms=0
+50th gpu percentile: 4ms
+90th gpu percentile: 5ms
+95th gpu percentile: 5ms
+99th gpu percentile: 6ms
+GPU HISTOGRAM: 1ms=0 2ms=22 3ms=96 4ms=308 5ms=98 6ms=10 7ms=0 8ms=0 9ms=0 10ms=0 11ms=0 12ms=0 13ms=0 14ms=0 15ms=0 16ms=0 17ms=0 18ms=0 19ms=0 20ms=0 21ms=0 22ms=0 23ms=0 24ms=0 25ms=0 4950ms=0
+
+Pipeline=Skia (OpenGL)
+Memory policy:
+  Max surface area: 2073600
+  Max resource usage: 298.60MB (x144)
+  Background retention: 50% (altUiHidden = true)
+  GPU Context timeout: 10
+Contexts: 1 (stopped = 0)
+CPU Caches:
+  Glyph Cache: 281.60 KB (1 entry)
+  Glyph Count: 65 
+Total CPU memory usage:
+  288359 bytes, 281.60 KB (0.00 bytes is purgeable)
+
+GPU Caches:
+  Other:
+    Other: 39.58 KB (1 entry)
+    Buffer Object: 2.94 KB (6 entries)
+    StencilAttachment: 856.00 KB (6 entries)
+  Image:
+    Texture: 89.85 KB (54 entries)
+  Scratch:
+    RenderTarget: 12.99 MB (12 entries)
+    Texture: 2.00 MB (1 entry)
+    Buffer Object: 78.00 KB (2 entries)
+Total GPU memory usage:
+  16810368 bytes, 16.03 MB (8.59 MB is purgeable)
+
+GraphicBufferAllocator buffers:
+            Handle |         Size |     W (Stride) x H | Layers |   Format |      Usage | Requestor
+0xb400006ee1541290 |  4600.00 KiB |  720 ( 736) x 1600 |      1 |        1 | 0x40000000000b00 | VRI[MainActivity]#1(BLAST Consumer)1
+0xb400006ee1541d90 |  4600.00 KiB |  720 ( 736) x 1600 |      1 |        1 | 0x40000000000b00 | VRI[MainActivity]#1(BLAST Consumer)1
+0xb400006ee1543e90 |  4600.00 KiB |  720 ( 736) x 1600 |      1 |        1 | 0x40000000000b00 | VRI[MainActivity]#1(BLAST Consumer)1
+0xb400006ee15446d0 |  4600.00 KiB |  720 ( 736) x 1600 |      1 |        1 | 0x40000000000b00 | VRI[MainActivity]#1(BLAST Consumer)1
+0xb400006ee15460f0 |  4600.00 KiB |  720 ( 736) x 1600 |      1 |        1 | 0x40000000000b00 | VRI[MainActivity]#1(BLAST Consumer)1
+0xb400006ee1547590 |  4600.00 KiB |  720 ( 736) x 1600 |      1 |        1 | 0x40000000000b00 | VRI[MainActivity]#1(BLAST Consumer)1
+Total allocated by GraphicBufferAllocator (estimate): 27600.00 KB
+Imported gralloc buffers:
++ name:VRI[MainActivity]#1(BLAST Consumer)1, id:4745938990252, size:4672.00KiB, w/h:720x1600, usage: 0x40000000000b00, req fmt:1, fourcc/mod:875708993/576460752303423602, dataspace: 0x0, compressed: true
+	planes: R/G/B/A:	 w/h:736x1600, stride:2944 bytes, size:4784128
++ name:VRI[MainActivity]#1(BLAST Consumer)1, id:4745938990251, size:4672.00KiB, w/h:720x1600, usage: 0x40000000000b00, req fmt:1, fourcc/mod:875708993/576460752303423602, dataspace: 0x0, compressed: true
+	planes: R/G/B/A:	 w/h:736x1600, stride:2944 bytes, size:4784128
++ name:VRI[MainActivity]#1(BLAST Consumer)1, id:4745938990250, size:4672.00KiB, w/h:720x1600, usage: 0x40000000000b00, req fmt:1, fourcc/mod:875708993/576460752303423602, dataspace: 0x0, compressed: true
+	planes: R/G/B/A:	 w/h:736x1600, stride:2944 bytes, size:4784128
++ name:VRI[MainActivity]#1(BLAST Consumer)1, id:4745938990249, size:4672.00KiB, w/h:720x1600, usage: 0x40000000000b00, req fmt:1, fourcc/mod:875708993/576460752303423602, dataspace: 0x0, compressed: true
+	planes: R/G/B/A:	 w/h:736x1600, stride:2944 bytes, size:4784128
++ name:VRI[MainActivity]#1(BLAST Consumer)1, id:4745938990248, size:4672.00KiB, w/h:720x1600, usage: 0x40000000000b00, req fmt:1, fourcc/mod:875708993/576460752303423602, dataspace: 0x0, compressed: true
+	planes: R/G/B/A:	 w/h:736x1600, stride:2944 bytes, size:4784128
++ name:VRI[MainActivity]#1(BLAST Consumer)1, id:4745938990247, size:4672.00KiB, w/h:720x1600, usage: 0x40000000000b00, req fmt:1, fourcc/mod:875708993/576460752303423602, dataspace: 0x0, compressed: true
+	planes: R/G/B/A:	 w/h:736x1600, stride:2944 bytes, size:4784128
+Total imported by gralloc: 28032.00KiB
+
+Profile data in ms:
+
+	com.stillfocus.app.qa/com.stillfocus.app.MainActivity/android.view.ViewRootImpl@c59ab28 (visibility=0)
+View hierarchy:
+
+  com.stillfocus.app.qa/com.stillfocus.app.MainActivity/android.view.ViewRootImpl@c59ab28
+  14 views, 30.21 kB of render nodes
+
+
+Total ViewRootImpl   : 1
+Total attached Views : 14
+Total RenderNode     : 30.21 kB (used) / 73.69 kB (capacity)
+

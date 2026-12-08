@@ -1,0 +1,175 @@
+{
+  "per_app": {
+    "FourPlayers": {
+      "package": "com.JindoBlu.FourPlayers",
+      "trials": 30,
+      "blocked": 30,
+      "failures": [],
+      "modes": {
+        "home_reopen": 25,
+        "force_stop_reopen": 5
+      },
+      "p50_ms": 1314.9,
+      "p95_ms": 2023.7,
+      "max_ms": 2133.6
+    },
+    "Amazon": {
+      "package": "in.amazon.mShop.android.shopping",
+      "trials": 30,
+      "blocked": 29,
+      "failures": [
+        {
+          "trial": 6,
+          "kind": "home_reopen",
+          "elapsed_ms": 4738.0,
+          "focus": "mCurrentFocus=Window{28aaae9 u0 in.amazon.mShop.android.shopping/com.amazon.mShop.navigation.MainActivity}"
+        }
+      ],
+      "modes": {
+        "home_reopen": 24,
+        "force_stop_reopen": 5
+      },
+      "p50_ms": 1133.6,
+      "p95_ms": 2683.7,
+      "max_ms": 2729.9
+    },
+    "YouTube": {
+      "package": "com.google.android.youtube",
+      "trials": 30,
+      "blocked": 29,
+      "failures": [
+        {
+          "trial": 1,
+          "kind": "home_reopen",
+          "elapsed_ms": 3728.6,
+          "focus": "mCurrentFocus=Window{bfc88e8 u0 com.google.android.youtube/com.google.android.youtube.app.honeycomb.Shell$HomeActivity}"
+        }
+      ],
+      "modes": {
+        "home_reopen": 24,
+        "force_stop_reopen": 5
+      },
+      "p50_ms": 776.8,
+      "p95_ms": 2083.0,
+      "max_ms": 2644.1
+    },
+    "Instagram": {
+      "package": "com.instagram.android",
+      "trials": 30,
+      "blocked": 30,
+      "failures": [],
+      "modes": {
+        "home_reopen": 25,
+        "force_stop_reopen": 5
+      },
+      "p50_ms": 1033.8,
+      "p95_ms": 1927.1,
+      "max_ms": 2095.4
+    },
+    "Chrome": {
+      "package": "com.android.chrome",
+      "trials": 30,
+      "blocked": 30,
+      "failures": [],
+      "modes": {
+        "home_reopen": 25,
+        "force_stop_reopen": 5
+      },
+      "p50_ms": 1525.6,
+      "p95_ms": 2581.4,
+      "max_ms": 2921.6
+    },
+    "Brave": {
+      "package": "com.brave.browser",
+      "trials": 30,
+      "blocked": 30,
+      "failures": [],
+      "modes": {
+        "home_reopen": 25,
+        "force_stop_reopen": 5
+      },
+      "p50_ms": 2300.4,
+      "p95_ms": 3703.8,
+      "max_ms": 3820.4
+    }
+  },
+  "mixed_transitions": {
+    "total": 100,
+    "blocked": 90,
+    "failed_trials": [
+      {
+        "trial": 4,
+        "pkg": "com.instagram.android",
+        "mode": 3,
+        "focus": "mCurrentFocus=Window{edfd0c u0 com.instagram.android/com.instagram.android.activity.MainTabActivity}"
+      },
+      {
+        "trial": 14,
+        "pkg": "in.amazon.mShop.android.shopping",
+        "mode": 1,
+        "focus": "mCurrentFocus=Window{d3a19c1 u0 in.amazon.mShop.android.shopping/com.amazon.mShop.navigation.MainActivity}"
+      },
+      {
+        "trial": 20,
+        "pkg": "in.amazon.mShop.android.shopping",
+        "mode": 3,
+        "focus": "mCurrentFocus=Window{d3a19c1 u0 in.amazon.mShop.android.shopping/com.amazon.mShop.navigation.MainActivity}"
+      },
+      {
+        "trial": 26,
+        "pkg": "in.amazon.mShop.android.shopping",
+        "mode": 1,
+        "focus": "mCurrentFocus=Window{d3a19c1 u0 in.amazon.mShop.android.shopping/com.amazon.mShop.navigation.MainActivity}"
+      },
+      {
+        "trial": 38,
+        "pkg": "in.amazon.mShop.android.shopping",
+        "mode": 1,
+        "focus": "mCurrentFocus=Window{d3a19c1 u0 in.amazon.mShop.android.shopping/com.amazon.mShop.navigation.MainActivity}"
+      },
+      {
+        "trial": 50,
+        "pkg": "in.amazon.mShop.android.shopping",
+        "mode": 1,
+        "focus": "mCurrentFocus=Window{d3a19c1 u0 in.amazon.mShop.android.shopping/com.amazon.mShop.navigation.MainActivity}"
+      },
+      {
+        "trial": 56,
+        "pkg": "in.amazon.mShop.android.shopping",
+        "mode": 3,
+        "focus": "mCurrentFocus=Window{d3a19c1 u0 in.amazon.mShop.android.shopping/com.amazon.mShop.navigation.MainActivity}"
+      },
+      {
+        "trial": 68,
+        "pkg": "in.amazon.mShop.android.shopping",
+        "mode": 3,
+        "focus": "mCurrentFocus=Window{d3a19c1 u0 in.amazon.mShop.android.shopping/com.amazon.mShop.navigation.MainActivity}"
+      },
+      {
+        "trial": 80,
+        "pkg": "in.amazon.mShop.android.shopping",
+        "mode": 3,
+        "focus": "mCurrentFocus=Window{d3a19c1 u0 in.amazon.mShop.android.shopping/com.amazon.mShop.navigation.MainActivity}"
+      },
+      {
+        "trial": 98,
+        "pkg": "in.amazon.mShop.android.shopping",
+        "mode": 1,
+        "focus": "mCurrentFocus=Window{d3a19c1 u0 in.amazon.mShop.android.shopping/com.amazon.mShop.navigation.MainActivity}"
+      }
+    ],
+    "p50_ms": 3407.2,
+    "p95_ms": 4862.5,
+    "max_ms": 5536.3
+  },
+  "snapchat_planned_skipped": {
+    "package": "com.snapchat.android",
+    "planned": 30,
+    "executed": 0,
+    "status": "SKIPPED_NOT_INSTALLED"
+  },
+  "total_executed": 280,
+  "total_blocked": 268,
+  "anr_or_crash_lines": [],
+  "meminfo_post_stress": "TOTAL PSS:   139684            TOTAL RSS:   185306       TOTAL SWAP PSS:    48529\n               Views:       58         ViewRootImpl:        3\n         AppContexts:       35           Activities:        1\n    Death Recipients:        2             WebViews:        0"
+}

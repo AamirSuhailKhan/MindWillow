@@ -1,0 +1,10 @@
+# MindWillow Final Release-Candidate Artifact SHA-256 Manifest
+# Generated: 2026-12-06 | Frozen Code Commit: b914825 | Final Handover HEAD: c250253 (c250253f0232f57d90f6bbb2af4598fd2f363413)
+# Columns: relative_path | byte_size | sha256 | build_commit | build_variant
+
+app/build/outputs/apk/adfree/debug/app-adfree-debug.apk | 22286249 | 36a90ee7565c3538a894a7641ec1b3385717c9dc54ed0295cba8bbf7688dfe05 | b914825 | adfreeDebug
+app/build/outputs/apk/adfree/qa/app-adfree-qa.apk | 21946333 | 71e93a3428fa58ee779f593d967655d4b1a70377622b6d35af4a27e5b1589ea6 | b914825 | adfreeQa
+app/build/outputs/apk/adfree/release/app-adfree-release-unsigned.apk | 3408066 | 15c395b6d8b35dc4d979c6c23d535d017f869175b27bd459dda30018d8e99b06 | b914825 | adfreeRelease (unsigned)
+app/build/outputs/bundle/adfreeRelease/app-adfree-release.aab | 6272611 | f9308f8948c5bb9f8d839188a019dae3ddad7c276b1c76e456f355f7f1e1b1db | b914825 | adfreeReleaseBundle
+app/build/outputs/apk/monetized/debug/app-monetized-debug.apk | 26278110 | d0e843df4a266392acfc4c20eda634476be5086315395266637bab3aad8482a4 | b914825 | monetizedDebug
+MindWillow-Complete-Launch-Candidate-Source.zip | 1248511 | 7836a5cba40f2c4093e8e58f51c4ad85402baa8727f11d868f91a6a5b05f2de3 | c250253 | sourceArchive

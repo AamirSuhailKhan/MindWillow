@@ -1,0 +1,37 @@
+﻿
+  DisplayDeviceInfo{"Built-in Screen": uniqueId="local:4627039422300187648", 720 x 1600, modeId 3, renderFrameRate 
+60.0, hasArrSupport false, frameRateCategoryRate FrameRateCategoryRate {normal=60.0, high=90.0}, supportedRefreshRates 
+[120.00001, 90.0, 60.0], defaultModeId 1, userPreferredModeId -1, supportedModes [{id=1, width=720, height=1600, 
+fps=120.00001, vsync=120.00001, synthetic=false, alternativeRefreshRates=[60.0, 90.0], supportedHdrTypes=[2, 3, 4]}, 
+{id=2, width=720, height=1600, fps=90.0, vsync=90.0, synthetic=false, alternativeRefreshRates=[60.0, 120.00001], 
+supportedHdrTypes=[2, 3, 4]}, {id=3, width=720, height=1600, fps=60.0, vsync=60.0, synthetic=false, 
+alternativeRefreshRates=[90.0, 120.00001], supportedHdrTypes=[2, 3, 4]}], colorMode 0, supportedColorModes [0], 
+hdrCapabilities HdrCapabilities{mSupportedHdrTypes=[2, 3, 4], mMaxLuminance=1000.0, mMaxAverageLuminance=1000.0, 
+mMinLuminance=0.0}, isForceSdr false, allmSupported false, gameContentTypeSupported false, density 280, 262.947 x 
+262.939 dpi, appVsyncOff 1133334, presDeadline 16600000, cutout DisplayCutout{insets=Rect(0, 74 - 0, 0) 
+waterfall=Insets{left=0, top=0, right=0, bottom=0} boundingRect={Bounds=[Rect(0, 0 - 0, 0), Rect(323, 0 - 397, 74), 
+Rect(0, 0 - 0, 0), Rect(0, 0 - 0, 0)]} cutoutPathParserInfo={CutoutPathParserInfo{displayWidth=720 displayHeight=1600 
+physicalDisplayWidth=720 physicalDisplayHeight=1600 density={1.75} cutoutSpec={M -21,0 L -21,42 L 21,42 L 21,0 Z @dp} 
+rotation={0} scale={1.0} physicalPixelDisplaySizeRatio={1.0}}} sideOverrides={}}, touch INTERNAL, rotation 0, type 
+INTERNAL, address {port=0, model=0x40368bd6e7ee6c}, deviceProductInfo DeviceProductInfo{name=MTKDEV, 
+manufacturerPnpId=MTK, productId=35638, modelYear=null, manufactureDate=ManufactureDate{week=42, year=2021}, 
+connectionToSinkType=1}, state ON, committedState ON, frameRateOverride , brightnessMinimum 0.0, brightnessMaximum 
+1.0, brightnessDefault 0.2, brightnessDim 0.05, hdrSdrRatio NaN, FLAG_ALLOWED_TO_BE_DEFAULT_DISPLAY, 
+FLAG_ROTATES_WITH_CONTENT, FLAG_SECURE, FLAG_SUPPORTS_PROTECTED_BUFFERS, FLAG_TRUSTED, installOrientation 0, 
+displayShape DisplayShape{ spec=2134893525 displayWidth=720 displayHeight=1600 physicalPixelDisplaySizeRatio=1.0 
+rotation=0 offsetX=0 offsetY=0 scale=1.0}}
+    mDisplayModeSpecs={baseModeId=3 allowGroupSwitching=false primary=physical: (60.0 60.0) render:  (60.0 60.0) 
+appRequest=physical: (0.0 60.0) render:  (0.0 60.0) idleScreenRefreshRateConfig=null}
+    mSupportedRefreshRates=[120.00001, 90.0, 60.0]
+      DisplayMode{id=0, width=720, height=1600, xDpi=262.947, yDpi=262.939, peakRefreshRate=120.00001, 
+vsyncRate=120.00001, appVsyncOffsetNanos=1099999, presentationDeadlineNanos=13300000, supportedHdrTypes=[2, 3, 4], 
+group=0}
+      DisplayMode{id=1, width=720, height=1600, xDpi=262.947, yDpi=262.939, peakRefreshRate=90.0, vsyncRate=90.0, 
+appVsyncOffsetNanos=5633333, presentationDeadlineNanos=14100000, supportedHdrTypes=[2, 3, 4], group=0}
+      DisplayMode{id=2, width=720, height=1600, xDpi=262.947, yDpi=262.939, peakRefreshRate=60.0, vsyncRate=60.0, 
+appVsyncOffsetNanos=1133334, presentationDeadlineNanos=16600000, supportedHdrTypes=[2, 3, 4], group=0}
+    mActiveSfDisplayMode=DisplayMode{id=2, width=720, height=1600, xDpi=262.947, yDpi=262.939, peakRefreshRate=60.0, 
+vsyncRate=60.0, appVsyncOffsetNanos=1133334, presentationDeadlineNanos=16600000, supportedHdrTypes=[2, 3, 4], group=0}
+    mActiveRenderFrameRate=60.0
+
+

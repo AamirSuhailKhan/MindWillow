@@ -1,0 +1,53 @@
+{
+  "cold_times_ms": [
+    1020,
+    791,
+    629,
+    771,
+    744,
+    764,
+    777,
+    763,
+    745,
+    735
+  ],
+  "cold_p50_ms": 763.5,
+  "cold_max_ms": 1020,
+  "warm_times_ms": [
+    null,
+    110,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+  ],
+  "warm_p50_ms": 110,
+  "warm_max_ms": 110,
+  "gfx_summary": [
+    "Total frames rendered: 534",
+    "Janky frames: 2 (0.37%)",
+    "Janky frames (legacy): 66 (12.36%)",
+    "50th percentile: 9ms",
+    "90th percentile: 28ms",
+    "95th percentile: 40ms",
+    "99th percentile: 250ms",
+    "Number Missed Vsync: 0",
+    "50th gpu percentile: 4ms",
+    "90th gpu percentile: 5ms",
+    "95th gpu percentile: 5ms",
+    "99th gpu percentile: 6ms"
+  ],
+  "mem_summary": [
+    "           TOTAL PSS:   150109            TOTAL RSS:   275002       TOTAL SWAP PSS:      248",
+    "               Views:       14         ViewRootImpl:        1",
+    "         AppContexts:       10           Activities:        1",
+    "    Death Recipients:        2             WebViews:        0"
+  ],
+  "cpu_sample": "Tasks: 1 total,   0 running,   1 sleeping,   0 stopped,   0 zombie\n  Mem:  5583112K total,  5399924K used,   183188K free,     1512K buffers\n Swap:  4187328K total,  3177044K used,  1010284K free,  1426600K cached\n800%cpu  37%user   7%nice  81%sys 663%idle   0%iow   7%irq   4%sirq   0%host\n  PID USER         PR  NI VIRT  RES  SHR S[%CPU] %MEM     TIME+ ARGS\n18070 u0_a141      10 -10  17G 249M 175M S  0.0   4.5   0:13.34 com.stillfocus.app.qa",
+  "restored_font_scale": "1.0",
+  "restored_user_rotation": "0"
+}

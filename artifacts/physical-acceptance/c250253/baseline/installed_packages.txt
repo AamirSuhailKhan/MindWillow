@@ -1,0 +1,47 @@
+﻿=== com.stillfocus.app === NOT_INSTALLED
+=== com.stillfocus.app.qa === NOT_INSTALLED
+=== com.JindoBlu.FourPlayers ===
+Package [com.JindoBlu.FourPlayers] (89e598c):
+versionCode=2590 minSdk=23 targetSdk=36
+versionName=3.5.1
+lastUpdateTime=2026-11-28 13:11:51
+=== in.amazon.mShop.android.shopping ===
+Package [in.amazon.mShop.android.shopping] (3729fd7):
+versionCode=1243262206 minSdk=31 targetSdk=36
+versionName=32.20.2.300
+lastUpdateTime=2026-11-16 16:12:00
+Package [in.amazon.mShop.android.shopping] (614fbad):
+versionCode=1241311011 minSdk=28 targetSdk=35
+versionName=32.4.0.300
+lastUpdateTime=1970-01-01 05:29:59
+=== com.google.android.youtube ===
+Package [com.google.android.youtube] (289c12a):
+versionCode=1561317016 minSdk=32 targetSdk=37
+versionName=21.47.483
+lastUpdateTime=2026-11-25 19:49:53
+Package [com.google.android.youtube] (7653a60):
+versionCode=1560798656 minSdk=28 targetSdk=36
+versionName=21.03.36
+lastUpdateTime=1970-01-01 05:29:59
+=== com.instagram.android ===
+Package [com.instagram.android] (8e371e):
+versionCode=386314341 minSdk=28 targetSdk=37
+versionName=457.0.0.55.73
+lastUpdateTime=2026-11-29 16:18:11
+=== com.snapchat.android === NOT_INSTALLED
+=== com.android.chrome ===
+Package [com.android.chrome] (24e66ad):
+versionCode=812710704 minSdk=32 targetSdk=36
+versionName=158.0.8127.107
+lastUpdateTime=2026-12-04 19:04:00
+Package [com.android.chrome] (56e9a4f):
+versionCode=749919233 minSdk=29 targetSdk=36
+versionName=143.0.7499.192
+lastUpdateTime=1970-01-01 05:29:59
+=== com.brave.browser ===
+Package [com.brave.browser] (708ba62):
+versionCode=430006204 minSdk=32 targetSdk=36
+versionName=1.100.62
+lastUpdateTime=2026-12-05 18:42:49
+=== com.google.android.apps.youtube.kids === NOT_INSTALLED
+=== ai.regainapp === NOT_INSTALLED

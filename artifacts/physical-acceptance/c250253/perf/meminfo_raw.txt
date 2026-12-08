@@ -1,0 +1,67 @@
+Applications Memory Usage (in Kilobytes):
+Uptime: 113229163 Realtime: 258474559
+
+** MEMINFO in pid 18070 [com.stillfocus.app.qa] **
+                   Pss  Private  Private  SwapPss      Rss     Heap     Heap     Heap
+                 Total    Dirty    Clean    Dirty    Total     Size    Alloc     Free
+                ------   ------   ------   ------   ------   ------   ------   ------
+  Native Heap    34228    34128       56       43    35452    57948    39378    14888
+  Dalvik Heap    15000    14840      104      110    15800    18733     6445    12288
+ Dalvik Other    14610     4372        0        0    25140                           
+        Stack     1748     1748        0        0     1760                           
+       Ashmem       54        0        0        0      528                           
+    Other dev       34        8       16        0      744                           
+     .so mmap    10108      304     4016       17    59528                           
+    .jar mmap     4322        0     1232        0    49984                           
+    .apk mmap     5568        0     3968        0     7996                           
+    .ttf mmap      637        0      448        0     1012                           
+    .dex mmap    19616       36    19568        0    20364                           
+    .oat mmap       24        0        0        0     1600                           
+    .art mmap     9769     8248      972       76    19408                           
+   Other mmap      278       36       96        0     1300                           
+   EGL mtrack     6774     6774        0        0     6774                           
+    GL mtrack    26036    26036        0        0    26036                           
+      Unknown     1055      736      292        2     1576                           
+        TOTAL   150109    97266    30768      248   275002    76681    45823    27176
+ 
+ App Summary
+                       Pss(KB)                        Rss(KB)
+                        ------                         ------
+           Java Heap:    24060                          35208
+         Native Heap:    34128                          35452
+                Code:    29772                         161148
+               Stack:     1748                           1760
+            Graphics:    32810                          32810
+       Private Other:     5516
+              System:    22075
+             Unknown:                                    8624
+ 
+           TOTAL PSS:   150109            TOTAL RSS:   275002       TOTAL SWAP PSS:      248
+ 
+ Objects
+               Views:       14         ViewRootImpl:        1
+         AppContexts:       10           Activities:        1
+              Assets:       52        AssetManagers:        0
+       Local Binders:       17        Proxy Binders:      105
+       Parcel memory:       20         Parcel count:       50
+    Death Recipients:        2             WebViews:        0
+ 
+ Native Allocations
+                         Count                       Total(kB)
+                        ------                         ------
+    Other (malloced):     1211                            114
+ Other (nonmalloced):       98                             74
+   Bitmap (malloced):       39                            776
+ 
+ SQL
+         MEMORY_USED:      399
+  PAGECACHE_OVERFLOW:      182          MALLOC_SIZE:       46
+ 
+ DATABASES
+      pgsz     dbsz   Lookaside(b) cache hits cache misses cache size  Dbname
+PER CONNECTION STATS
+         4      200             22    11    23     2  /data/user/0/com.stillfocus.app.qa/databases/stillfocus.db
+         4      200            123   246    41    21  /data/user/0/com.stillfocus.app.qa/databases/stillfocus.db (1)
+POOL STATS
+     cache hits  cache misses    cache size  Dbname
+            257            66           323  /data/user/0/com.stillfocus.app.qa/databases/stillfocus.db
