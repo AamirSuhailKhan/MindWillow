@@ -26,9 +26,10 @@ sealed interface PrivacyOptionsOutcome {
  * The default `adfree` flavor supplies a strict no-op implementation with zero Ads/UMP SDKs.
  */
 interface RewardedAdController {
+    fun isProductionAdUnitConfigured(): Boolean
+
     fun requestAndShowRewardedAd(
         activity: ComponentActivity,
-        unitId: String,
         debugLocal: Boolean,
         isAdultEligible: () -> Boolean,
         prepareClaim: suspend () -> Result<String>,

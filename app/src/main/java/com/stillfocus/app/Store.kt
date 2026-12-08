@@ -1566,10 +1566,10 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context.app
 
         if (curMode != null && !curMode.clock.stopwatchMode && !curMode.clock.paused) {
             val rem = curMode.clock.remaining(nowWall, nowElapsed, boot)
-            if (rem > 0L) FocusScheduler.scheduleCompletion(ctx, rem)
+            FocusScheduler.resyncCompletionAlarm(ctx, rem)
         } else if (curMode == null && openSession != null) {
             val rem = openSession.remaining(ctx)
-            if (rem > 0L) FocusScheduler.scheduleCompletion(ctx, rem)
+            FocusScheduler.resyncCompletionAlarm(ctx, rem)
         }
         FocusScheduler.scheduleBedtimeReminder(ctx, prefs.getBoolean("gentle_bedtime_reminder", false))
         emitSnapshot(syncSurfaces = syncSurfaces)

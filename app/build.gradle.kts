@@ -16,8 +16,6 @@ android {
         targetSdk = 36
         versionCode = 4
         versionName = "2.3.0"
-        buildConfigField("String", "API_URL", quoted(prop("API_URL")))
-        buildConfigField("String", "AD_UNIT", quoted(prop("ADMOB_REWARDED_ID", "ca-app-pub-3940256099942544/5224354917")))
         buildConfigField("String", "PRODUCT_ID", quoted(prop("PLAY_PRODUCT_ID", "stillfocus_monthly")))
     }
     flavorDimensions += "distribution"
@@ -26,10 +24,13 @@ android {
             dimension = "distribution"
             isDefault = true
             buildConfigField("boolean", "ADS_ENABLED", "false")
+            buildConfigField("String", "API_URL", quoted(""))
         }
         create("monetized") {
             dimension = "distribution"
             buildConfigField("boolean", "ADS_ENABLED", "true")
+            buildConfigField("String", "API_URL", quoted(prop("API_URL")))
+            buildConfigField("String", "AD_UNIT", quoted(prop("ADMOB_REWARDED_ID", "ca-app-pub-3940256099942544/5224354917")))
             manifestPlaceholders["admobAppId"] = prop("ADMOB_APP_ID", "ca-app-pub-3940256099942544~3347511713")
         }
     }

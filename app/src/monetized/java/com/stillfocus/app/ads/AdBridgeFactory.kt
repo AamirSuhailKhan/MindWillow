@@ -13,6 +13,7 @@ import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
 import com.google.android.gms.ads.rewarded.ServerSideVerificationOptions
 import com.google.android.ump.ConsentRequestParameters
 import com.google.android.ump.UserMessagingPlatform
+import com.stillfocus.app.BuildConfig
 import com.stillfocus.core.AdSafetyPolicy
 import com.stillfocus.core.UserAgeContext
 import kotlinx.coroutines.launch
@@ -30,9 +31,11 @@ private class MonetizedRewardedAdController : RewardedAdController {
     private var loadedAd: RewardedAd? = null
     private var requestGeneration = 0L
 
+    override fun isProductionAdUnitConfigured(): Boolean =
+        BuildConfig.DEBUG || !BuildConfig.AD_UNIT.startsWith("ca-app-pub-3940256099942544")
+
     override fun requestAndShowRewardedAd(
         activity: ComponentActivity,
-        unitId: String,
         debugLocal: Boolean,
         isAdultEligible: () -> Boolean,
         prepareClaim: suspend () -> Result<String>,
@@ -41,6 +44,11 @@ private class MonetizedRewardedAdController : RewardedAdController {
         if (!isAdultEligible()) {
             onOutcome(AdRequestOutcome.UnavailableChildSafe)
             return
+        }
+        val unitId = if (BuildConfig.DEBUG) {
+            "ca-app-pub-3940256099942544/5224354917"
+        } else {
+            BuildConfig.AD_UNIT
         }
 
         val gen = requestGeneration

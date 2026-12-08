@@ -73,6 +73,20 @@ class StageEVerificationTest {
             "BootReceiver must handle MY_PACKAGE_REPLACED for alarm re-sync",
             xml.contains("android.intent.action.MY_PACKAGE_REPLACED")
         )
+        assertTrue(
+            "BootReceiver must handle SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED",
+            xml.contains("android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED")
+        )
+        assertFalse("Common manifest must not force INTERNET onto adfree builds", xml.contains("android.permission.INTERNET"))
+        assertFalse("Common manifest must not force ACCESS_NETWORK_STATE onto adfree builds", xml.contains("android.permission.ACCESS_NETWORK_STATE"))
+
+        val adfreeManifest = resolveAppFile("src/adfree/AndroidManifest.xml").readText(Charsets.UTF_8)
+        assertTrue(adfreeManifest.contains("android.permission.INTERNET") && adfreeManifest.contains("tools:node=\"remove\""))
+        assertTrue(adfreeManifest.contains("android.permission.ACCESS_NETWORK_STATE") && adfreeManifest.contains("tools:node=\"remove\""))
+
+        val monetizedManifest = resolveAppFile("src/monetized/AndroidManifest.xml").readText(Charsets.UTF_8)
+        assertTrue(monetizedManifest.contains("android.permission.INTERNET"))
+        assertTrue(monetizedManifest.contains("android.permission.ACCESS_NETWORK_STATE"))
         val realEncoded = com.stillfocus.core.LocalBackupCodec.encode(
             com.stillfocus.core.LocalBackupCodec.ParsedBackup(
                 schema = 6,

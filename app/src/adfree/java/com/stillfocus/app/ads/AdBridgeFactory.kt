@@ -12,9 +12,10 @@ object AdBridgeFactory {
 }
 
 private object NoOpRewardedAdController : RewardedAdController {
+    override fun isProductionAdUnitConfigured(): Boolean = false
+
     override fun requestAndShowRewardedAd(
         activity: ComponentActivity,
-        unitId: String,
         debugLocal: Boolean,
         isAdultEligible: () -> Boolean,
         prepareClaim: suspend () -> Result<String>,

@@ -3,7 +3,6 @@ package com.stillfocus.app.ui.screens
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
-import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -75,6 +74,7 @@ import com.stillfocus.app.InstalledAppInfo
 import com.stillfocus.app.R
 import com.stillfocus.app.Store
 import com.stillfocus.app.StoreSnapshot
+import com.stillfocus.app.UsageTracker
 import com.stillfocus.app.ui.components.BotanicalCard
 import com.stillfocus.app.ui.components.CalmHorizonArt
 import com.stillfocus.app.ui.components.GardenIllustration
@@ -722,9 +722,7 @@ fun StatsScreen(
                         message = stringResource(R.string.stats_screentime_perm),
                         actionLabel = stringResource(R.string.stats_open_usage_btn),
                         onAction = {
-                            context.startActivity(
-                                Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            )
+                            UsageTracker.openUsageAccessSettings(context)
                         }
                     )
                 } else if (deviceUsage.isEmpty()) {

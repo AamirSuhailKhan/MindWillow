@@ -121,11 +121,11 @@ class Monetization(private val activity: MainActivity, private val store: Store)
     private var restoreInFlight = false
 
     /**
-     * Constructs BillingClient strictly on demand for adult non-child profiles so underage
-     * and unknown-age sessions never initialize Play Billing.
+     * Constructs BillingClient strictly on demand for adult non-child profiles with a
+     * configured backend so offline/child sessions never initialize Play Billing.
      */
     private fun getOrCreateBillingClient(): BillingClient? {
-        if (childSafeIsolated) return null
+        if (childSafeIsolated || BuildConfig.API_URL.isBlank()) return null
         client?.let { return it }
         val built = BillingClient.newBuilder(activity)
             .enablePendingPurchases(
@@ -675,19 +675,13 @@ class Monetization(private val activity: MainActivity, private val store: Store)
             message = lstr(R.string.ads_service_unconfigured)
             return
         }
-        if (!BuildConfig.DEBUG && BuildConfig.AD_UNIT.startsWith("ca-app-pub-3940256099942544")) {
+        if (!adController.isProductionAdUnitConfigured()) {
             message = lstr(R.string.ads_prod_unit_unconfigured)
             return
-        }
-        val unitId = if (BuildConfig.DEBUG) {
-            "ca-app-pub-3940256099942544/5224354917"
-        } else {
-            BuildConfig.AD_UNIT
         }
         busy = true
         adController.requestAndShowRewardedAd(
             activity = activity,
-            unitId = unitId,
             debugLocal = debugLocal,
             isAdultEligible = { BuildConfig.ADS_ENABLED && !childSafeIsolated },
             prepareClaim = {

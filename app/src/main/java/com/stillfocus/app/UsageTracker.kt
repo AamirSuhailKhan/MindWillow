@@ -12,9 +12,11 @@ import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Process
+import android.provider.Settings
 import android.util.LruCache
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
+import androidx.core.net.toUri
 import com.stillfocus.core.AppPickCategory
 import com.stillfocus.core.ModeCatalog
 import com.stillfocus.core.RawUsageEvent
@@ -117,11 +119,28 @@ object AppIconCache {
 }
 
 object UsageTracker {
+    @Suppress("DEPRECATION")
     fun hasUsageAccess(context: Context): Boolean {
         val ops = context.getSystemService(AppOpsManager::class.java) ?: return false
-        @Suppress("DEPRECATION")
-        val mode = ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName)
+        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName)
+        } else {
+            ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName)
+        }
         return mode == AppOpsManager.MODE_ALLOWED
+    }
+
+    /** Opens Usage Access settings scoped to this package when supported, with list fallback. */
+    fun openUsageAccessSettings(context: Context) {
+        val scoped = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
+            data = "package:${context.packageName}".toUri()
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val listFallback = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(scoped) }
+            .onFailure { runCatching { context.startActivity(listFallback) } }
     }
 
     fun loadInstalledApps(context: Context, protected: Set<String>): List<InstalledAppInfo> {

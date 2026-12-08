@@ -11,9 +11,11 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.SystemClock
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import com.stillfocus.core.STANDALONE_BREAK_ID
 import com.stillfocus.core.isStandaloneSessionId
 
@@ -34,6 +36,37 @@ object FocusScheduler {
     fun isExactAlarmPermitted(context: Context): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
             context.getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() == true
+
+    /**
+     * Re-validates exact-alarm permission state and reschedules or cancels the active
+     * completion alarm so mid-session OS permission toggles take effect immediately.
+     */
+    fun resyncCompletionAlarm(context: Context, remainingMs: Long) {
+        if (remainingMs <= 0L) {
+            cancelCompletion(context)
+            return
+        }
+        scheduleCompletion(context, remainingMs)
+    }
+
+    /**
+     * Opens the system "Alarms & reminders" screen for this package (Android 12+),
+     * falling back to app details on OEMs that disallow the deep link.
+     */
+    fun openExactAlarmSettings(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val pkgUri = "package:${context.packageName}".toUri()
+        val req = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+            data = pkgUri
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = pkgUri
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(req) }
+            .onFailure { runCatching { context.startActivity(fallback) } }
+    }
 
     fun ensureChannel(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return

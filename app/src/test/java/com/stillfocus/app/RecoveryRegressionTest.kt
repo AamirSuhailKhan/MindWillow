@@ -285,5 +285,25 @@ class RecoveryRegressionTest {
         assertTrue(hiStringsXml.contains("<string name=\"app_name\">MindWillow</string>"))
         val qaHiStringsXml = resolveAppFile("src/qa/res/values-hi/strings.xml").readText(Charsets.UTF_8)
         assertTrue(qaHiStringsXml.contains("MindWillow QA"))
+
+        val hasAdUnitField = BuildConfig::class.java.declaredFields.any { it.name == "AD_UNIT" }
+        assertEquals(BuildConfig.ADS_ENABLED, hasAdUnitField)
+        if (!BuildConfig.ADS_ENABLED) {
+            assertEquals("", BuildConfig.API_URL)
+        }
+
+        val schedulerKt = resolveAppFile("src/main/java/com/stillfocus/app/FocusScheduler.kt").readText(Charsets.UTF_8)
+        assertTrue(schedulerKt.contains("fun resyncCompletionAlarm"))
+        assertTrue(schedulerKt.contains("fun openExactAlarmSettings"))
+
+        val bootKt = resolveAppFile("src/main/java/com/stillfocus/app/BootReceiver.kt").readText(Charsets.UTF_8)
+        assertTrue(bootKt.contains("ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"))
+
+        val usageKt = resolveAppFile("src/main/java/com/stillfocus/app/UsageTracker.kt").readText(Charsets.UTF_8)
+        assertTrue(usageKt.contains("unsafeCheckOpNoThrow"))
+        assertTrue(usageKt.contains("fun openUsageAccessSettings"))
+
+        val proguardTxt = resolveAppFile("proguard-rules.pro").readText(Charsets.UTF_8)
+        assertTrue(proguardTxt.contains("-keep class com.stillfocus.app.UsageTracker"))
     }
 }

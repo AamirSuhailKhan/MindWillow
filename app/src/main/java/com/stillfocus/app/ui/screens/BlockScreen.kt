@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.stillfocus.app.AppRuntimeState
 import com.stillfocus.app.AppUsageInfo
+import com.stillfocus.app.FocusScheduler
 import com.stillfocus.app.InstalledAppInfo
 import com.stillfocus.app.LocaleHelper
 import com.stillfocus.app.ParentAuthController
@@ -77,6 +78,7 @@ import com.stillfocus.app.R
 import com.stillfocus.app.Rule
 import com.stillfocus.app.Store
 import com.stillfocus.app.StoreSnapshot
+import com.stillfocus.app.UsageTracker
 import com.stillfocus.app.daysFromMask
 import com.stillfocus.app.ui.components.AccessibleSwitchRow
 import com.stillfocus.app.ui.components.AppIconBadge
@@ -424,7 +426,7 @@ fun BlockScreen(
                         }
                         if (!usageAllowed) {
                             OutlinedButton(
-                                onClick = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) },
+                                onClick = { UsageTracker.openUsageAccessSettings(context) },
                                 shape = RoundedCornerShape(24.dp),
                                 modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
                             ) {
@@ -479,7 +481,7 @@ fun BlockScreen(
                             }
                             if (!usageAllowed) {
                                 OutlinedButton(
-                                    onClick = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) },
+                                    onClick = { UsageTracker.openUsageAccessSettings(context) },
                                     shape = RoundedCornerShape(24.dp),
                                     modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
                                 ) {
@@ -535,16 +537,7 @@ fun BlockScreen(
                         color = extras.skyInk
                     )
                     OutlinedButton(
-                        onClick = {
-                            val req = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
-                                data = "package:${context.packageName}".toUri()
-                            }
-                            val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                                data = "package:${context.packageName}".toUri()
-                            }
-                            runCatching { context.startActivity(req) }
-                                .onFailure { runCatching { context.startActivity(fallback) } }
-                        },
+                        onClick = { FocusScheduler.openExactAlarmSettings(context) },
                         shape = RoundedCornerShape(24.dp),
                         modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
                     ) {
