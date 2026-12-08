@@ -443,4 +443,106 @@ class RecoveryRegressionTest {
         assertFalse(combined.contains("UsagePermissionHelper"))
         assertFalse(combined.contains("ShieldKeeper"))
     }
+
+    @Test
+    fun regainGrowthAndUninstallGuardContractsHold() {
+        val noStreak = SessionShareCard.buildText(
+            SessionSharePayload(subject = "", minutes = 25, plantName = "Willow")
+        )
+        assertTrue(noStreak.contains("25 minutes of focus"))
+        assertTrue(noStreak.contains("Willow"))
+        assertTrue(noStreak.contains("MindWillow"))
+
+        val withStreak = SessionShareCard.buildText(
+            SessionSharePayload(subject = "Physics", minutes = 45, plantName = "Lotus", streakDays = 4)
+        )
+        assertTrue(withStreak.contains("4-day streak."))
+
+        val now = 1_700_000_000_000L
+        assertFalse(ReviewPrompter.shouldPromptForReview(4, 5, 0L, 0, now))
+        assertTrue(ReviewPrompter.shouldPromptForReview(5, 5, 0L, 0, now))
+        assertFalse(
+            ReviewPrompter.shouldPromptForReview(
+                completedFocusSessions = 8,
+                minimumCompletedSessions = 5,
+                lastPromptAtMs = now - 10L * 24L * 60L * 60L * 1000L,
+                promptCount = 1,
+                nowMs = now
+            )
+        )
+        assertTrue(
+            ReviewPrompter.shouldPromptForReview(
+                completedFocusSessions = 12,
+                minimumCompletedSessions = 5,
+                lastPromptAtMs = now - (ReviewPrompter.SIXTY_DAYS_MS + 1_000L),
+                promptCount = 1,
+                nowMs = now
+            )
+        )
+        assertFalse(
+            ReviewPrompter.shouldPromptForReview(
+                completedFocusSessions = 50,
+                minimumCompletedSessions = 5,
+                lastPromptAtMs = 0L,
+                promptCount = ReviewPrompter.MAX_LIFETIME_PROMPTS,
+                nowMs = now
+            )
+        )
+
+        val partnerMsg = AccountabilityShare.buildMessage(
+            partner = AccountabilityPartner(name = "Aarav"),
+            minutes = 30,
+            plantName = "Bamboo",
+            subject = "Math"
+        )
+        assertTrue(partnerMsg.contains("Hi Aarav"))
+        assertTrue(partnerMsg.contains("30 minute Math"))
+        assertTrue(partnerMsg.contains("Bamboo"))
+
+        assertTrue(
+            StrictUninstallGuard.matchesUninstallSurface(
+                eventPkg = "com.android.settings",
+                visibleText = "App info MindWillow Force stop Uninstall",
+                ownPackageName = "com.stillfocus.app"
+            )
+        )
+        assertTrue(
+            StrictUninstallGuard.matchesUninstallSurface(
+                eventPkg = "com.google.android.packageinstaller",
+                visibleText = "com.stillfocus.app अनइंस्टॉल करें?",
+                ownPackageName = "com.stillfocus.app"
+            )
+        )
+        assertFalse(
+            StrictUninstallGuard.matchesUninstallSurface(
+                eventPkg = "com.android.settings",
+                visibleText = "App info Chrome Force stop",
+                ownPackageName = "com.stillfocus.app"
+            )
+        )
+        assertFalse(
+            StrictUninstallGuard.matchesUninstallSurface(
+                eventPkg = "com.whatsapp",
+                visibleText = "MindWillow uninstall",
+                ownPackageName = "com.stillfocus.app"
+            )
+        )
+
+        val manifest = resolveAppFile("src/main/AndroidManifest.xml").readText(Charsets.UTF_8)
+        assertTrue(manifest.contains("androidx.core.content.FileProvider"))
+        assertTrue(manifest.contains("@xml/file_paths"))
+        assertTrue(resolveAppFile("src/main/res/xml/file_paths.xml").exists())
+
+        val accKt = resolveAppFile("src/main/java/com/stillfocus/app/FocusAccessibility.kt").readText(Charsets.UTF_8)
+        assertTrue(accKt.contains("StrictUninstallGuard.isUninstallOrAppInfoSurfaceForUs"))
+
+        val themeKt = resolveAppFile("src/main/java/com/stillfocus/app/ui/theme/Theme.kt").readText(Charsets.UTF_8)
+        assertTrue(themeKt.contains("useDynamicColor: Boolean = false"))
+
+        val mainKt = resolveAppFile("src/main/java/com/stillfocus/app/MainActivity.kt").readText(Charsets.UTF_8)
+        assertTrue(mainKt.contains("SessionShareCard.shareTextOnly"))
+        assertTrue(mainKt.contains("ReviewPrompter.maybeAskForReview"))
+        assertTrue(mainKt.contains("AccountabilityPartnerStore"))
+        assertTrue(mainKt.contains("use_dynamic_color"))
+    }
 }

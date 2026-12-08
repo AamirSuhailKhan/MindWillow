@@ -31,8 +31,12 @@ fun PremiumSettingsScreen(
     simpleView: Boolean,
     reduceMotion: Boolean,
     darkModeLabel: String,
+    useDynamicColor: Boolean = false,
+    accountabilityPartnerName: String? = null,
     onSimpleViewChange: (Boolean) -> Unit,
     onReduceMotionChange: (Boolean) -> Unit,
+    onDynamicColorChange: (Boolean) -> Unit = {},
+    onAccountabilityClick: () -> Unit = {},
     onAppearanceClick: () -> Unit,
     onBackupClick: () -> Unit,
     onParentControlsClick: () -> Unit,
@@ -88,11 +92,26 @@ fun PremiumSettingsScreen(
                     checked = reduceMotion,
                     onCheckedChange = onReduceMotionChange
                 )
+                Spacer(Modifier.height(14.dp))
+                SettingsSwitchRow(
+                    title = stringResource(R.string.dynamic_color_title),
+                    subtitle = stringResource(R.string.dynamic_color_subtitle),
+                    checked = useDynamicColor,
+                    onCheckedChange = onDynamicColorChange
+                )
             }
 
             PremiumSectionTitle(stringResource(R.string.premium_more_account_title))
 
             PremiumCard {
+                SettingsActionRow(
+                    title = stringResource(R.string.accountability_partner),
+                    subtitle = accountabilityPartnerName?.let {
+                        stringResource(R.string.accountability_partner_sharing_fmt, it)
+                    } ?: stringResource(R.string.accountability_partner_subtitle),
+                    onClick = onAccountabilityClick
+                )
+                Spacer(Modifier.height(12.dp))
                 SettingsActionRow(
                     title = stringResource(R.string.premium_more_appearance),
                     subtitle = darkModeLabel,

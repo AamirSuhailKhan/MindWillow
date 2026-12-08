@@ -96,6 +96,7 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.4")
     implementation("com.android.billingclient:billing:8.3.0")
+    implementation("com.google.android.play:review-ktx:2.0.2")
     "monetizedImplementation"("com.google.android.gms:play-services-ads:24.7.0")
     "monetizedImplementation"("com.google.android.ump:user-messaging-platform:3.2.0")
     testImplementation("junit:junit:4.13.2")

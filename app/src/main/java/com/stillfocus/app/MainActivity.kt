@@ -46,6 +46,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -187,6 +189,50 @@ class MainActivity : ComponentActivity() {
         val activeSound by AmbientAudioBus.selectedMode.collectAsState()
         var handledNaturalFocusId by remember { mutableLongStateOf(store.snapshot.value.lastNaturalFocusEventId) }
         var completedFocusSubject by remember { mutableStateOf<String?>(null) }
+        var useDynamicColor by rememberSaveable { mutableStateOf(store.prefs.getBoolean("use_dynamic_color", false)) }
+        var accountabilityPartner by remember { mutableStateOf(AccountabilityPartnerStore.get(this@MainActivity)) }
+        var showAccountabilityDialog by remember { mutableStateOf(false) }
+
+        fun completedFocusSessionsCount(): Int =
+            store.snapshot.value.history.count { session ->
+                session.kind == "focus" && session.finished != null
+            }
+
+        fun maybePromptReviewAfterCompletion() {
+            lifecycleScope.launch {
+                ReviewPrompter.maybeAskForReview(
+                    activity = this@MainActivity,
+                    prefs = store.prefs,
+                    completedFocusSessions = completedFocusSessionsCount()
+                )
+            }
+        }
+
+        fun shareLastCompletedFocus() {
+            val current = store.snapshot.value
+            val last = current.history
+                .filter { it.kind == "focus" && it.finished != null }
+                .maxByOrNull { it.finished ?: 0L }
+
+            if (last == null) {
+                notice = getString(R.string.no_completed_focus_to_share)
+                return
+            }
+
+            val minutes = (last.actual / 60_000L).toInt().coerceAtLeast(1)
+            val subject = last.subject.ifBlank { getString(R.string.focus_session) }
+            SessionShareCard.shareTextOnly(
+                context = this@MainActivity,
+                payload = SessionSharePayload(
+                    subject = subject,
+                    minutes = minutes,
+                    plantName = getString(R.string.share_default_plant_name),
+                    streakDays = 0,
+                    footerLine = getString(R.string.share_focus_message)
+                ),
+                chooserTitle = getString(R.string.share_focus)
+            )
+        }
         val snackbarHostState = remember { SnackbarHostState() }
         val notifDeniedMsg = stringResource(R.string.notif_denied_notice)
         val notifPermLauncher = rememberLauncherForActivityResult(
@@ -328,6 +374,7 @@ class MainActivity : ComponentActivity() {
                 handledNaturalFocusId = snap.lastNaturalFocusEventId
                 if (!snap.isSessionActive()) {
                     completedFocusSubject = snap.lastNaturalFocusSubject ?: "General"
+                    maybePromptReviewAfterCompletion()
                 }
             }
         }
@@ -379,7 +426,10 @@ class MainActivity : ComponentActivity() {
             tab = idx
         }
 
-        StillFocusTheme(darkTheme = dark) {
+        StillFocusTheme(
+            darkTheme = dark,
+            useDynamicColor = useDynamicColor
+        ) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val layoutSpec = ResponsiveLayoutPolicy.evaluate(
                     widthDp = maxWidth.value.toInt(),
@@ -694,12 +744,21 @@ class MainActivity : ComponentActivity() {
                                         AppearanceMode.LIGHT -> stringResource(R.string.appearance_light)
                                         AppearanceMode.DARK -> stringResource(R.string.appearance_dark)
                                     },
+                                    useDynamicColor = useDynamicColor,
+                                    accountabilityPartnerName = accountabilityPartner?.name,
                                     onSimpleViewChange = { enabled ->
                                         store.setPrefBooleanAsync("easy_mode", enabled)
                                     },
                                     onReduceMotionChange = { enabled ->
                                         reduceMotion = enabled
                                         store.setPrefBooleanAsync("reduce_motion", enabled)
+                                    },
+                                    onDynamicColorChange = { enabled ->
+                                        useDynamicColor = enabled
+                                        store.prefs.edit { putBoolean("use_dynamic_color", enabled) }
+                                    },
+                                    onAccountabilityClick = {
+                                        showAccountabilityDialog = true
                                     },
                                     onAppearanceClick = { showFullMoreSettings = true },
                                     onBackupClick = { showFullMoreSettings = true },
@@ -1107,7 +1166,20 @@ class MainActivity : ComponentActivity() {
                             Text(stringResource(R.string.focus_complete_title))
                         }
                     },
-                    text = { Text(stringResource(R.string.focus_complete_desc_fmt, displayFinished)) },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(stringResource(R.string.focus_complete_desc_fmt, displayFinished))
+                            OutlinedButton(
+                                onClick = {
+                                    shareLastCompletedFocus()
+                                    completedFocusSubject = null
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(stringResource(R.string.share_focus))
+                            }
+                        }
+                    },
                     confirmButton = {
                         TextButton(
                             onClick = {
@@ -1130,6 +1202,107 @@ class MainActivity : ComponentActivity() {
                     dismissButton = {
                         TextButton(onClick = { completedFocusSubject = null }) {
                             Text(stringResource(R.string.focus_complete_done))
+                        }
+                    }
+                )
+            }
+            if (showAccountabilityDialog) {
+                var partnerNameInput by remember(showAccountabilityDialog) {
+                    mutableStateOf(accountabilityPartner?.name.orEmpty())
+                }
+                var partnerChannelInput by remember(showAccountabilityDialog) {
+                    mutableStateOf(accountabilityPartner?.channelHint ?: "WhatsApp")
+                }
+                AlertDialog(
+                    onDismissRequest = { showAccountabilityDialog = false },
+                    title = { Text(stringResource(R.string.accountability_partner)) },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                text = stringResource(R.string.accountability_partner_subtitle),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            OutlinedTextField(
+                                value = partnerNameInput,
+                                onValueChange = { partnerNameInput = it },
+                                label = { Text(stringResource(R.string.accountability_partner_name_hint)) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = partnerChannelInput,
+                                onValueChange = { partnerChannelInput = it },
+                                label = { Text(stringResource(R.string.accountability_partner_channel_hint)) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            val savedPartner = accountabilityPartner
+                            if (savedPartner != null) {
+                                OutlinedButton(
+                                    onClick = {
+                                        val last = snap.history
+                                            .filter { it.kind == "focus" && it.finished != null }
+                                            .maxByOrNull { it.finished ?: 0L }
+                                        if (last == null) {
+                                            notice = getString(R.string.no_completed_focus_to_share)
+                                        } else {
+                                            val mins = (last.actual / 60_000L).toInt().coerceAtLeast(1)
+                                            val subj = last.subject.ifBlank { getString(R.string.focus_session) }
+                                            AccountabilityShare.share(
+                                                context = this@MainActivity,
+                                                partner = savedPartner,
+                                                minutes = mins,
+                                                plantName = getString(R.string.share_default_plant_name),
+                                                subject = subj
+                                            )
+                                        }
+                                        showAccountabilityDialog = false
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(stringResource(R.string.accountability_partner_share_now))
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                val trimmed = partnerNameInput.trim()
+                                if (trimmed.isBlank()) {
+                                    AccountabilityPartnerStore.clear(this@MainActivity)
+                                    accountabilityPartner = null
+                                } else {
+                                    val updated = AccountabilityPartner(
+                                        name = trimmed,
+                                        channelHint = partnerChannelInput.trim().ifBlank { "WhatsApp" }
+                                    )
+                                    AccountabilityPartnerStore.save(this@MainActivity, updated)
+                                    accountabilityPartner = updated
+                                }
+                                notice = getString(R.string.accountability_partner_saved)
+                                showAccountabilityDialog = false
+                            }
+                        ) {
+                            Text(stringResource(R.string.accountability_partner_save))
+                        }
+                    },
+                    dismissButton = {
+                        if (accountabilityPartner != null) {
+                            TextButton(
+                                onClick = {
+                                    AccountabilityPartnerStore.clear(this@MainActivity)
+                                    accountabilityPartner = null
+                                    notice = getString(R.string.accountability_partner_saved)
+                                    showAccountabilityDialog = false
+                                }
+                            ) {
+                                Text(stringResource(R.string.accountability_partner_clear))
+                            }
+                        } else {
+                            TextButton(onClick = { showAccountabilityDialog = false }) {
+                                Text(stringResource(R.string.focus_complete_done))
+                            }
                         }
                     }
                 )

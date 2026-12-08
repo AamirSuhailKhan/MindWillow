@@ -1196,4 +1196,24 @@
     <string name="premium_subject_reading">पठन</string>
     <string name="premium_subject_exam">परीक्षा</string>
     <string name="premium_subject_nophone">नो फ़ोन</string>
+
+    <!-- Share, Review, Accountability & Dynamic Color -->
+    <string name="share_focus">फोकस शेयर करें</string>
+    <string name="focus_session">फोकस सेशन</string>
+    <string name="share_default_plant_name">पौधा</string>
+    <string name="no_completed_focus_to_share">पहले एक फोकस सेशन पूरा करें, फिर आप अपना गार्डन शेयर कर सकते हैं।</string>
+    <string name="accountability_partner">जवाबदेही साथी</string>
+    <string name="accountability_partner_subtitle">एक ऐसा व्यक्ति जोड़ें जिससे आप अपना वादा निभाना चाहते हैं।</string>
+    <string name="accountability_partner_sharing_fmt">%1$s के साथ शेयर</string>
+    <string name="accountability_partner_name_hint">साथी का नाम</string>
+    <string name="accountability_partner_channel_hint">ऐप या माध्यम (जैसे WhatsApp)</string>
+    <string name="accountability_partner_save">सेव करें</string>
+    <string name="accountability_partner_clear">हटाएं</string>
+    <string name="accountability_partner_share_now">आखिरी सेशन शेयर करें</string>
+    <string name="accountability_partner_saved">जवाबदेही साथी अपडेट हो गया।</string>
+    <string name="dynamic_color_title">फोन के रंगों से मिलाएं</string>
+    <string name="dynamic_color_subtitle">Android 12+ वॉलपेपर रंगों का उपयोग करें। बंद रहने पर botanical theme default रहेगी।</string>
+    <string name="share_focus_message">आपका गार्डन तभी बढ़ता है जब आप बढ़ते हैं।</string>
+    <string name="strict_uninstall_guard_title">सख्त अनइंस्टॉल सुरक्षा</string>
+    <string name="strict_uninstall_guard_body">सख्त फोकस के दौरान MindWillow uninstall और app-info रास्ते को सुरक्षित रखता है ताकि सेशन आसानी से bypass न हो।</string>
 </resources>

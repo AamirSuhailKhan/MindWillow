@@ -141,6 +141,18 @@ fun PremiumShieldScreen(
                         onCheckedChange = onToggleStrictDefault
                     )
                 }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = stringResource(R.string.strict_uninstall_guard_title),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = extras.honeyInk
+                )
+                Text(
+                    text = stringResource(R.string.strict_uninstall_guard_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = extras.honeyInk.copy(alpha = 0.84f)
+                )
             }
 
             PremiumSectionTitle(stringResource(R.string.premium_safety_title))

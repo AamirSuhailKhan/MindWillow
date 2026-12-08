@@ -322,6 +322,24 @@ class FocusAccessibility : AccessibilityService() {
             return
         }
 
+        if (snap.isStrictActive()) {
+            val uninstallSurface = runCatching {
+                StrictUninstallGuard.isUninstallOrAppInfoSurfaceForUs(
+                    event = event,
+                    root = rootInActiveWindow,
+                    ownPackageName = packageName,
+                    publicAppName = "MindWillow"
+                )
+            }.getOrDefault(false)
+            if (uninstallSurface) {
+                runCatching { evaluate() }
+                performGlobalAction(GLOBAL_ACTION_HOME)
+                handler.postDelayed({ runCatching { evaluate() } }, 80L)
+                handler.postDelayed({ runCatching { evaluate() } }, 180L)
+                return
+            }
+        }
+
         val nowElapsed = SystemClock.elapsedRealtime()
         syncForegroundWatchdogState(snap, nowElapsed)
 

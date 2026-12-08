@@ -1201,4 +1201,24 @@
     <string name="premium_subject_reading">Reading</string>
     <string name="premium_subject_exam">Exam</string>
     <string name="premium_subject_nophone">No phone</string>
+
+    <!-- Share, Review, Accountability & Dynamic Color -->
+    <string name="share_focus">Share focus</string>
+    <string name="focus_session">Focus session</string>
+    <string name="share_default_plant_name">plant</string>
+    <string name="no_completed_focus_to_share">Finish a focus session first, then you can share your garden.</string>
+    <string name="accountability_partner">Accountability partner</string>
+    <string name="accountability_partner_subtitle">Add one person you want to keep your promise to.</string>
+    <string name="accountability_partner_sharing_fmt">Sharing with %1$s</string>
+    <string name="accountability_partner_name_hint">Partner name</string>
+    <string name="accountability_partner_channel_hint">Channel (e.g. WhatsApp)</string>
+    <string name="accountability_partner_save">Save</string>
+    <string name="accountability_partner_clear">Remove</string>
+    <string name="accountability_partner_share_now">Share latest session</string>
+    <string name="accountability_partner_saved">Accountability partner updated.</string>
+    <string name="dynamic_color_title">Match phone colours</string>
+    <string name="dynamic_color_subtitle">Use Android 12+ wallpaper colours. Botanical theme stays default when off.</string>
+    <string name="share_focus_message">Your garden only grows when you do.</string>
+    <string name="strict_uninstall_guard_title">Strict uninstall protection</string>
+    <string name="strict_uninstall_guard_body">During strict focus, MindWillow protects the uninstall and app-info path so the session cannot be escaped casually.</string>
 </resources>
