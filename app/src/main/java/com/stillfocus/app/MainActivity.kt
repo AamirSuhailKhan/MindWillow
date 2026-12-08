@@ -42,25 +42,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -86,19 +71,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import androidx.lifecycle.lifecycleScope
+import com.stillfocus.app.ui.activeProgressFraction
+import com.stillfocus.app.ui.premium.PremiumActiveFocusScreen
+import com.stillfocus.app.ui.premium.PremiumBottomNav
+import com.stillfocus.app.ui.premium.PremiumFocusSetupScreen
+import com.stillfocus.app.ui.premium.PremiumHomeScreen
+import com.stillfocus.app.ui.premium.PremiumOnboardingScreen
+import com.stillfocus.app.ui.premium.PremiumPermissionsScreen
+import com.stillfocus.app.ui.premium.PremiumRailNav
+import com.stillfocus.app.ui.premium.PremiumSettingsScreen
+import com.stillfocus.app.ui.premium.PremiumShieldScreen
 import com.stillfocus.app.ui.screens.BlockScreen
 import com.stillfocus.app.ui.screens.FocusScreen
 import com.stillfocus.app.ui.screens.KidsModeScreen
 import com.stillfocus.app.ui.screens.ModesScreen
 import com.stillfocus.app.ui.screens.MoreScreen
-import com.stillfocus.app.ui.screens.OnboardingScreen
 import com.stillfocus.app.ui.screens.PlanScreen
 import com.stillfocus.app.ui.screens.StatsScreen
+import com.stillfocus.app.ui.toPremiumHomeUiState
+import com.stillfocus.app.ui.toPremiumShieldUiState
 import com.stillfocus.app.ui.components.formatClockDuration
 import com.stillfocus.app.ui.theme.LocalFocusExtras
 import com.stillfocus.app.ui.theme.StillFocusTheme
@@ -171,9 +165,14 @@ class MainActivity : ComponentActivity() {
         var reduceMotion by remember { mutableStateOf(store.prefs.getBoolean("reduce_motion", false)) }
         var intro by remember { mutableStateOf(!store.prefs.getBoolean("intro", false)) }
         var goalMinutes by remember { mutableIntStateOf(store.prefs.getInt("goal", 120)) }
-        var tab by rememberSaveable { mutableIntStateOf(0) } // 0=Modes, 1=Focus, 2=Shield, 3=Plan, 4=Insights
+        var tab by rememberSaveable { mutableIntStateOf(0) } // 0=Home, 1=Focus, 2=Shield, 3=Plan, 4=Insights
         var shieldSubTab by rememberSaveable { mutableIntStateOf(0) }
         var showSettings by rememberSaveable { mutableStateOf(false) }
+        var showAllModes by rememberSaveable { mutableStateOf(false) }
+        var showFullFocusStudio by rememberSaveable { mutableStateOf(false) }
+        var showFullShieldTools by rememberSaveable { mutableStateOf(false) }
+        var showPermissionsScreen by rememberSaveable { mutableStateOf(false) }
+        var showFullMoreSettings by rememberSaveable { mutableStateOf(false) }
         var notice by remember { mutableStateOf("") }
 
         // Hoisted focus setup state so tab switches never wipe selections
@@ -232,23 +231,29 @@ class MainActivity : ComponentActivity() {
             when (externalTabRequest) {
                 5 -> {
                     showSettings = false
+                    showPermissionsScreen = false
                     tab = 2
                     shieldSubTab = 2
+                    showFullShieldTools = true
                     externalTabRequest = -1
                 }
                 4 -> {
                     showSettings = false
+                    showPermissionsScreen = false
                     tab = 2
                     shieldSubTab = 3
+                    showFullShieldTools = true
                     externalTabRequest = -1
                 }
                 1 -> {
                     showSettings = false
+                    showPermissionsScreen = false
                     tab = 1
                     externalTabRequest = -1
                 }
                 0 -> {
                     showSettings = false
+                    showPermissionsScreen = false
                     tab = 0
                     externalTabRequest = -1
                 }
@@ -362,14 +367,17 @@ class MainActivity : ComponentActivity() {
         val imeVisible = WindowInsets.isImeVisible
         val showChromeNav = !intro && !kidsLocked
         var navOverflowExpanded by remember { mutableStateOf(false) }
-        val navItems = listOf(
-            stringResource(R.string.nav_modes) to Icons.Default.GridView,
-            stringResource(R.string.nav_focus) to Icons.Default.Timer,
-            stringResource(R.string.nav_shield) to Icons.Default.Shield,
-            stringResource(R.string.nav_plan) to Icons.Default.CheckCircle,
-            stringResource(R.string.nav_insights) to Icons.Default.BarChart
-        )
-        val navTextStyle = MaterialTheme.typography.labelMedium
+
+        val onSelectNavTab: (Int) -> Unit = { idx ->
+            showSettings = false
+            showPermissionsScreen = false
+            if (idx == 2) {
+                shieldSubTab = 0
+                showFullShieldTools = false
+            }
+            if (idx == 0) showAllModes = false
+            tab = idx
+        }
 
         StillFocusTheme(darkTheme = dark) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -384,112 +392,13 @@ class MainActivity : ComponentActivity() {
                 snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
                 bottomBar = {
                     if (showChromeNav && !isWideScreen && !imeVisible) {
-                        Box(Modifier.fillMaxWidth()) {
-                            Column(Modifier.fillMaxWidth()) {
-                                HorizontalDivider(color = LocalFocusExtras.current.hairlineBorder, thickness = 1.dp)
-                                NavigationBar(
-                                    containerColor = MaterialTheme.colorScheme.surface,
-                                    tonalElevation = 0.dp
-                                ) {
-                                    val navItemColors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = MaterialTheme.colorScheme.primary,
-                                        selectedTextColor = MaterialTheme.colorScheme.primary,
-                                        indicatorColor = LocalFocusExtras.current.matchaSoft,
-                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    if (useAdaptiveNav) {
-                                        for (idx in 0..2) {
-                                            val (label, icon) = navItems[idx]
-                                            NavigationBarItem(
-                                                selected = tab == idx && !showSettings,
-                                                onClick = { showSettings = false; if (idx == 2) shieldSubTab = 0; tab = idx },
-                                                icon = { Icon(icon, contentDescription = label) },
-                                                label = {
-                                                    Text(
-                                                        text = label,
-                                                        style = navTextStyle,
-                                                        maxLines = 1,
-                                                        softWrap = false
-                                                    )
-                                                },
-                                                colors = navItemColors
-                                            )
-                                        }
-                                        val moreLabel = stringResource(R.string.nav_more)
-                                        NavigationBarItem(
-                                            selected = tab == 3 || tab == 4,
-                                            onClick = { navOverflowExpanded = true },
-                                            icon = {
-                                                Icon(
-                                                    Icons.Default.MoreHoriz,
-                                                    contentDescription = stringResource(R.string.nav_menu_desc)
-                                                )
-                                            },
-                                            label = {
-                                                Text(
-                                                    text = moreLabel,
-                                                    style = navTextStyle,
-                                                    maxLines = 1,
-                                                    softWrap = false
-                                                )
-                                            },
-                                            colors = navItemColors
-                                        )
-                                    } else {
-                                        navItems.forEachIndexed { idx, (label, icon) ->
-                                            NavigationBarItem(
-                                                selected = tab == idx && !showSettings,
-                                                onClick = {
-                                                    showSettings = false
-                                                    if (idx == 2) shieldSubTab = 0
-                                                    tab = idx
-                                                },
-                                                icon = { Icon(icon, contentDescription = label) },
-                                                label = {
-                                                    Text(
-                                                        text = label,
-                                                        style = navTextStyle,
-                                                        maxLines = 1,
-                                                        softWrap = false,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                },
-                                                colors = navItemColors
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                            if (useAdaptiveNav) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(end = 12.dp)
-                                ) {
-                                    DropdownMenu(
-                                        expanded = navOverflowExpanded,
-                                        onDismissRequest = { navOverflowExpanded = false }
-                                    ) {
-                                        for (idx in 3..4) {
-                                            val (destLabel, destIcon) = navItems[idx]
-                                            DropdownMenuItem(
-                                                leadingIcon = { Icon(destIcon, contentDescription = null) },
-                                                trailingIcon = if (tab == idx) {
-                                                    { Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
-                                                } else null,
-                                                text = { Text(destLabel) },
-                                                onClick = {
-                                                    navOverflowExpanded = false
-                                                    showSettings = false
-                                                    tab = idx
-                                                }
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        PremiumBottomNav(
+                            selected = tab,
+                            useAdaptiveMenu = useAdaptiveNav,
+                            overflowExpanded = navOverflowExpanded,
+                            onOverflowToggle = { navOverflowExpanded = it },
+                            onSelect = onSelectNavTab
+                        )
                     }
                 }
             ) { innerPadding ->
@@ -500,39 +409,10 @@ class MainActivity : ComponentActivity() {
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                 ) {
                     if (showChromeNav && isWideScreen) {
-                        NavigationRail(
-                            containerColor = MaterialTheme.colorScheme.surface
-                        ) {
-                            val railColors = NavigationRailItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.primary,
-                                indicatorColor = LocalFocusExtras.current.matchaSoft,
-                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            navItems.forEachIndexed { idx, (label, icon) ->
-                                NavigationRailItem(
-                                    selected = tab == idx && !showSettings,
-                                    onClick = {
-                                        showSettings = false
-                                        if (idx == 2) shieldSubTab = 0
-                                        tab = idx
-                                    },
-                                    icon = { Icon(icon, contentDescription = label) },
-                                    label = {
-                                        Text(
-                                            text = label,
-                                            style = navTextStyle,
-                                            textAlign = TextAlign.Center,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    },
-                                    colors = railColors
-                                )
-                            }
-                        }
+                        PremiumRailNav(
+                            selected = tab,
+                            onSelect = onSelectNavTab
+                        )
                         VerticalDivider(color = LocalFocusExtras.current.hairlineBorder, thickness = 1.dp)
                     }
                     Column(
@@ -541,8 +421,8 @@ class MainActivity : ComponentActivity() {
                             .fillMaxSize()
                     ) {
                     if (intro && !kidsLocked) {
-                        OnboardingScreen(
-                            onComplete = {
+                        PremiumOnboardingScreen(
+                            onFinish = {
                                 store.prefs.edit { putBoolean("intro", true) }
                                 intro = false
                             },
@@ -585,7 +465,7 @@ class MainActivity : ComponentActivity() {
                     }
 
                     // Active session mini-strip when browsing other tabs
-                    val showMiniStrip = snap.isSessionActive() && tab != 1 && tab != 2 && !showSettings && !(tab == 0 && snap.activeMode != null)
+                    val showMiniStrip = snap.isSessionActive() && tab != 1 && tab != 2 && !showSettings && !showPermissionsScreen && !(tab == 0 && snap.activeMode != null)
                     AnimatedVisibility(visible = showMiniStrip) {
                         val ms = snap.effectiveRemainingMs(this@MainActivity, tick)
                         val secs = ((ms + if (snap.isStopwatch()) 0L else 999L) / 1000L).coerceAtLeast(0L)
@@ -638,285 +518,538 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    BackHandler(enabled = showSettings) { showSettings = false }
+                    BackHandler(enabled = showPermissionsScreen) { showPermissionsScreen = false }
+                    BackHandler(enabled = showSettings && !showPermissionsScreen) {
+                        if (showFullMoreSettings) showFullMoreSettings = false else showSettings = false
+                    }
+                    BackHandler(enabled = !showSettings && !showPermissionsScreen && tab == 0 && showAllModes) {
+                        showAllModes = false
+                    }
+                    BackHandler(enabled = !showSettings && !showPermissionsScreen && tab == 1 && showFullFocusStudio) {
+                        showFullFocusStudio = false
+                    }
+                    BackHandler(enabled = !showSettings && !showPermissionsScreen && tab == 2 && showFullShieldTools) {
+                        showFullShieldTools = false
+                    }
+
+                    val targetContentState = when {
+                        showPermissionsScreen -> -2
+                        showSettings -> -1
+                        else -> tab
+                    }
+
+                    val startFocusSessionAction: () -> Unit = {
+                        val startedMsg = getString(R.string.notice_session_started)
+                        val creditsMsg = getString(R.string.notice_insufficient_credits)
+                        val failedMsg = getString(R.string.notice_session_failed)
+                        requestNotificationsIfNeededContextually()
+                        starting = true
+                        lifecycleScope.launch {
+                            val ok = when {
+                                stopwatchMode && !advancedMode -> withContext(Dispatchers.IO) {
+                                    store.tryStartStandaloneTimerLocked(
+                                        minutes = 180,
+                                        subject = selectedSubject,
+                                        strict = strictMode,
+                                        premium = false,
+                                        kind = "focus",
+                                        stopwatchMode = true,
+                                        intention = focusIntention
+                                    ) == TransitionResult.Allowed
+                                }
+                                !advancedMode -> withContext(Dispatchers.IO) {
+                                    store.tryStartStandaloneTimerLocked(
+                                        minutes = selectedMinutes,
+                                        subject = selectedSubject,
+                                        strict = strictMode,
+                                        premium = false,
+                                        kind = "focus",
+                                        stopwatchMode = false,
+                                        intention = focusIntention
+                                    ) == TransitionResult.Allowed
+                                }
+                                else -> money.authorizeAndStart(
+                                    minutes = selectedMinutes,
+                                    subject = selectedSubject,
+                                    strict = strictMode,
+                                    intention = focusIntention,
+                                    stopwatchMode = stopwatchMode && money.premium
+                                )
+                            }
+                            notice = when {
+                                ok -> {
+                                    if (AmbientAudioBus.selectedMode.value != SoundMode.OFF && !AmbientAudioBus.isPlaying.value) {
+                                        AmbientAudioBus.setMode(this@MainActivity, AmbientAudioBus.selectedMode.value)
+                                    }
+                                    startedMsg
+                                }
+                                advancedMode -> money.message.ifBlank { creditsMsg }
+                                else -> failedMsg
+                            }
+                            starting = false
+                        }
+                    }
+
+                    val activateModeAction: (ModeConfig, Boolean, StrictExitProof?, com.stillfocus.core.SessionTemplate?) -> Unit =
+                        { mode, replaceConfirmed, proof, tplOverride ->
+                            val modeLabel = tplOverride?.name ?: LocaleHelper.localizedModeName(this@MainActivity, mode)
+                            val mins = tplOverride?.durationMin ?: mode.durationMin
+                            val activatedMsg = getString(R.string.modes_notice_activated_fmt, modeLabel, mins)
+                            val kidsNotice = getString(R.string.modes_kids_locked_notice)
+                            val emptyAllowNotice = getString(R.string.modes_notice_empty_allowlist)
+                            val failedMsg = getString(R.string.notice_session_failed)
+                            store.startModeAsync(
+                                modeId = mode.id,
+                                subject = tplOverride?.subject?.ifBlank { selectedSubject } ?: selectedSubject,
+                                durationMinOverride = tplOverride?.durationMin,
+                                strictOverride = tplOverride?.strict,
+                                replaceActiveConfirmed = replaceConfirmed,
+                                strictExitProof = proof,
+                                intention = tplOverride?.intention.orEmpty(),
+                                sessionLabel = tplOverride?.name.orEmpty()
+                            ) { result ->
+                                if (result == TransitionResult.Allowed) {
+                                    runOnUiThread { requestNotificationsIfNeededContextually() }
+                                }
+                                notice = when (result) {
+                                    TransitionResult.Allowed -> activatedMsg
+                                    TransitionResult.RequiresCaregiverPin -> kidsNotice
+                                    is TransitionResult.InvalidAllowlist -> emptyAllowNotice
+                                    else -> failedMsg
+                                }
+                            }
+                        }
+
+                    val togglePauseResumeAction: () -> Unit = {
+                        val handleTransition = { res: TransitionResult ->
+                            if (res == TransitionResult.RequiresCaregiverPin) {
+                                notice = getString(R.string.modes_kids_locked_notice)
+                                shieldSubTab = 3
+                                showFullShieldTools = true
+                                tab = 2
+                            }
+                        }
+                        if (snap.isPaused()) store.resumeActiveModeAsync(onResult = handleTransition)
+                        else store.pauseActiveModeAsync(onResult = handleTransition)
+                    }
+
+                    val endSessionAction: (StrictExitProof?) -> Unit = { proof ->
+                        store.finishActiveModeAsync(complete = false, strictExitProof = proof) { res ->
+                            if (res == TransitionResult.RequiresCaregiverPin) {
+                                notice = getString(R.string.modes_kids_locked_notice)
+                                shieldSubTab = 3
+                                showFullShieldTools = true
+                                tab = 2
+                            }
+                        }
+                    }
+
+                    val homeUi = snap.toPremiumHomeUiState(this@MainActivity, tick)
+                    val shieldUi = snap.toPremiumShieldUiState(this@MainActivity)
 
                     AnimatedContent(
-                        targetState = if (showSettings) -1 else tab,
+                        targetState = targetContentState,
                         modifier = Modifier.weight(1f),
                         transitionSpec = { if (effectiveReduceMotion) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None else fadeIn() togetherWith fadeOut() },
                         label = "mainTabContent"
                     ) { currentTab ->
                         when (currentTab) {
-                            -1 -> MoreScreen(
-                                store = store,
-                                snap = snap,
-                                money = money,
-                                parentAuth = parentAuth,
-                                appearanceMode = appearanceMode,
-                                reduceMotion = reduceMotion,
-                                goalMinutes = goalMinutes,
-                                onAppearanceChange = { mode ->
-                                    appearanceMode = mode
-                                    store.setAppearanceModeAsync(mode)
+                            -2 -> PremiumPermissionsScreen(
+                                accessibilityReady = permitted,
+                                usageAccessReady = usageAllowed,
+                                notificationReady = FocusScheduler.hasNotificationPermission(this@MainActivity),
+                                exactAlarmReady = FocusScheduler.isExactAlarmPermitted(this@MainActivity),
+                                onOpenAccessibility = {
+                                    runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
                                 },
-                                onReduceMotionChange = {
-                                    reduceMotion = it
-                                    store.setPrefBooleanAsync("reduce_motion", it)
+                                onOpenUsageAccess = {
+                                    UsageTracker.openUsageAccessSettings(this@MainActivity)
                                 },
-                                onGoalChange = {
-                                    goalMinutes = it
-                                    store.setPrefIntAsync("goal", it)
-                                },
-                                onLanguageChange = { langCode ->
-                                    store.prefs.edit { putString("lang", langCode) }
-                                    recreate()
-                                },
-                                onOpenParentArea = {
-                                    showSettings = false
-                                    shieldSubTab = 3
-                                    tab = 2
-                                },
-                                onNotice = { notice = it },
-                                onRestartActivity = { recreate() },
-                                backLabel = stringResource(if (tab == 4) R.string.insights_back_overview else R.string.more_back),
-                                onBackToInsights = { showSettings = false },
-                                onReplayOnboarding = {
-                                    showSettings = false
-                                    store.prefs.edit { putBoolean("intro", false) }
-                                    intro = true
-                                }
-                            )
-                            0 -> ModesScreen(
-                                store = store,
-                                snap = snap,
-                                apps = apps,
-                                nowTickMs = tick,
-                                onActivateMode = { mode: ModeConfig, replaceConfirmed: Boolean, proof: StrictExitProof?, tplOverride: com.stillfocus.core.SessionTemplate? ->
-                                    val modeLabel = tplOverride?.name ?: LocaleHelper.localizedModeName(this@MainActivity, mode)
-                                    val mins = tplOverride?.durationMin ?: mode.durationMin
-                                    val activatedMsg = getString(R.string.modes_notice_activated_fmt, modeLabel, mins)
-                                    val kidsNotice = getString(R.string.modes_kids_locked_notice)
-                                    val emptyAllowNotice = getString(R.string.modes_notice_empty_allowlist)
-                                    val failedMsg = getString(R.string.notice_session_failed)
-                                    store.startModeAsync(
-                                        modeId = mode.id,
-                                        subject = tplOverride?.subject?.ifBlank { selectedSubject } ?: selectedSubject,
-                                        durationMinOverride = tplOverride?.durationMin,
-                                        strictOverride = tplOverride?.strict,
-                                        replaceActiveConfirmed = replaceConfirmed,
-                                        strictExitProof = proof,
-                                        intention = tplOverride?.intention.orEmpty(),
-                                        sessionLabel = tplOverride?.name.orEmpty()
-                                    ) { result ->
-                                        if (result == TransitionResult.Allowed) {
-                                            runOnUiThread { requestNotificationsIfNeededContextually() }
+                                onOpenNotifications = {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                        !FocusScheduler.hasNotificationPermission(this@MainActivity) &&
+                                        !store.prefs.getBoolean("notif_prompted", false)
+                                    ) {
+                                        requestNotificationsIfNeededContextually()
+                                    } else {
+                                        val notifIntent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                            putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                         }
-                                        notice = when (result) {
-                                            TransitionResult.Allowed -> activatedMsg
-                                            TransitionResult.RequiresCaregiverPin -> kidsNotice
-                                            is TransitionResult.InvalidAllowlist -> emptyAllowNotice
-                                            else -> failedMsg
-                                        }
+                                        runCatching { startActivity(notifIntent) }
                                     }
                                 },
-                                onOpenKidsParent = {
-                                    shieldSubTab = 3
-                                    tab = 2
+                                onOpenExactAlarm = {
+                                    FocusScheduler.openExactAlarmSettings(this@MainActivity)
                                 },
-                                onOpenFocus = { tab = 1 },
-                                onOpenBlockApps = { shieldSubTab = 0; tab = 2 },
-                                onNotice = { notice = it },
-                                goalMinutes = goalMinutes,
-                                reduceMotion = effectiveReduceMotion,
-                                onOpenSettings = {
-                                    showSettings = true
-                                    if (snap.parentConfig.ageContext == UserAgeContext.ADULT_18_PLUS) {
-                                        money.connect()
-                                    }
-                                }
+                                onBack = { showPermissionsScreen = false }
                             )
 
-                            1 -> Column(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .verticalScroll(rememberScrollState())
-                                    .padding(horizontal = 20.dp, vertical = 14.dp),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.space_focus),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                val startedMsg = getString(R.string.notice_session_started)
-                                val creditsMsg = getString(R.string.notice_insufficient_credits)
-                                val failedMsg = getString(R.string.notice_session_failed)
-                                FocusScreen(
-                                    snap = snap,
-                                    permitted = permitted,
-                                    goalMinutes = goalMinutes,
-                                    nowTickMs = tick,
-                                    selectedMinutes = selectedMinutes,
-                                    selectedSubject = selectedSubject,
-                                    strictMode = strictMode,
-                                    advancedMode = advancedMode,
-                                    pomodoroCycle = pomodoroCycle,
-                                    stopwatchMode = stopwatchMode,
-                                    focusIntention = focusIntention,
-                                    reduceMotion = effectiveReduceMotion,
-                                    starting = starting,
-                                    activeSound = activeSound,
-                                    money = money,
-                                    pendingRecovery = money.pendingRecovery,
-                                    onMinutesChange = { selectedMinutes = it },
-                                    onSubjectChange = { selectedSubject = it },
-                                    onIntentionChange = { focusIntention = it },
-                                    onStrictChange = { strictMode = it },
-                                    onAdvancedChange = { advancedMode = it },
-                                    onPomodoroCycleChange = {
-                                        pomodoroCycle = it
-                                        store.setPrefBooleanAsync("pomodoro_cycle", it)
+                            -1 -> if (!showFullMoreSettings) {
+                                PremiumSettingsScreen(
+                                    simpleView = snap.easyViewEnabled,
+                                    reduceMotion = reduceMotion,
+                                    darkModeLabel = when (appearanceMode) {
+                                        AppearanceMode.SYSTEM -> stringResource(R.string.appearance_system)
+                                        AppearanceMode.LIGHT -> stringResource(R.string.appearance_light)
+                                        AppearanceMode.DARK -> stringResource(R.string.appearance_dark)
                                     },
-                                    onStopwatchChange = { stopwatchMode = it },
-                                    onStartFocus = {
-                                        requestNotificationsIfNeededContextually()
-                                        starting = true
-                                        lifecycleScope.launch {
-                                            val ok = when {
-                                                stopwatchMode && !advancedMode -> withContext(Dispatchers.IO) {
-                                                    store.tryStartStandaloneTimerLocked(
-                                                        minutes = 180,
-                                                        subject = selectedSubject,
-                                                        strict = strictMode,
-                                                        premium = false,
-                                                        kind = "focus",
-                                                        stopwatchMode = true,
-                                                        intention = focusIntention
-                                                    ) == TransitionResult.Allowed
-                                                }
-                                                !advancedMode -> withContext(Dispatchers.IO) {
-                                                    store.tryStartStandaloneTimerLocked(
-                                                        minutes = selectedMinutes,
-                                                        subject = selectedSubject,
-                                                        strict = strictMode,
-                                                        premium = false,
-                                                        kind = "focus",
-                                                        stopwatchMode = false,
-                                                        intention = focusIntention
-                                                    ) == TransitionResult.Allowed
-                                                }
-                                                else -> money.authorizeAndStart(
-                                                    minutes = selectedMinutes,
-                                                    subject = selectedSubject,
-                                                    strict = strictMode,
-                                                    intention = focusIntention,
-                                                    stopwatchMode = stopwatchMode && money.premium
-                                                )
-                                            }
-                                            notice = when {
-                                                ok -> {
-                                                    if (AmbientAudioBus.selectedMode.value != SoundMode.OFF && !AmbientAudioBus.isPlaying.value) {
-                                                        AmbientAudioBus.setMode(this@MainActivity, AmbientAudioBus.selectedMode.value)
-                                                    }
-                                                    startedMsg
-                                                }
-                                                advancedMode -> money.message.ifBlank { creditsMsg }
-                                                else -> failedMsg
-                                            }
-                                            starting = false
-                                        }
+                                    onSimpleViewChange = { enabled ->
+                                        store.setPrefBooleanAsync("easy_mode", enabled)
                                     },
-                                    onStartBreak = {
-                                        val breakLabel = getString(R.string.focus_break_label)
-                                        lifecycleScope.launch(Dispatchers.IO) {
-                                            store.tryStartStandaloneTimerLocked(
-                                                minutes = 5,
-                                                subject = breakLabel,
-                                                strict = false,
-                                                premium = false,
-                                                kind = "break"
-                                            )
-                                        }
+                                    onReduceMotionChange = { enabled ->
+                                        reduceMotion = enabled
+                                        store.setPrefBooleanAsync("reduce_motion", enabled)
                                     },
-                                    onStartLongBreak = {
-                                        val breakLabel = getString(R.string.focus_long_break)
-                                        lifecycleScope.launch(Dispatchers.IO) {
-                                            store.tryStartStandaloneTimerLocked(
-                                                minutes = 15,
-                                                subject = breakLabel,
-                                                strict = false,
-                                                premium = false,
-                                                kind = "break"
-                                            )
-                                        }
+                                    onAppearanceClick = { showFullMoreSettings = true },
+                                    onBackupClick = { showFullMoreSettings = true },
+                                    onParentControlsClick = {
+                                        showSettings = false
+                                        shieldSubTab = 3
+                                        showFullShieldTools = true
+                                        tab = 2
                                     },
-                                    onSaveTemplate = {
-                                        val cleanSub = selectedSubject.ifBlank { "General" }
-                                        val cleanIntentionText = com.stillfocus.core.LivingPlantGrowth.stripPlantTag(focusIntention).trim()
-                                        val tplName = cleanIntentionText.ifBlank { "$cleanSub · $selectedMinutes min" }.take(40)
-                                        store.saveSessionTemplateAsync(
-                                            com.stillfocus.core.SessionTemplate(
-                                                id = "custom_tpl_${System.currentTimeMillis()}",
-                                                name = tplName,
-                                                modeId = if (pomodoroCycle) "pomodoro" else "study",
-                                                durationMin = selectedMinutes,
-                                                kind = "focus",
-                                                subject = cleanSub,
-                                                strict = strictMode,
-                                                intention = focusIntention
-                                            )
-                                        )
-                                        notice = getString(R.string.focus_template_saved)
-                                    },
-                                    onPauseResume = {
-                                        val handleTransition = { res: TransitionResult ->
-                                            if (res == TransitionResult.RequiresCaregiverPin) {
-                                                notice = getString(R.string.modes_kids_locked_notice)
-                                                shieldSubTab = 3
-                                                tab = 2
-                                            }
-                                        }
-                                        if (snap.isPaused()) store.resumeActiveModeAsync(onResult = handleTransition)
-                                        else store.pauseActiveModeAsync(onResult = handleTransition)
-                                    },
-                                    onEndSession = { proof ->
-                                        store.finishActiveModeAsync(complete = false, strictExitProof = proof) { res ->
-                                            if (res == TransitionResult.RequiresCaregiverPin) {
-                                                notice = getString(R.string.modes_kids_locked_notice)
-                                                shieldSubTab = 3
-                                                tab = 2
-                                            }
-                                        }
-                                    },
-                                    onSoundChange = { mode ->
-                                        AmbientAudioBus.setMode(this@MainActivity, mode)
-                                    },
-                                    onSetupBlocking = { shieldSubTab = 0; tab = 2 },
-                                    onOpenMore = {
-                                        showSettings = true
+                                    onSupportClick = { showFullMoreSettings = true },
+                                    onOpenAllSettings = {
+                                        showFullMoreSettings = true
                                         if (snap.parentConfig.ageContext == UserAgeContext.ADULT_18_PLUS) {
                                             money.connect()
                                         }
                                     },
-                                    onResumeRecovery = { money.resumeRecoveredSession() },
-                                    onRefundRecovery = { money.refundRecoveredSpend() }
+                                    onBack = { showSettings = false }
                                 )
-                                Spacer(Modifier.height(12.dp))
+                            } else {
+                                MoreScreen(
+                                    store = store,
+                                    snap = snap,
+                                    money = money,
+                                    parentAuth = parentAuth,
+                                    appearanceMode = appearanceMode,
+                                    reduceMotion = reduceMotion,
+                                    goalMinutes = goalMinutes,
+                                    onAppearanceChange = { mode ->
+                                        appearanceMode = mode
+                                        store.setAppearanceModeAsync(mode)
+                                    },
+                                    onReduceMotionChange = {
+                                        reduceMotion = it
+                                        store.setPrefBooleanAsync("reduce_motion", it)
+                                    },
+                                    onGoalChange = {
+                                        goalMinutes = it
+                                        store.setPrefIntAsync("goal", it)
+                                    },
+                                    onLanguageChange = { langCode ->
+                                        store.prefs.edit { putString("lang", langCode) }
+                                        recreate()
+                                    },
+                                    onOpenParentArea = {
+                                        showFullMoreSettings = false
+                                        showSettings = false
+                                        shieldSubTab = 3
+                                        showFullShieldTools = true
+                                        tab = 2
+                                    },
+                                    onNotice = { notice = it },
+                                    onRestartActivity = { recreate() },
+                                    backLabel = stringResource(R.string.premium_back_overview),
+                                    onBackToInsights = { showFullMoreSettings = false },
+                                    onReplayOnboarding = {
+                                        showFullMoreSettings = false
+                                        showSettings = false
+                                        store.prefs.edit { putBoolean("intro", false) }
+                                        intro = true
+                                    }
+                                )
                             }
 
-                            2 -> BlockScreen(
-                                store = store,
-                                snap = snap,
-                                apps = apps,
-                                usageList = usageList,
-                                permitted = permitted,
-                                usageAllowed = usageAllowed,
-                                parentAuth = parentAuth,
-                                initialSubTab = shieldSubTab,
-                                resumeTick = resumeTick,
-                                onOpenPlan = { tab = 3 },
-                                onNotice = { notice = it }
-                            )
+                            0 -> if (!showAllModes) {
+                                val quickModeIds = listOf("study", "deep_work", "sleep", "kids")
+                                val quickModes = quickModeIds.mapNotNull { id ->
+                                    snap.modes.firstOrNull { it.id == id }?.let { mode ->
+                                        id to LocaleHelper.localizedModeName(this@MainActivity, mode)
+                                    }
+                                }
+                                PremiumHomeScreen(
+                                    todayMinutes = homeUi.todayMinutes,
+                                    activeSession = homeUi.activeSession,
+                                    shieldReady = homeUi.shieldReady,
+                                    gardenCount = homeUi.gardenCount,
+                                    blockedAppsCount = homeUi.blockedAppsCount,
+                                    quickModes = quickModes,
+                                    onQuickModeClick = { modeId ->
+                                        val modeObj = snap.modes.firstOrNull { it.id == modeId }
+                                        if (modeObj != null) {
+                                            if (snap.isSessionActive()) {
+                                                showAllModes = true
+                                            } else {
+                                                activateModeAction(modeObj, false, null, null)
+                                            }
+                                        }
+                                    },
+                                    onOpenAllModes = { showAllModes = true },
+                                    onStartFocus = { tab = 1 },
+                                    onOpenShield = { tab = 2 },
+                                    onOpenPermissions = { showPermissionsScreen = true },
+                                    onOpenPlan = { tab = 3 },
+                                    onOpenInsights = { tab = 4 },
+                                    onOpenSettings = {
+                                        showFullMoreSettings = false
+                                        showSettings = true
+                                        if (snap.parentConfig.ageContext == UserAgeContext.ADULT_18_PLUS) {
+                                            money.connect()
+                                        }
+                                    }
+                                )
+                            } else {
+                                Column(Modifier.fillMaxSize()) {
+                                    TextButton(
+                                        onClick = { showAllModes = false },
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                    ) {
+                                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                                        Text(
+                                            text = stringResource(R.string.premium_back_overview),
+                                            modifier = Modifier.padding(start = 6.dp)
+                                        )
+                                    }
+                                    ModesScreen(
+                                        store = store,
+                                        snap = snap,
+                                        apps = apps,
+                                        nowTickMs = tick,
+                                        onActivateMode = activateModeAction,
+                                        onOpenKidsParent = {
+                                            shieldSubTab = 3
+                                            showFullShieldTools = true
+                                            tab = 2
+                                        },
+                                        onOpenFocus = { tab = 1 },
+                                        onOpenBlockApps = {
+                                            shieldSubTab = 0
+                                            showFullShieldTools = true
+                                            tab = 2
+                                        },
+                                        onNotice = { notice = it },
+                                        goalMinutes = goalMinutes,
+                                        reduceMotion = effectiveReduceMotion,
+                                        onOpenSettings = {
+                                            showFullMoreSettings = false
+                                            showSettings = true
+                                            if (snap.parentConfig.ageContext == UserAgeContext.ADULT_18_PLUS) {
+                                                money.connect()
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+
+                            1 -> if (!showFullFocusStudio) {
+                                if (snap.isSessionActive()) {
+                                    val ms = snap.effectiveRemainingMs(this@MainActivity, tick)
+                                    val secs = ((ms + if (snap.isStopwatch()) 0L else 999L) / 1000L).coerceAtLeast(0L)
+                                    val activeModeObj = snap.activeMode?.let { am ->
+                                        if (isStandaloneSessionId(am.modeId)) null else snap.modes.firstOrNull { it.id == am.modeId }
+                                    }
+                                    val activeLabel = LocaleHelper.resolveActiveLabel(this@MainActivity, snap.activeMode, activeModeObj)
+                                        ?: (snap.activeMode?.subject ?: snap.active?.subject ?: selectedSubject)
+                                    PremiumActiveFocusScreen(
+                                        subject = activeLabel,
+                                        remainingLabel = formatClockDuration(secs),
+                                        progress = snap.activeProgressFraction(this@MainActivity, tick),
+                                        blockedAppsCount = homeUi.blockedAppsCount,
+                                        strictMode = snap.isStrictActive(),
+                                        kidsLocked = kidsLocked,
+                                        sessionId = snap.resolvedSessionId() ?: 0L,
+                                        nowTickMs = tick,
+                                        isPaused = snap.isPaused(),
+                                        isStopwatch = snap.isStopwatch(),
+                                        onPauseResume = togglePauseResumeAction,
+                                        onFinish = endSessionAction,
+                                        onOpenShield = { tab = 2 },
+                                        onOpenStudioOptions = { showFullFocusStudio = true }
+                                    )
+                                } else {
+                                    PremiumFocusSetupScreen(
+                                        selectedMinutes = selectedMinutes,
+                                        selectedSubject = selectedSubject,
+                                        strictMode = strictMode,
+                                        shieldReady = permitted,
+                                        onMinutesChange = { selectedMinutes = it },
+                                        onSubjectChange = { selectedSubject = it },
+                                        onStrictChange = { strictMode = it },
+                                        onStart = startFocusSessionAction,
+                                        onOpenPermissions = { showPermissionsScreen = true },
+                                        onOpenStudioOptions = { showFullFocusStudio = true }
+                                    )
+                                }
+                            } else {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .verticalScroll(rememberScrollState())
+                                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                                ) {
+                                    TextButton(onClick = { showFullFocusStudio = false }) {
+                                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                                        Text(
+                                            text = stringResource(R.string.premium_back_overview),
+                                            modifier = Modifier.padding(start = 6.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = stringResource(R.string.space_focus),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    FocusScreen(
+                                        snap = snap,
+                                        permitted = permitted,
+                                        goalMinutes = goalMinutes,
+                                        nowTickMs = tick,
+                                        selectedMinutes = selectedMinutes,
+                                        selectedSubject = selectedSubject,
+                                        strictMode = strictMode,
+                                        advancedMode = advancedMode,
+                                        pomodoroCycle = pomodoroCycle,
+                                        stopwatchMode = stopwatchMode,
+                                        focusIntention = focusIntention,
+                                        reduceMotion = effectiveReduceMotion,
+                                        starting = starting,
+                                        activeSound = activeSound,
+                                        money = money,
+                                        pendingRecovery = money.pendingRecovery,
+                                        onMinutesChange = { selectedMinutes = it },
+                                        onSubjectChange = { selectedSubject = it },
+                                        onIntentionChange = { focusIntention = it },
+                                        onStrictChange = { strictMode = it },
+                                        onAdvancedChange = { advancedMode = it },
+                                        onPomodoroCycleChange = {
+                                            pomodoroCycle = it
+                                            store.setPrefBooleanAsync("pomodoro_cycle", it)
+                                        },
+                                        onStopwatchChange = { stopwatchMode = it },
+                                        onStartFocus = startFocusSessionAction,
+                                        onStartBreak = {
+                                            val breakLabel = getString(R.string.focus_break_label)
+                                            lifecycleScope.launch(Dispatchers.IO) {
+                                                store.tryStartStandaloneTimerLocked(
+                                                    minutes = 5,
+                                                    subject = breakLabel,
+                                                    strict = false,
+                                                    premium = false,
+                                                    kind = "break"
+                                                )
+                                            }
+                                        },
+                                        onStartLongBreak = {
+                                            val breakLabel = getString(R.string.focus_long_break)
+                                            lifecycleScope.launch(Dispatchers.IO) {
+                                                store.tryStartStandaloneTimerLocked(
+                                                    minutes = 15,
+                                                    subject = breakLabel,
+                                                    strict = false,
+                                                    premium = false,
+                                                    kind = "break"
+                                                )
+                                            }
+                                        },
+                                        onSaveTemplate = {
+                                            val cleanSub = selectedSubject.ifBlank { "General" }
+                                            val cleanIntentionText = com.stillfocus.core.LivingPlantGrowth.stripPlantTag(focusIntention).trim()
+                                            val tplName = cleanIntentionText.ifBlank { "$cleanSub · $selectedMinutes min" }.take(40)
+                                            store.saveSessionTemplateAsync(
+                                                com.stillfocus.core.SessionTemplate(
+                                                    id = "custom_tpl_${System.currentTimeMillis()}",
+                                                    name = tplName,
+                                                    modeId = if (pomodoroCycle) "pomodoro" else "study",
+                                                    durationMin = selectedMinutes,
+                                                    kind = "focus",
+                                                    subject = cleanSub,
+                                                    strict = strictMode,
+                                                    intention = focusIntention
+                                                )
+                                            )
+                                            notice = getString(R.string.focus_template_saved)
+                                        },
+                                        onPauseResume = togglePauseResumeAction,
+                                        onEndSession = endSessionAction,
+                                        onSoundChange = { mode ->
+                                            AmbientAudioBus.setMode(this@MainActivity, mode)
+                                        },
+                                        onSetupBlocking = {
+                                            shieldSubTab = 0
+                                            showFullShieldTools = true
+                                            tab = 2
+                                        },
+                                        onOpenMore = {
+                                            showFullMoreSettings = false
+                                            showSettings = true
+                                            if (snap.parentConfig.ageContext == UserAgeContext.ADULT_18_PLUS) {
+                                                money.connect()
+                                            }
+                                        },
+                                        onResumeRecovery = { money.resumeRecoveredSession() },
+                                        onRefundRecovery = { money.refundRecoveredSpend() }
+                                    )
+                                    Spacer(Modifier.height(12.dp))
+                                }
+                            }
+
+                            2 -> if (!showFullShieldTools) {
+                                PremiumShieldScreen(
+                                    accessibilityReady = shieldUi.accessibilityReady,
+                                    usageAccessReady = shieldUi.usageAccessReady,
+                                    blockedAppsCount = shieldUi.blockedAppsCount,
+                                    youtubeStudyActive = shieldUi.youtubeStudyActive,
+                                    strictModeDefault = strictMode,
+                                    onOpenPermissions = { showPermissionsScreen = true },
+                                    onChooseBlockedApps = {
+                                        shieldSubTab = 0
+                                        showFullShieldTools = true
+                                    },
+                                    onOpenYouTubeStudy = {
+                                        shieldSubTab = 2
+                                        showFullShieldTools = true
+                                    },
+                                    onToggleStrictDefault = { enabled -> strictMode = enabled },
+                                    onOpenKidsAndSafeApps = {
+                                        shieldSubTab = 3
+                                        showFullShieldTools = true
+                                    },
+                                    onOpenAllShieldTools = {
+                                        shieldSubTab = 0
+                                        showFullShieldTools = true
+                                    }
+                                )
+                            } else {
+                                Column(Modifier.fillMaxSize()) {
+                                    TextButton(
+                                        onClick = { showFullShieldTools = false },
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                    ) {
+                                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                                        Text(
+                                            text = stringResource(R.string.premium_back_overview),
+                                            modifier = Modifier.padding(start = 6.dp)
+                                        )
+                                    }
+                                    BlockScreen(
+                                        store = store,
+                                        snap = snap,
+                                        apps = apps,
+                                        usageList = usageList,
+                                        permitted = permitted,
+                                        usageAllowed = usageAllowed,
+                                        parentAuth = parentAuth,
+                                        initialSubTab = shieldSubTab,
+                                        resumeTick = resumeTick,
+                                        onOpenPlan = { tab = 3 },
+                                        onNotice = { notice = it }
+                                    )
+                                }
+                            }
 
                             3 -> PlanScreen(
                                 store = store,

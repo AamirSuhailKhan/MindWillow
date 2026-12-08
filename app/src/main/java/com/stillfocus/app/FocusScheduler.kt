@@ -49,6 +49,19 @@ object FocusScheduler {
         scheduleCompletion(context, remainingMs)
     }
 
+    fun resyncCompletionAlarm(context: Context, snap: StoreSnapshot) {
+        if (!snap.isSessionActive() || snap.isPaused() || snap.isStopwatch()) {
+            cancelCompletion(context)
+            return
+        }
+        val remaining = snap.effectiveRemainingMs(
+            context,
+            System.currentTimeMillis(),
+            SystemClock.elapsedRealtime()
+        )
+        resyncCompletionAlarm(context, remaining)
+    }
+
     /**
      * Opens the system "Alarms & reminders" screen for this package (Android 12+),
      * falling back to app details on OEMs that disallow the deep link.

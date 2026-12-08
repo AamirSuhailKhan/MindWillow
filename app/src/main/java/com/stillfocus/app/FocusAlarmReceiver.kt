@@ -21,8 +21,10 @@ class FocusAlarmReceiver : BroadcastReceiver() {
                     FocusScheduler.scheduleBedtimeReminder(appCtx, snap.gentleBedtimeReminder)
                 } else {
                     store.reconcileBackgroundLifecycleLocked(appCtx, syncSurfaces = false)
+                    val snap = store.snapshot.value
+                    FocusScheduler.resyncCompletionAlarm(appCtx, snap)
                     FocusWidgetProvider.updateAll(appCtx)
-                    FocusScheduler.syncOngoingSessionNotification(appCtx, store.snapshot.value)
+                    FocusScheduler.syncOngoingSessionNotification(appCtx, snap)
                 }
             } finally {
                 pending.finish()

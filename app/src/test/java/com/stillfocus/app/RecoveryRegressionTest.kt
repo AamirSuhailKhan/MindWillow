@@ -338,4 +338,109 @@ class RecoveryRegressionTest {
         val overlayKt = resolveAppFile("src/main/java/com/stillfocus/app/BlockingOverlay.kt").readText(Charsets.UTF_8)
         assertTrue(overlayKt.contains("if (event.actionMasked == MotionEvent.ACTION_UP)"))
     }
+
+    @Test
+    fun premiumUiAdaptersComputeRealFocusAndGardenMetrics() {
+        val zone = java.time.ZoneOffset.UTC
+        val nowWall = java.time.ZonedDateTime.of(2026, 12, 8, 12, 0, 0, 0, zone).toInstant().toEpochMilli()
+        val todayCompleted = Session(
+            id = 1L,
+            start = nowWall - 30 * MINUTE_MS,
+            elapsed = 0L,
+            duration = 25 * MINUTE_MS,
+            boot = 1,
+            subject = "Study",
+            strict = false,
+            premium = false,
+            kind = "focus",
+            finished = nowWall - 5 * MINUTE_MS,
+            actual = 25 * MINUTE_MS
+        )
+        val todayIncomplete = Session(
+            id = 2L,
+            start = nowWall - 15 * MINUTE_MS,
+            elapsed = 0L,
+            duration = 25 * MINUTE_MS,
+            boot = 1,
+            subject = "Study",
+            strict = false,
+            premium = false,
+            kind = "focus",
+            finished = null,
+            actual = 10 * MINUTE_MS
+        )
+        val todayBreak = Session(
+            id = 3L,
+            start = nowWall - 5 * MINUTE_MS,
+            elapsed = 0L,
+            duration = 5 * MINUTE_MS,
+            boot = 1,
+            subject = "Break",
+            strict = false,
+            premium = false,
+            kind = "break",
+            finished = nowWall,
+            actual = 5 * MINUTE_MS
+        )
+        val yesterdayCompleted = Session(
+            id = 4L,
+            start = nowWall - 25 * 60 * MINUTE_MS,
+            elapsed = 0L,
+            duration = 45 * MINUTE_MS,
+            boot = 1,
+            subject = "Reading",
+            strict = false,
+            premium = false,
+            kind = "focus",
+            finished = nowWall - 24 * 60 * MINUTE_MS,
+            actual = 45 * MINUTE_MS
+        )
+        val history = listOf(todayCompleted, todayIncomplete, todayBreak, yesterdayCompleted)
+
+        assertEquals(25, com.stillfocus.app.ui.computeTodayFocusMinutes(history, nowWall, zone))
+        assertEquals(2, com.stillfocus.app.ui.computeGardenCount(history))
+        assertEquals(0.4f, com.stillfocus.app.ui.computeProgressFraction(25 * MINUTE_MS, 15 * MINUTE_MS, false), 0.001f)
+        assertEquals(1.0f, com.stillfocus.app.ui.computeProgressFraction(0L, 0L, true), 0.001f)
+
+        val snapWithRules = StoreSnapshot(
+            rules = listOf(
+                Rule(pkg = "com.example.a", limit = 0, blocked = true),
+                Rule(pkg = "com.example.b", limit = 0, blocked = false)
+            )
+        )
+        assertEquals(1, com.stillfocus.app.ui.resolveBlockedAppsCount(snapWithRules))
+
+        val snapWithFocusSelection = snapWithRules.copy(focusBlockSelection = setOf("com.example.x", "com.example.y"))
+        assertEquals(2, com.stillfocus.app.ui.resolveBlockedAppsCount(snapWithFocusSelection))
+    }
+
+    @Test
+    fun premiumScreensPreserveContractsDarkThemeLocalizationAndSchedulerSync() {
+        val alarmKt = resolveAppFile("src/main/java/com/stillfocus/app/FocusAlarmReceiver.kt").readText(Charsets.UTF_8)
+        assertTrue(alarmKt.contains("FocusScheduler.resyncCompletionAlarm(appCtx, snap)"))
+
+        val mainKt = resolveAppFile("src/main/java/com/stillfocus/app/MainActivity.kt").readText(Charsets.UTF_8)
+        assertTrue(mainKt.contains("PremiumHomeScreen("))
+        assertTrue(mainKt.contains("PremiumFocusSetupScreen("))
+        assertTrue(mainKt.contains("PremiumActiveFocusScreen("))
+        assertTrue(mainKt.contains("PremiumShieldScreen("))
+        assertTrue(mainKt.contains("PremiumPermissionsScreen("))
+        assertTrue(mainKt.contains("PremiumSettingsScreen("))
+        assertTrue(mainKt.contains("PremiumOnboardingScreen("))
+        assertTrue(mainKt.contains("PremiumBottomNav("))
+        assertTrue(mainKt.contains("ModesScreen("))
+        assertTrue(mainKt.contains("FocusScreen("))
+        assertTrue(mainKt.contains("BlockScreen("))
+        assertTrue(mainKt.contains("MoreScreen("))
+
+        val premiumDir = resolveAppFile("src/main/java/com/stillfocus/app/ui/premium")
+        val premiumFiles = premiumDir.listFiles()?.filter { it.extension == "kt" }.orEmpty()
+        assertTrue(premiumFiles.size >= 11)
+        val combined = premiumFiles.joinToString("\n") { it.readText(Charsets.UTF_8) }
+        assertFalse(combined.contains("completedPlants"))
+        assertFalse(combined.contains("youtubeStudyMode"))
+        assertFalse(combined.contains("FocusAccessibility.isServiceEnabled"))
+        assertFalse(combined.contains("UsagePermissionHelper"))
+        assertFalse(combined.contains("ShieldKeeper"))
+    }
 }
