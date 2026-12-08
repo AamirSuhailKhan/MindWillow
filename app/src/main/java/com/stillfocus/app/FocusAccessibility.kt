@@ -21,6 +21,7 @@ import android.provider.Settings
 import android.util.LruCache
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
@@ -150,6 +151,22 @@ class FocusAccessibility : AccessibilityService() {
     private var screenInteractive = true
     private var lastHomeRequestElapsed = -10_000L
     private var lastOverlayPaneBounds: Rect? = null
+    private var foregroundWatchdog: ForegroundAppWatchdog? = null
+    @Volatile
+    private var lastForcedBlockPkg: String? = null
+    @Volatile
+    private var lastForcedBlockAtMs: Long = 0L
+    @Volatile
+    private var stickyBlockedPkg: String? = null
+    @Volatile
+    private var stickyBlockedUntilMs: Long = 0L
+    @Volatile
+    private var lastUsagePermissionCheckMs: Long = 0L
+    @Volatile
+    private var lastYouTubeFastScanAtMs: Long = 0L
+    @Volatile
+    private var youtubeFastScanRunning: Boolean = false
+    private val ytFastScanRunnables = ArrayList<Runnable>(5)
     @Volatile
     private var windowEvaluationQueued = false
     @Volatile
@@ -178,14 +195,19 @@ class FocusAccessibility : AccessibilityService() {
                 Intent.ACTION_SCREEN_OFF -> {
                     screenInteractive = false
                     lastWindowStatePkg = null
+                    stickyBlockedPkg = null
+                    stickyBlockedUntilMs = 0L
                     ytAllowStreak = 0
                     windowEvaluationQueued = false
+                    cancelYouTubeFastScans()
+                    foregroundWatchdog?.stop()
                     handler.removeCallbacks(windowEvalCoalescer)
                     handler.removeCallbacks(pulse)
                     teardownAllOverlays()
                 }
                 Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
                     screenInteractive = true
+                    syncForegroundWatchdogState(store.snapshot.value, SystemClock.elapsedRealtime(), forceCheckPerm = true)
                     runCatching { evaluate() }.onFailure { android.util.Log.w("FocusShield", "Evaluation failed; retrying (${it.javaClass.simpleName})") }
                     scheduleNextTick()
                 }
@@ -206,7 +228,8 @@ class FocusAccessibility : AccessibilityService() {
         serviceInfo = serviceInfo?.apply {
             flags = flags or
                 AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
-                AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+                AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS or
+                AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS
         }
         ContextCompat.registerReceiver(
             this,
@@ -237,10 +260,26 @@ class FocusAccessibility : AccessibilityService() {
                 }
                 syncDnd(snap)
                 prewarmBlockedAppCachesAsync(snap)
+                syncForegroundWatchdogState(snap, SystemClock.elapsedRealtime(), forceCheckPerm = true)
                 runCatching { evaluate() }.onFailure { android.util.Log.w("FocusShield", "Evaluation failed; retrying (${it.javaClass.simpleName})") }
                 scheduleNextTick()
             }
         }
+        foregroundWatchdog?.stop()
+        foregroundWatchdog = ForegroundAppWatchdog(
+            context = this,
+            scope = serviceScope,
+            intervalMs = WATCHDOG_INTERVAL_MS
+        ) { pkg ->
+            handler.post {
+                runCatching {
+                    evaluateForegroundPackageFromWatchdog(pkg)
+                }.onFailure {
+                    android.util.Log.w("FocusShield", "Watchdog evaluation failed (${it.javaClass.simpleName})")
+                }
+            }
+        }
+        syncForegroundWatchdogState(store.snapshot.value, SystemClock.elapsedRealtime(), forceCheckPerm = true)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -276,8 +315,29 @@ class FocusAccessibility : AccessibilityService() {
 
         val snap = store.snapshot.value
         if (!hasActiveWork(snap)) {
+            stickyBlockedPkg = null
+            stickyBlockedUntilMs = 0L
+            foregroundWatchdog?.stop()
             teardownAllOverlays()
             return
+        }
+
+        val nowElapsed = SystemClock.elapsedRealtime()
+        syncForegroundWatchdogState(snap, nowElapsed)
+
+        val stickyPkg = stickyBlockedPkg
+        if (stickyPkg != null && nowElapsed < stickyBlockedUntilMs) {
+            if (eventPkg == stickyPkg) {
+                evaluateForegroundPackageFromWatchdog(stickyPkg)
+                return
+            }
+        } else if (stickyPkg != null) {
+            stickyBlockedPkg = null
+            stickyBlockedUntilMs = 0L
+        }
+
+        if ((eventPkg == YOUTUBE_PKG || eventPkg == YOUTUBE_KIDS_PKG) && needsContentScanForPkg(eventPkg, snap)) {
+            triggerYouTubeFastScan()
         }
 
         val isWindowState = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
@@ -287,42 +347,198 @@ class FocusAccessibility : AccessibilityService() {
                 lastWindowStatePkg = null
             } else if (eventPkg != packageName) {
                 lastWindowStatePkg = eventPkg
-                lastWindowStateElapsedMs = SystemClock.elapsedRealtime()
+                lastWindowStateElapsedMs = nowElapsed
                 lastWindowStateId = event.windowId
+                if (isHardBlockedApp(eventPkg, snap)) {
+                    evaluateForegroundPackageFromWatchdog(eventPkg)
+                    return
+                }
             }
         }
         if (!isWindowState && !isWindowsList) {
-            val now = SystemClock.elapsedRealtime()
             val needsContentScan = needsContentScanForPkg(eventPkg, snap)
-            val elapsedSinceScan = now - lastContentScanMs
+            val elapsedSinceScan = nowElapsed - lastContentScanMs
             // A new application's first content event can be the only usable transition signal on OEM builds.
             // Re-observe windows, never authorize a package using the event hint alone.
             val newAppSignal = eventPkg.isNotBlank() && eventPkg != packageName &&
                 eventPkg != "com.android.systemui" && eventPkg != lastEvaluatedForegroundPkg &&
-                now - lastNewAppSignalMs >= 120L
-            if (newAppSignal) lastNewAppSignalMs = now
+                nowElapsed - lastNewAppSignalMs >= 120L
+            if (newAppSignal) lastNewAppSignalMs = nowElapsed
             if (!needsContentScan && !newAppSignal) return
+            if (newAppSignal && isHardBlockedApp(eventPkg, snap)) {
+                evaluateForegroundPackageFromWatchdog(eventPkg)
+                return
+            }
             if (!newAppSignal && elapsedSinceScan < CONTENT_SCAN_DEBOUNCE_MS) {
-                if (!windowEvaluationQueued) {
-                    windowEvaluationQueued = true
-                    val remainingDelay = (CONTENT_SCAN_DEBOUNCE_MS - elapsedSinceScan).coerceIn(25L, CONTENT_SCAN_DEBOUNCE_MS)
-                    handler.postDelayed(windowEvalCoalescer, remainingDelay)
-                }
+                queueNearImmediateEvaluation()
                 return
             }
         }
         if (isWindowsList) {
             // Non-starving coalescing: do not reschedule away an already pending window evaluation during animations.
-            if (!windowEvaluationQueued) {
-                windowEvaluationQueued = true
-                handler.postDelayed(windowEvalCoalescer, WINDOW_LIST_COALESCE_MS)
-            }
+            queueNearImmediateEvaluation()
             return
         }
         handler.removeCallbacks(windowEvalCoalescer)
         windowEvaluationQueued = false
 
         runCatching { evaluate() }.onFailure { android.util.Log.w("FocusShield", "Evaluation failed; retrying (${it.javaClass.simpleName})") }
+    }
+
+    private fun queueImmediateEvaluation() {
+        if (windowEvaluationQueued) return
+        windowEvaluationQueued = true
+        handler.removeCallbacks(windowEvalCoalescer)
+        handler.post(windowEvalCoalescer)
+    }
+
+    private fun queueNearImmediateEvaluation() {
+        if (windowEvaluationQueued) return
+        windowEvaluationQueued = true
+        handler.removeCallbacks(windowEvalCoalescer)
+        handler.postDelayed(windowEvalCoalescer, WINDOW_LIST_COALESCE_MS)
+    }
+
+    private fun syncForegroundWatchdogState(
+        snap: StoreSnapshot,
+        nowElapsed: Long,
+        forceCheckPerm: Boolean = false
+    ) {
+        val wd = foregroundWatchdog ?: return
+        if (!screenInteractive || !AppRuntimeState.isAccessibilityBound || !hasActiveWork(snap)) {
+            wd.stop()
+            return
+        }
+        if (wd.isRunning) return
+        if (!forceCheckPerm && nowElapsed - lastUsagePermissionCheckMs < USAGE_PERM_RECHECK_MS) return
+        lastUsagePermissionCheckMs = nowElapsed
+        if (!wd.startIfPermitted() && forceCheckPerm) {
+            android.util.Log.w("FocusShield", "Usage access missing; watchdog disabled")
+        }
+    }
+
+    private fun cancelYouTubeFastScans() {
+        ytFastScanRunnables.forEach { handler.removeCallbacks(it) }
+        ytFastScanRunnables.clear()
+        youtubeFastScanRunning = false
+    }
+
+    private fun triggerYouTubeFastScan() {
+        val now = SystemClock.elapsedRealtime()
+        if (youtubeFastScanRunning && now - lastYouTubeFastScanAtMs < YT_FAST_SCAN_COOLDOWN_MS) return
+        cancelYouTubeFastScans()
+        youtubeFastScanRunning = true
+        lastYouTubeFastScanAtMs = now
+        val delays = longArrayOf(0L, 80L, 180L, 350L, 650L)
+        delays.forEachIndexed { idx, delayMs ->
+            val runnable = Runnable {
+                try {
+                    if (screenInteractive && AppRuntimeState.isAccessibilityBound) {
+                        runCatching { evaluate() }.onFailure {
+                            android.util.Log.w("FocusShield", "YouTube fast scan failed (${it.javaClass.simpleName})")
+                        }
+                    }
+                } finally {
+                    if (idx == delays.lastIndex) {
+                        youtubeFastScanRunning = false
+                    }
+                }
+            }
+            ytFastScanRunnables.add(runnable)
+            handler.postDelayed(runnable, delayMs)
+        }
+    }
+
+    private fun isHardBlockedDecision(decision: PolicyDecision): Boolean =
+        decision.action == BlockAction.BLOCK_FULL
+
+    private fun preliminaryDecisionForPackage(
+        pkg: String,
+        snap: StoreSnapshot,
+        nowWall: Long = System.currentTimeMillis(),
+        nowElapsed: Long = SystemClock.elapsedRealtime(),
+        nowLocal: LocalDateTime = LocalDateTime.now(),
+        boot: Int = serviceBootCount
+    ): PolicyDecision {
+        val rawSession = snap.active
+        val legacySession = if (rawSession != null && rawSession.remainingAt(nowWall, nowElapsed, boot) > 0L) rawSession else null
+        val activeModeObj = snap.activeMode?.let { am ->
+            if (isStandaloneSessionId(am.modeId)) null else snap.modes.firstOrNull { it.id == am.modeId }
+        }
+        val activeScheduleModes = snap.modes.filter { it.isScheduledActive(nowLocal) }
+        return ModePolicyEngine.evaluate(
+            buildBasePolicyContext(
+                snap = snap,
+                pkg = pkg,
+                activeModeObj = activeModeObj,
+                activeScheduleModes = activeScheduleModes,
+                legacySession = legacySession,
+                timedBlock = snap.timedAppBlock,
+                nowWall = nowWall,
+                nowElapsed = nowElapsed,
+                nowLocal = nowLocal,
+                boot = boot
+            )
+        )
+    }
+
+    private fun isHardBlockedApp(pkg: String, snap: StoreSnapshot): Boolean {
+        if (pkg.isBlank() || pkg == packageName || pkg == "com.android.systemui" || safePackages.contains(pkg)) return false
+        return isHardBlockedDecision(preliminaryDecisionForPackage(pkg, snap))
+    }
+
+    private fun shouldForceHomeForHardBlock(pkg: String, decision: PolicyDecision, snap: StoreSnapshot): Boolean {
+        if (!isHardBlockedDecision(decision)) return false
+        if (pkg == YOUTUBE_KIDS_PKG && snap.parentConfig.kidsModeActive) return false
+        if (!decision.strict && !decision.enforceWithoutEmergency) return false
+        val appWindowCount = runCatching {
+            windows.count { runCatching { it.type }.getOrDefault(-1) == AccessibilityWindowInfo.TYPE_APPLICATION }
+        }.getOrDefault(1)
+        return appWindowCount <= 1
+    }
+
+    private fun evaluateForegroundPackageFromWatchdog(pkg: String) {
+        if (!screenInteractive || !AppRuntimeState.isAccessibilityBound) return
+        if (pkg.isBlank() || pkg == packageName || pkg == "com.android.systemui" || safePackages.contains(pkg)) return
+
+        val snap = store.snapshot.value
+        if (!hasActiveWork(snap)) {
+            foregroundWatchdog?.stop()
+            teardownAllOverlays()
+            return
+        }
+
+        if ((pkg == YOUTUBE_PKG || pkg == YOUTUBE_KIDS_PKG) && needsContentScanForPkg(pkg, snap)) {
+            triggerYouTubeFastScan()
+        }
+
+        val decision = preliminaryDecisionForPackage(pkg, snap)
+        if (!isHardBlockedDecision(decision)) return
+
+        val now = SystemClock.elapsedRealtime()
+        lastWindowStatePkg = pkg
+        lastWindowStateElapsedMs = now
+        stickyBlockedPkg = pkg
+        stickyBlockedUntilMs = now + STICKY_BLOCK_WINDOW_MS
+
+        val duplicate = lastForcedBlockPkg == pkg && now - lastForcedBlockAtMs < AGGRESSIVE_BLOCK_BACKOFF_MS
+        if (duplicate) {
+            runCatching { evaluate() }
+            return
+        }
+
+        lastForcedBlockPkg = pkg
+        lastForcedBlockAtMs = now
+        runCatching { evaluate() }
+
+        if (shouldForceHomeForHardBlock(pkg, decision, snap)) {
+            overlayController.markHomeTransition(pkg, now)
+            performGlobalAction(GLOBAL_ACTION_HOME)
+            handler.postDelayed({ runCatching { evaluate() } }, 80L)
+            handler.postDelayed({ runCatching { evaluate() } }, 180L)
+        } else {
+            handler.postDelayed({ runCatching { evaluate() } }, 80L)
+        }
     }
 
     private fun hasActiveWork(snap: StoreSnapshot): Boolean {
@@ -931,10 +1147,9 @@ class FocusAccessibility : AccessibilityService() {
         )
     }
 
-    private fun evaluateCandidatePackage(
+    private fun buildBasePolicyContext(
         snap: StoreSnapshot,
         pkg: String,
-        contentRoot: AccessibilityNodeInfo?,
         activeModeObj: ModeConfig?,
         activeScheduleModes: List<ModeConfig>,
         legacySession: Session?,
@@ -943,13 +1158,13 @@ class FocusAccessibility : AccessibilityService() {
         nowElapsed: Long,
         nowLocal: LocalDateTime,
         boot: Int
-    ): PolicyDecision {
+    ): PolicyContext {
         val legacyRule = snap.rules.firstOrNull { it.pkg == pkg }
         val entitlementSubscribed = !snap.parentConfig.kidsModeActive &&
             snap.parentConfig.ageContext == UserAgeContext.ADULT_18_PLUS &&
             snap.cachedSubscriptionUntilMs > nowWall
 
-        val basePolicyCtx = PolicyContext(
+        return PolicyContext(
             pkg = pkg,
             ownPkg = packageName,
             protectedPackages = safePackages,
@@ -984,6 +1199,33 @@ class FocusAccessibility : AccessibilityService() {
             timedAppBlock = timedBlock,
             activeStrict = snap.isStrictActive(),
             policyGeneration = snap.revision.toLong()
+        )
+    }
+
+    private fun evaluateCandidatePackage(
+        snap: StoreSnapshot,
+        pkg: String,
+        contentRoot: AccessibilityNodeInfo?,
+        activeModeObj: ModeConfig?,
+        activeScheduleModes: List<ModeConfig>,
+        legacySession: Session?,
+        timedBlock: TimedAppBlock?,
+        nowWall: Long,
+        nowElapsed: Long,
+        nowLocal: LocalDateTime,
+        boot: Int
+    ): PolicyDecision {
+        val basePolicyCtx = buildBasePolicyContext(
+            snap = snap,
+            pkg = pkg,
+            activeModeObj = activeModeObj,
+            activeScheduleModes = activeScheduleModes,
+            legacySession = legacySession,
+            timedBlock = timedBlock,
+            nowWall = nowWall,
+            nowElapsed = nowElapsed,
+            nowLocal = nowLocal,
+            boot = boot
         )
         val preliminary = ModePolicyEngine.evaluate(basePolicyCtx)
         if (preliminary.reasonCode == "safe_package" || preliminary.action == BlockAction.BLOCK_FULL ||
@@ -1920,20 +2162,8 @@ class FocusAccessibility : AccessibilityService() {
             return
         }
         if (old != null || currentHost != null) removeOverlayOnly()
-        val host = object : android.widget.FrameLayout(this) {
-            override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-                if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP && !event.isCanceled) {
-                    navigateHomeFromBlockedApp()
-                    return true
-                }
-                return super.dispatchKeyEvent(event)
-            }
-        }.apply {
-            isClickable = true
-            isFocusable = true
-            setBackgroundColor((if (darkTheme) "#102019" else "#F8F7F2").toColorInt())
-            ViewCompat.setAccessibilityPaneTitle(this, key.reasonCode)
-            addView(handles.root, android.widget.FrameLayout.LayoutParams(-1, -1))
+        val host = createOverlayHostFrame(handles, key.reasonCode, darkTheme) {
+            navigateHomeFromBlockedApp()
         }
         val params = buildOverlayLayoutParams(paneBounds)
         runCatching { wm.addView(host, params) }
@@ -1952,6 +2182,38 @@ class FocusAccessibility : AccessibilityService() {
                 android.util.Log.w("FocusShield", "Overlay attachment failed")
             }
     }
+
+    private fun createOverlayHostFrame(
+        handles: OverlayHandles,
+        paneTitle: String,
+        darkTheme: Boolean,
+        onBack: () -> Unit
+    ): android.widget.FrameLayout =
+        object : android.widget.FrameLayout(this) {
+            override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP && !event.isCanceled) {
+                    onBack()
+                    return true
+                }
+                return super.dispatchKeyEvent(event)
+            }
+
+            override fun onTouchEvent(event: MotionEvent): Boolean {
+                if (event.actionMasked == MotionEvent.ACTION_UP) {
+                    performClick()
+                }
+                return true
+            }
+
+            override fun performClick(): Boolean = super.performClick()
+        }.apply {
+            isClickable = true
+            isFocusable = true
+            isFocusableInTouchMode = true
+            setBackgroundColor((if (darkTheme) "#102019" else "#F8F7F2").toColorInt())
+            ViewCompat.setAccessibilityPaneTitle(this, paneTitle)
+            addView(handles.root, android.widget.FrameLayout.LayoutParams(-1, -1))
+        }
 
     private fun overlaySizeTierForBounds(bounds: Rect?): Int {
         val dm = resources.displayMetrics
@@ -2001,8 +2263,7 @@ class FocusAccessibility : AccessibilityService() {
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.OPAQUE
             ).apply {
                 screenOrientation = ActivityInfo.SCREEN_ORIENTATION_BEHIND
@@ -2156,19 +2417,8 @@ class FocusAccessibility : AccessibilityService() {
                     paneHeightPx = paneRect.height()
                 )
             }
-            val host = object : android.widget.FrameLayout(this) {
-                override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-                    if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP && !event.isCanceled) {
-                        navigateHomeFromBlockedApp(pkg)
-                        return true
-                    }
-                    return super.dispatchKeyEvent(event)
-                }
-            }.apply {
-                isClickable = true
-                setBackgroundColor((if (isDarkOverlay) "#102019" else "#F8F7F2").toColorInt())
-                ViewCompat.setAccessibilityPaneTitle(this, key.reasonCode)
-                addView(handles.root, android.widget.FrameLayout.LayoutParams(-1, -1))
+            val host = createOverlayHostFrame(handles, key.reasonCode, isDarkOverlay) {
+                navigateHomeFromBlockedApp(pkg)
             }
             runCatching { wm.addView(host, buildOverlayLayoutParams(paneRect)) }
                 .onSuccess {
@@ -2223,14 +2473,18 @@ class FocusAccessibility : AccessibilityService() {
         // tearing down an active restriction. Actual disable/unbind still removes every window.
         if (screenInteractive) {
             handler.removeCallbacks(windowEvalCoalescer)
-            windowEvaluationQueued = true
-            handler.post(windowEvalCoalescer)
+            windowEvaluationQueued = false
+            queueImmediateEvaluation()
         }
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
         AppRuntimeState.isAccessibilityBound = false
         ytAllowStreak = 0
+        stickyBlockedPkg = null
+        stickyBlockedUntilMs = 0L
+        foregroundWatchdog?.stop()
+        cancelYouTubeFastScans()
         handler.removeCallbacks(pulse)
         handler.removeCallbacks(windowEvalCoalescer)
         windowEvaluationQueued = false
@@ -2244,6 +2498,11 @@ class FocusAccessibility : AccessibilityService() {
 
     override fun onDestroy() {
         AppRuntimeState.isAccessibilityBound = false
+        stickyBlockedPkg = null
+        stickyBlockedUntilMs = 0L
+        foregroundWatchdog?.stop()
+        foregroundWatchdog = null
+        cancelYouTubeFastScans()
         runCatching { unregisterReceiver(screenReceiver) }
         appsCollector?.cancel()
         stateCollector?.cancel()
@@ -2302,8 +2561,13 @@ class FocusAccessibility : AccessibilityService() {
         private const val USAGE_CACHE_MS = 10_000L
         private const val LAUNCH_USAGE_CACHE_MS = 3_000L
         private const val BROWSER_HOST_CACHE_MS = BrowserSessionTracker.DEFAULT_HIDDEN_TOOLBAR_TTL_MS
-        private const val CONTENT_SCAN_DEBOUNCE_MS = 350L
-        private const val WINDOW_LIST_COALESCE_MS = 35L
+        private const val CONTENT_SCAN_DEBOUNCE_MS = 150L
+        private const val WINDOW_LIST_COALESCE_MS = 16L
+        private const val WATCHDOG_INTERVAL_MS = 120L
+        private const val AGGRESSIVE_BLOCK_BACKOFF_MS = 350L
+        private const val STICKY_BLOCK_WINDOW_MS = 2_500L
+        private const val USAGE_PERM_RECHECK_MS = 2_000L
+        private const val YT_FAST_SCAN_COOLDOWN_MS = 1_000L
         private const val EMERGENCY_BYPASS_MS = 60_000L
         private const val PAUSE_PASS_MS = 5 * 60_000L
         private const val MINDFUL_PAUSE_DURATION_MS = 5_000L

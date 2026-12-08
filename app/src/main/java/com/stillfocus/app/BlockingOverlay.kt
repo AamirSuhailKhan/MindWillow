@@ -993,6 +993,15 @@ object BlockingOverlay {
                 }
                 return super.dispatchKeyEvent(event)
             }
+
+            override fun onTouchEvent(event: MotionEvent): Boolean {
+                if (event.actionMasked == MotionEvent.ACTION_UP) {
+                    performClick()
+                }
+                return true
+            }
+
+            override fun performClick(): Boolean = super.performClick()
         }.apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -1000,7 +1009,7 @@ object BlockingOverlay {
             setBackgroundColor((if (darkTheme) "#102019" else "#F8F7F2").toColorInt())
             isClickable = true
             isFocusable = true
-            isFocusableInTouchMode = false
+            isFocusableInTouchMode = true
         }
 
     private fun createScrollContainer(context: Context): ScrollView =

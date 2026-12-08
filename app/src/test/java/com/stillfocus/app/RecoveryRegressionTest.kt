@@ -305,5 +305,37 @@ class RecoveryRegressionTest {
 
         val proguardTxt = resolveAppFile("proguard-rules.pro").readText(Charsets.UTF_8)
         assertTrue(proguardTxt.contains("-keep class com.stillfocus.app.UsageTracker"))
+
+        // 3-layer Shield hardening: Accessibility XML, ForegroundAppWatchdog, YouTube fast scan, touch lock
+        assertEquals(null, ForegroundAppWatchdog.selectMostRecentForegroundPackage(emptyList()))
+        assertEquals(
+            "com.instagram.android",
+            ForegroundAppWatchdog.selectMostRecentForegroundPackage(
+                listOf(
+                    ForegroundUsageSample("com.google.android.youtube", 100L),
+                    ForegroundUsageSample(" ", 500L),
+                    ForegroundUsageSample("com.instagram.android", 250L)
+                )
+            )
+        )
+
+        val accXml = resolveAppFile("src/main/res/xml/accessibility.xml").readText(Charsets.UTF_8)
+        assertTrue(accXml.contains("android:notificationTimeout=\"0\""))
+        assertTrue(accXml.contains("flagIncludeNotImportantViews"))
+        assertTrue(accXml.contains("typeViewClicked"))
+        assertTrue(accXml.contains("typeViewFocused"))
+        assertFalse(accXml.contains("typeViewTextChanged"))
+
+        val accKt = resolveAppFile("src/main/java/com/stillfocus/app/FocusAccessibility.kt").readText(Charsets.UTF_8)
+        assertTrue(accKt.contains("ForegroundAppWatchdog("))
+        assertTrue(accKt.contains("triggerYouTubeFastScan()"))
+        assertTrue(accKt.contains("stickyBlockedPkg"))
+        assertTrue(accKt.contains("evaluateForegroundPackageFromWatchdog"))
+        assertTrue(accKt.contains("shouldForceHomeForHardBlock"))
+        assertTrue(accKt.contains("WINDOW_LIST_COALESCE_MS = 16L"))
+        assertFalse(accKt.contains("ShieldKeeper"))
+
+        val overlayKt = resolveAppFile("src/main/java/com/stillfocus/app/BlockingOverlay.kt").readText(Charsets.UTF_8)
+        assertTrue(overlayKt.contains("if (event.actionMasked == MotionEvent.ACTION_UP)"))
     }
 }
